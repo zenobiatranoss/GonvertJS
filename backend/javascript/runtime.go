@@ -26,6 +26,507 @@ function go2jsFloat(value) {
 	return (value < 0 ? "-" : "+") + match[1] + "e" + match[2] + match[3].padStart(3, "0");
 }
 
+function go2jsStringToBytes(value) {
+    return Array.from(new TextEncoder().encode(value));
+}
+
+function go2jsOSArgs() {
+    return process.argv.slice(1);
+}
+
+function go2jsOSGetenv(name) {
+    return process.env[String(name)] || "";
+}
+
+function go2jsOSSetenv(name, value) {
+    process.env[String(name)] = String(value);
+    return null;
+}
+
+function go2jsOSStat(path) {
+    try {
+        const stats = require("fs").statSync(String(path));
+
+        return [{
+            Size: function() {
+                return stats.size;
+            },
+            IsDir: function() {
+                return stats.isDirectory();
+            },
+            Mode: function() {
+                return stats.mode;
+            },
+            ModTime: function() {
+                return stats.mtime;
+            }
+        }, null];
+    } catch (err) {
+        return [null, err];
+    }
+}
+
+function go2jsStringsNewReader(value) {
+    let position = 0;
+    const text = String(value);
+
+    return {
+        Read: function(buffer) {
+            if (position >= text.length) {
+                return [0, "EOF"];
+            }
+
+            const count = Math.min(buffer.length, text.length - position);
+
+            for (let i = 0; i < count; i++) {
+                buffer[i] = text.charCodeAt(position + i);
+            }
+
+            position += count;
+            return [count, null];
+        }
+    };
+}
+
+function go2jsIOReadAll(reader) {
+    const chunks = [];
+    const buffer = new Array(4096);
+
+    while (true) {
+        const result = reader.Read(buffer);
+
+        if (result[1] !== null && result[1] !== undefined) {
+            if (result[1] === "EOF") {
+                break;
+            }
+            return [null, result[1]];
+        }
+
+        if (result[0] <= 0) {
+            break;
+        }
+
+        chunks.push(...buffer.slice(0, result[0]));
+    }
+
+    return [String.fromCharCode(...chunks), null];
+}
+
+function go2jsHTTPHeader() {
+    const values = {};
+
+    return {
+        Set: function(key, value) {
+            values[String(key).toLowerCase()] = String(value);
+        },
+        Get: function(key) {
+            return values[String(key).toLowerCase()] || "";
+        }
+    };
+}
+
+function go2jsHTTPNewRequest(method, url, body) {
+    try {
+        return [{
+            Method: String(method),
+            URL: {
+                value: String(url),
+                String: function() {
+                    return this.value;
+                }
+            },
+            Header: go2jsHTTPHeader(),
+            Body: body
+        }, null];
+    } catch (err) {
+        return [null, err];
+    }
+}
+
+function go2jsHTTPNewServeMux() {
+    const routes = [];
+
+    return {
+        HandleFunc: function(pattern, handler) {
+            routes.push({
+                pattern: String(pattern),
+                handler: handler
+            });
+        },
+        Handler: function(request) {
+            const path = request && request.URL
+                ? new URL(request.URL.String()).pathname
+                : "";
+
+            for (const route of routes) {
+                if (route.pattern === path) {
+                    return [route.handler, route.pattern];
+                }
+            }
+
+            return [function() {}, ""];
+        }
+    };
+}
+
+function go2jsTimeDate(year, month, day, hour, minute, second, nanosecond, location) {
+    const date = new Date(0);
+
+    date.setUTCFullYear(
+        Number(year),
+        Number(month) - 1,
+        Number(day)
+    );
+
+    date.setUTCHours(
+        Number(hour),
+        Number(minute),
+        Number(second),
+        Math.floor(Number(nanosecond) / 1000000)
+    );
+
+    return {
+        value: date,
+        Year: function() {
+            return this.value.getUTCFullYear();
+        },
+        Month: function() {
+            return this.value.getUTCMonth() + 1;
+        },
+        Day: function() {
+            return this.value.getUTCDate();
+        },
+        Hour: function() {
+            return this.value.getUTCHours();
+        },
+        Format: function(layout) {
+            return go2jsTimeFormat(this.value, String(layout));
+        },
+        Add: function(duration) {
+            const next = new Date(this.value.getTime() + Number(duration) / 1000000);
+            return go2jsTimeValue(next);
+        },
+        Sub: function(other) {
+            return (this.value.getTime() - other.value.getTime()) * 1000000;
+        }
+    };
+}
+
+function go2jsTimeValue(date) {
+    return {
+        value: date,
+        Year: function() {
+            return this.value.getUTCFullYear();
+        },
+        Month: function() {
+            return this.value.getUTCMonth() + 1;
+        },
+        Day: function() {
+            return this.value.getUTCDate();
+        },
+        Hour: function() {
+            return this.value.getUTCHours();
+        },
+        Format: function(layout) {
+            return go2jsTimeFormat(this.value, String(layout));
+        },
+        Add: function(duration) {
+            const next = new Date(this.value.getTime() + Number(duration) / 1000000);
+            return go2jsTimeValue(next);
+        },
+        Sub: function(other) {
+            return (this.value.getTime() - other.value.getTime()) * 1000000;
+        }
+    };
+}
+
+function go2jsTimeFormat(date, layout) {
+    const pad = function(value, width) {
+        return String(value).padStart(width, "0");
+    };
+
+    return layout
+        .replace(/2006/g, String(date.getUTCFullYear()))
+        .replace(/01/g, pad(date.getUTCMonth() + 1, 2))
+        .replace(/02/g, pad(date.getUTCDate(), 2))
+        .replace(/15/g, pad(date.getUTCHours(), 2))
+        .replace(/04/g, pad(date.getUTCMinutes(), 2))
+        .replace(/05/g, pad(date.getUTCSeconds(), 2));
+}
+
+function go2jsRegexpMustCompile(pattern) {
+    const regexp = new RegExp(pattern);
+
+    return {
+        MatchString: function(value) {
+            return regexp.test(value);
+        },
+        FindString: function(value) {
+            const match = value.match(regexp);
+            return match ? match[0] : "";
+        }
+    };
+}
+
+function go2jsFilepathClean(value) {
+    let path = String(value).replace(/\/+/g, "/");
+
+    const absolute = path.startsWith("/");
+    const parts = [];
+
+    for (const part of path.split("/")) {
+        if (!part || part === ".") {
+            continue;
+        }
+
+        if (part === "..") {
+            if (parts.length > 0 && parts[parts.length - 1] !== "..") {
+                parts.pop();
+            } else if (!absolute) {
+                parts.push("..");
+            }
+            continue;
+        }
+
+        parts.push(part);
+    }
+
+    path = parts.join("/");
+
+    if (absolute) {
+        path = "/" + path;
+    }
+
+    return path || (absolute ? "/" : ".");
+}
+
+function go2jsFilepathJoin(...parts) {
+    return go2jsFilepathClean(
+        parts
+            .filter(part => part !== null && part !== undefined && String(part) !== "")
+            .map(part => String(part))
+            .join("/")
+    );
+}
+
+function go2jsFilepathBase(value) {
+    const path = go2jsFilepathClean(value);
+    if (path === "/" || path === ".") {
+        return path === "/" ? "/" : ".";
+    }
+
+    const index = path.lastIndexOf("/");
+    return index === -1 ? path : path.slice(index + 1);
+}
+
+function go2jsFilepathDir(value) {
+    const path = go2jsFilepathClean(value);
+
+    if (path === "/") {
+        return "/";
+    }
+
+    const index = path.lastIndexOf("/");
+
+    if (index === -1) {
+        return ".";
+    }
+
+    if (index === 0) {
+        return "/";
+    }
+
+    return path.slice(0, index);
+}
+
+function go2jsFilepathExt(value) {
+    const base = go2jsFilepathBase(value);
+    const index = base.lastIndexOf(".");
+
+    if (index <= 0) {
+        return "";
+    }
+
+    return base.slice(index);
+}
+
+function go2jsURLParse(value) {
+    try {
+        const parsed = new URL(value);
+
+        return [{
+            Scheme: parsed.protocol.replace(/:$/, ""),
+            Host: parsed.host,
+            Path: parsed.pathname,
+            RawQuery: parsed.search.replace(/^\?/, ""),
+            Query: function() {
+                return go2jsURLValuesFromSearchParams(parsed.searchParams);
+            }
+        }, null];
+    } catch (err) {
+        return [null, err];
+    }
+}
+
+function go2jsURLValuesFromSearchParams(params) {
+    const values = {};
+
+    for (const [key, value] of params.entries()) {
+        if (!values[key]) {
+            values[key] = [];
+        }
+        values[key].push(value);
+    }
+
+    values.Get = function(key) {
+        const value = values[key];
+        return value && value.length > 0 ? value[0] : "";
+    };
+
+    values.Set = function(key, value) {
+        values[key] = [String(value)];
+    };
+
+    values.Encode = function() {
+        const params = new URLSearchParams();
+
+        for (const key of Object.keys(values)) {
+            if (key === "Get" || key === "Set" || key === "Encode") {
+                continue;
+            }
+
+            for (const value of values[key]) {
+                params.append(key, value);
+            }
+        }
+
+        return params.toString();
+    };
+
+    return values;
+}
+
+function go2jsURLValues() {
+    const values = {};
+
+    values.Get = function(key) {
+        const value = values[key];
+        return value && value.length > 0 ? value[0] : "";
+    };
+
+    values.Set = function(key, value) {
+        values[key] = [String(value)];
+    };
+
+    values.Encode = function() {
+        const params = new URLSearchParams();
+
+        for (const key of Object.keys(values)) {
+            if (key === "Get" || key === "Set" || key === "Encode") {
+                continue;
+            }
+
+            for (const value of values[key]) {
+                params.append(key, value);
+            }
+        }
+
+        return params.toString();
+    };
+
+    return values;
+}
+
+function go2jsJSONMarshal(value) {
+    try {
+        return [JSON.stringify(value), null];
+    } catch (err) {
+        return [null, err];
+    }
+}
+
+function go2jsJSONUnmarshal(data, target) {
+    try {
+        const value = JSON.parse(
+            typeof data === "string"
+                ? data
+                : new TextDecoder().decode(Uint8Array.from(data))
+        );
+
+        if (target !== null && target !== undefined && typeof target === "object") {
+            if (value !== null && typeof value === "object") {
+                Object.assign(target, value);
+            }
+            return [null];
+        }
+
+        return [null];
+    } catch (err) {
+        return [err];
+    }
+}
+
+function go2jsBytesBuffer() {
+    this.data = [];
+}
+
+go2jsBytesBuffer.prototype.Write = function(value) {
+    if (value === null || value === undefined) {
+        return 0;
+    }
+
+    if (typeof value === "string") {
+        value = Array.from(new TextEncoder().encode(value));
+    } else if (ArrayBuffer.isView(value)) {
+        value = Array.from(value);
+    } else if (Array.isArray(value)) {
+        value = value.slice();
+    } else {
+        throw new TypeError("bytes.Buffer.Write expects byte data");
+    }
+
+    this.data.push(...value);
+    return value.length;
+};
+
+go2jsBytesBuffer.prototype.String = function() {
+    return new TextDecoder().decode(Uint8Array.from(this.data));
+};
+
+go2jsBytesBuffer.prototype.Bytes = function() {
+    return this.data.slice();
+};
+
+go2jsBytesBuffer.prototype.Reset = function() {
+    this.data.length = 0;
+};
+
+function go2jsBytesEqual(a, b) {
+    if (a === null || a === undefined || b === null || b === undefined) {
+        return a === b;
+    }
+
+    if (ArrayBuffer.isView(a)) {
+        a = Array.from(a);
+    }
+
+    if (ArrayBuffer.isView(b)) {
+        b = Array.from(b);
+    }
+
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+        return false;
+    }
+
+    for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 function go2jsCloneValue(value) {
     if (value === null || value === undefined) {
         return value;
@@ -490,6 +991,71 @@ function go2jsAssertOK(value, typeName) {
 	}
 
 	return [null, false];
+}
+
+function go2jsComplex(re, im) {
+	return { re: Number(re), im: Number(im) };
+}
+
+function go2jsComplexValue(value) {
+	if (value !== null && typeof value === "object" && "re" in value && "im" in value) {
+		return value;
+	}
+	return { re: Number(value), im: 0 };
+}
+
+function go2jsComplexConvert(value) {
+	return go2jsComplexValue(value);
+}
+
+function go2jsComplexAdd(a, b) {
+	a = go2jsComplexValue(a);
+	b = go2jsComplexValue(b);
+	return { re: a.re + b.re, im: a.im + b.im };
+}
+
+function go2jsComplexSub(a, b) {
+	a = go2jsComplexValue(a);
+	b = go2jsComplexValue(b);
+	return { re: a.re - b.re, im: a.im - b.im };
+}
+
+function go2jsComplexMul(a, b) {
+	a = go2jsComplexValue(a);
+	b = go2jsComplexValue(b);
+	return {
+		re: a.re * b.re - a.im * b.im,
+		im: a.re * b.im + a.im * b.re
+	};
+}
+
+function go2jsComplexDiv(a, b) {
+	a = go2jsComplexValue(a);
+	b = go2jsComplexValue(b);
+	const denominator = b.re * b.re + b.im * b.im;
+	return {
+		re: (a.re * b.re + a.im * b.im) / denominator,
+		im: (a.im * b.re - a.re * b.im) / denominator
+	};
+}
+
+function go2jsComplexNeg(value) {
+	value = go2jsComplexValue(value);
+	return { re: -value.re, im: -value.im };
+}
+
+function go2jsComplexEqual(a, b) {
+	a = go2jsComplexValue(a);
+	b = go2jsComplexValue(b);
+	return a.re === b.re && a.im === b.im;
+}
+
+function go2jsReal(value) {
+	return go2jsComplexValue(value).re;
+}
+
+function go2jsImag(value) {
+	return go2jsComplexValue(value).im;
 }
 
 function go2jsLen(value) {
