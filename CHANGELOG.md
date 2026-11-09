@@ -8,6 +8,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- `github.com/spf13/pflag`, `github.com/google/uuid` and `github.com/Masterminds/semver/v3` compile and print the same as Go. For them: a pointer to an array can be indexed and sliced (`copy(u[:], b)` on a `*UUID`); `a.f, err = call()` keeps the types of the results; a value receiver that is changed works on a copy; a pointer to a named scalar (`(*boolValue)(p)`) satisfies interfaces, takes method calls on a type-assertion result and prints through its `String`; `return m[k](x)` of a multi-value call returns the pair; a nil pointer dereference panics with Go's message.
+
 - `github.com/mitchellh/mapstructure` decodes a struct with a map, slice, nested struct and pointer field, and reports the same errors as Go. For it: `reflect` `MapIndex` of a missing key and `Elem` of a nil pointer are the invalid Value, an interface value put into another interface is not wrapped twice, and `Type.PkgPath`.
 
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
