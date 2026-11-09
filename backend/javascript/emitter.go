@@ -26,6 +26,8 @@ type emitter struct {
 	blankCount          int
 	receiverBinding     string
 	receiverMutable     bool
+	receiverCopy        bool
+	receiverUnwrap      bool
 	channelPairTarget   bool
 	mapLookupPairTarget bool
 	scalarReceiver      string
@@ -963,6 +965,10 @@ func emitFilePassWith(file *ast.File, analysis *gotypes.Result, context *semanti
 		context = semantic.NewResultContext(analysis, nil)
 	}
 
+	if analysis != nil {
+		derefArrayPointerOperands(file, analysis.Types)
+	}
+
 	e := &emitter{
 		analysis:         analysis,
 		semantic:         context,
@@ -1524,7 +1530,17 @@ func (e *emitter) emitBlock(block *ast.BlockStmt) error {
 		}
 
 		e.write(e.receiverBinding)
-		e.write(" = this;")
+
+		if e.receiverCopy {
+			e.needsRuntime = true
+			e.write(" = go2jsStructCopy(go2jsReceiverValue(this));")
+		} else if e.receiverUnwrap {
+			e.needsRuntime = true
+			e.write(" = go2jsReceiverValue(this);")
+		} else {
+			e.write(" = this;")
+		}
+
 		e.newline()
 	}
 
@@ -4249,11 +4265,24 @@ func (e *emitter) emitStructMethodBody(fn *ast.FuncDecl, receiverType string, pl
 	e.receiver = ""
 	e.receiverBinding = ""
 	e.receiverMutable = false
+	e.receiverCopy = false
+	e.receiverUnwrap = false
 
 	if named {
 		e.receiver = receiver.Names[0].Name
 
-		if isReceiverAssigned(fn.Body, e.receiver) {
+		if _, pointer := receiver.Type.(*ast.StarExpr); !pointer && e.valueReceiverModified(fn.Body, e.receiver) {
+			// A value receiver is a copy of what the method was called on, so a method
+			// that writes to it writes to its own copy and not to the caller's value.
+			e.receiverBinding = "go2jsReceiver_" + javaScriptIdentifier(e.receiver)
+			e.receiverMutable = true
+			e.receiverCopy = true
+		} else if _, pointer := receiver.Type.(*ast.StarExpr); !pointer && e.valueReceiverCopied(fn.Body, e.receiver) {
+			// A value receiver reached through a pointer arrives as that pointer, and
+			// a copy of the receiver has to be a copy of what it points at.
+			e.receiverBinding = "go2jsReceiver_" + javaScriptIdentifier(e.receiver)
+			e.receiverUnwrap = true
+		} else if isReceiverAssigned(fn.Body, e.receiver) {
 			e.receiverBinding = "go2jsReceiver_" + javaScriptIdentifier(e.receiver)
 			e.receiverMutable = true
 		} else if bodyHasFuncLit(fn.Body) || hasDefer(fn.Body) {
@@ -4361,6 +4390,93 @@ func bodyHasFuncLit(body *ast.BlockStmt) bool {
 	})
 
 	return found
+}
+
+// valueReceiverModified reports whether a method with a value receiver writes
+// to the receiver: assigns to it or to something inside it, counts it up or
+// down, takes its address, or calls a method of it that works through a pointer.
+func (e *emitter) valueReceiverModified(body *ast.BlockStmt, name string) bool {
+	rooted := func(expr ast.Expr) bool {
+		for {
+			switch node := ast.Unparen(expr).(type) {
+			case *ast.SelectorExpr:
+				expr = node.X
+			case *ast.IndexExpr:
+				expr = node.X
+			case *ast.StarExpr:
+				expr = node.X
+			case *ast.Ident:
+				return node.Name == name
+			default:
+				return false
+			}
+		}
+	}
+
+	modified := false
+
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if _, plain := ast.Unparen(lhs).(*ast.Ident); !plain && rooted(lhs) {
+					modified = true
+				}
+			}
+		case *ast.IncDecStmt:
+			if rooted(n.X) {
+				modified = true
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.AND && rooted(n.X) {
+				modified = true
+			}
+		case *ast.CallExpr:
+			if selector, ok := n.Fun.(*ast.SelectorExpr); ok && rooted(selector.X) && e.analysis != nil {
+				if selection := e.analysis.Selections[selector]; selection != nil {
+					if fn, ok := selection.Obj().(*gotypesstd.Func); ok {
+						if signature, ok := fn.Type().(*gotypesstd.Signature); ok && signature.Recv() != nil {
+							if _, pointer := signature.Recv().Type().(*gotypesstd.Pointer); pointer {
+								modified = true
+							}
+						}
+					}
+				}
+			}
+		}
+
+		return !modified
+	})
+
+	return modified
+}
+
+// valueReceiverCopied reports whether a method with a value receiver uses the
+// receiver as a whole, where it is a value of its own and not a name for fields:
+// stored somewhere, passed on, returned, or assigned to something.
+func (e *emitter) valueReceiverCopied(body *ast.BlockStmt, name string) bool {
+	whole := false
+	var stack []ast.Node
+
+	ast.Inspect(body, func(node ast.Node) bool {
+		if node == nil {
+			stack = stack[:len(stack)-1]
+
+			return true
+		}
+
+		if ident, ok := node.(*ast.Ident); ok && ident.Name == name && len(stack) > 0 {
+			if selector, ok := stack[len(stack)-1].(*ast.SelectorExpr); !ok || selector.X != ident {
+				whole = true
+			}
+		}
+
+		stack = append(stack, node)
+
+		return !whole
+	})
+
+	return whole
 }
 
 func isReceiverAssigned(body *ast.BlockStmt, name string) bool {

@@ -6899,7 +6899,9 @@ function go2jsLookupMember(target, name) {
 
 	if (target.__go2js_interface === true) {
 		if (typeof target.type === "string") {
-			const fn = go2jsMethodTable[target.type + "." + name];
+			// The methods of a pointer type are kept under the name of the type it points at.
+			const fn = go2jsMethodTable[target.type + "." + name] ||
+				(target.type.startsWith("*") ? go2jsMethodTable[target.type.slice(1) + "." + name] : undefined);
 
 			if (typeof fn === "function") {
 				return function(...args) { return go2jsCallNow(fn, null, [target.value, ...args]); };
@@ -7068,9 +7070,22 @@ function go2jsPtr(get, set, typeName) {
 	});
 }
 
+// go2jsReceiverValue is the value a method with a value receiver works on. The
+// method is reached through a pointer when it is called on one, and the value
+// is what that pointer points at.
+function go2jsReceiverValue(receiver) {
+	if (receiver !== null && typeof receiver === "object" && receiver.__go2js_pointer === true) {
+		const value = receiver[go2jsPointerGet]();
+
+		return value === null || value === undefined ? receiver : value;
+	}
+
+	return receiver;
+}
+
 function go2jsDeref(ptr) {
 	if (ptr === null || ptr === undefined) {
-		throw new TypeError("invalid pointer dereference");
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 	}
 	if (!go2jsPointerAccessor(ptr, go2jsPointerGet)) {
 		throw new TypeError("value is not a pointer");
@@ -10619,13 +10634,14 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 	// value pointing at itself.
 	if ((value.__go2js_interface === true || value.__go2js_typed === true) && value.value !== value) {
 		if (raw !== true && typeof value.type === "string") {
-			const errorer = go2jsMethodTable[value.type + ".Error"];
+			const bare = value.type.startsWith("*") ? value.type.slice(1) : value.type;
+			const errorer = go2jsMethodTable[value.type + ".Error"] || (value.value !== null && value.value !== undefined && value.value.__go2js_pointer === true ? go2jsMethodTable[bare + ".Error"] : undefined);
 
 			if (typeof errorer === "function") {
 				return go2jsCallNow(errorer, null, [value.value]);
 			}
 
-			const stringer = go2jsMethodTable[value.type + ".String"];
+			const stringer = go2jsMethodTable[value.type + ".String"] || (value.value !== null && value.value !== undefined && value.value.__go2js_pointer === true ? go2jsMethodTable[bare + ".String"] : undefined);
 
 			if (typeof stringer === "function") {
 				return go2jsCallNow(stringer, null, [value.value]);
