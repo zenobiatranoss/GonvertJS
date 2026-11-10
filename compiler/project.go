@@ -474,6 +474,37 @@ func (p *project) emitFiles(pkg *projectPackage, exposed bool) (string, error) {
 		}
 	}
 
+	// A package this one reaches only through another is written out as well, and
+	// a method of one of its types, met through a value an import hands back, is
+	// a generator like any other, so those packages are recorded as ones written.
+	seen := map[string]bool{}
+
+	var reach func(imported []string)
+
+	reach = func(imported []string) {
+		for _, path := range imported {
+			if seen[path] {
+				continue
+			}
+
+			seen[path] = true
+
+			if !p.isTranspilable(path) {
+				continue
+			}
+
+			if _, ok := qualifiers[path]; !ok {
+				qualifiers[path] = ""
+			}
+
+			if dependency := p.packages[path]; dependency != nil && dependency.pkg != nil {
+				reach(dependency.pkg.Imports())
+			}
+		}
+	}
+
+	reach(pkg.pkg.Imports())
+
 	ordered := moveMainFileLast(orderPackageFiles(pkg.pkg))
 
 	blockingFiles := make([]*ast.File, 0, len(ordered))
