@@ -234,3 +234,41 @@ func main() {
 }
 `)
 }
+
+// A parameter of a function literal inside a method may be called what the receiver is called.
+func TestClosureParameterShadowsReceiver(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Cmd struct {
+	Name string
+	Subs []*Cmd
+}
+
+func (c *Cmd) Find(args []string) (*Cmd, []string) {
+	var inner func(*Cmd, []string) (*Cmd, []string)
+	inner = func(c *Cmd, a []string) (*Cmd, []string) {
+		if len(a) == 0 {
+			return c, a
+		}
+		for _, s := range c.Subs {
+			if s.Name == a[0] {
+				return inner(s, a[1:])
+			}
+		}
+		return c, a
+	}
+	return inner(c, args)
+}
+
+func main() {
+	leaf := &Cmd{Name: "leaf"}
+	root := &Cmd{Name: "root", Subs: []*Cmd{{Name: "mid", Subs: []*Cmd{leaf}}}}
+	c, rest := root.Find([]string{"mid", "leaf", "x"})
+	fmt.Println(c.Name, rest)
+	c, rest = root.Find([]string{"nope"})
+	fmt.Println(c.Name, rest)
+}
+`)
+}
