@@ -374,9 +374,10 @@ go2jsBigInt.prototype.Exp = function(x, count, modulus) {
 	// Exp is the number raised to a power, and where a modulus is given it is the
 	// number left after raising it as many times as the power says, counted off
 	// the modulus each time so that nothing wider than the modulus is ever held.
-	// A modulus of no value at all is no modulus, and a power of no value or less
-	// leaves the number of one, since anything raised to nothing is one.
-	const base = go2jsBigIntOf(x);
+	// A modulus of no value at all is no modulus, and a power of nothing leaves
+	// the number of one.
+	let base = go2jsBigIntOf(x);
+	const negativeBase = base < 0n;
 	const power = go2jsBigIntValue(count);
 	const held = go2jsBigIntValue(modulus);
 	let width = held < 0n ? -held : held;
@@ -385,18 +386,34 @@ go2jsBigInt.prototype.Exp = function(x, count, modulus) {
 		width = 0n;
 	}
 
-	if (power <= 0n) {
+	// A power below nothing asks for the number that undoes the base in the
+	// modulus, raised to the size of that power. Without a modulus there is
+	// nothing to undo, and Go answers one. If there is no such number, Go
+	// answers nothing at all rather than a number.
+	if (power < 0n && width > 0n) {
+		const inverse = new go2jsBigInt().ModInverse(base, modulus);
+
+		if (inverse === null || inverse === undefined) {
+			return null;
+		}
+
+		base = inverse.value;
+	}
+
+	if (power === 0n || (power < 0n && width === 0n)) {
 		this.value = width === 0n ? 1n : 1n % width;
 
 		return this;
 	}
+
+	const exponent = power < 0n ? -power : power;
 
 	// The power is walked from its top bit down, doubling what is held and
 	// multiplying it by the base wherever the bit stands for one, since a power
 	// of no width may be far wider than anything counted in one go.
 	let held2 = width === 0n ? 1n : 1n % width;
 	let square = width === 0n ? base : base % width;
-	let left = power;
+	let left = exponent;
 
 	while (left > 0n) {
 		if ((left & 1n) === 1n) {
@@ -405,6 +422,13 @@ go2jsBigInt.prototype.Exp = function(x, count, modulus) {
 
 		square = width === 0n ? square * square : (square * square) % width;
 		left >>= 1n;
+	}
+
+	// An odd power of a number below nothing stays below nothing until the
+	// modulus brings it back into the numbers the modulus counts. The inverse
+	// found above carries no sign, so the sign of the original base is kept here.
+	if (power < 0n && negativeBase && (exponent & 1n) === 1n && held2 !== 0n) {
+		held2 = width - held2;
 	}
 
 	// What is left of a power counted off a modulus is counted off in the width of
@@ -568,6 +592,136 @@ go2jsBigInt.prototype.Bit = function(index) {
 	return Number((this.value >> go2jsBigIntCount(index)) & 1n);
 };
 
+go2jsBigInt.prototype.SetBit = function(x, index, bit) {
+	// SetBit writes one bit at the place asked for and leaves the others as they
+	// were. A number below nothing has its bits written as twos complement, so the
+	// bit belongs to the number one above its size and the sign is put back after
+	// the change. A place below the first one or a bit other than nought or one
+	// is a fault in Go rather than a number.
+	const place = typeof index === "bigint" ? index : BigInt(Math.trunc(Number(index)));
+
+	if (place < 0n) {
+		go2jsPanic("negative bit index");
+	}
+
+	const value = typeof bit === "bigint" ? bit : BigInt(Math.trunc(Number(bit)));
+
+	if (value !== 0n && value !== 1n) {
+		go2jsPanic("set bit is not 0 or 1");
+	}
+
+	const held = go2jsBigIntOf(x);
+	const mask = 1n << place;
+
+	if (held < 0n) {
+		const magnitude = -held - 1n;
+		const changed = value === 0n ? magnitude | mask : magnitude & ~mask;
+
+		this.value = -(changed + 1n);
+	} else {
+		this.value = value === 1n ? held | mask : held & ~mask;
+	}
+
+	return this;
+};
+
+// go2jsBigIntModPower raises a number to a power while counting off a modulus,
+// so a power far wider than a machine word never asks for a number too wide to
+// hold.
+function go2jsBigIntModPower(base, exponent, modulus) {
+	let held = 1n;
+	let square = base % modulus;
+	let left = exponent;
+
+	if (square < 0n) {
+		square += modulus;
+	}
+
+	while (left > 0n) {
+		if ((left & 1n) === 1n) {
+			held = (held * square) % modulus;
+		}
+
+		square = (square * square) % modulus;
+		left >>= 1n;
+	}
+
+	return held;
+}
+
+// go2jsBigIntPrimeWitness reports whether a number can still be prime after one
+// base has had its say. The power of two beside the number is taken out first,
+// so a square root of one in the modulus can be found at every place it might
+// stand.
+function go2jsBigIntPrimeWitness(value, base) {
+	const odd = value - 1n;
+	let exponent = odd;
+	let twos = 0;
+
+	while ((exponent & 1n) === 0n) {
+		exponent >>= 1n;
+		twos += 1;
+	}
+
+	let held = go2jsBigIntModPower(base, exponent, value);
+
+	if (held === 1n || held === odd) {
+		return true;
+	}
+
+	for (let count = 1; count < twos; count++) {
+		held = (held * held) % value;
+
+		if (held === odd) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+go2jsBigInt.prototype.ProbablyPrime = function(rounds) {
+	// ProbablyPrime says whether a number above nothing is prime as far as a set
+	// of tests can tell. A count below nothing is a fault in Go, and no such
+	// count is needed to tell an even number or a small divisor apart. The bases
+	// used here are fixed, so the answer does not change from one run to the next.
+	const count = typeof rounds === "bigint" ? rounds : BigInt(Math.trunc(Number(rounds)));
+
+	if (count < 0n) {
+		go2jsPanic("negative n for ProbablyPrime");
+	}
+
+	const value = this.value;
+
+	if (value < 2n) {
+		return false;
+	}
+
+	const smallPrimes = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n,
+		31n, 37n, 41n, 43n, 47n, 53n, 59n, 61n, 67n, 71n,
+		73n, 79n, 83n, 89n, 97n];
+
+	for (const prime of smallPrimes) {
+		if (value === prime) {
+			return true;
+		}
+
+		if (value % prime === 0n) {
+			return false;
+		}
+	}
+
+	const bases = smallPrimes;
+
+	for (const base of bases) {
+		if (!go2jsBigIntPrimeWitness(value, base)) {
+			return false;
+		}
+	}
+
+	return true;
+};
+
 go2jsBigInt.prototype.TrailingZeroBits = function() {
 	// The trailing bits of nothing are no bits of the number at all, so a number
 	// of no value has as many of them as a machine can count in one go.
@@ -725,6 +879,44 @@ go2jsBigInt.prototype.SetBytes = function(bytes) {
 	return this;
 };
 
+// go2jsBigIntFloat64Accuracy compares a whole number with the double standing
+// nearest it. A double is held as a sign, a mantissa, and a power of two, so the
+// comparison is made between two whole numbers after both have been brought to
+// the same scale rather than through a rounded division.
+function go2jsBigIntFloat64Accuracy(value, number) {
+	const buffer = new DataView(new ArrayBuffer(8));
+
+	buffer.setFloat64(0, number);
+
+	const bits = buffer.getBigUint64(0);
+	const negative = (bits >> 63n) === 1n;
+	const exponentBits = Number((bits >> 52n) & 0x7ffn);
+	let mantissa = bits & ((1n << 52n) - 1n);
+	let exponent = -1074;
+
+	if (exponentBits !== 0) {
+		mantissa |= 1n << 52n;
+		exponent = exponentBits - 1075;
+	}
+
+	if (negative) {
+		mantissa = -mantissa;
+	}
+
+	const scaledValue = exponent < 0 ? value << BigInt(-exponent) : value;
+	const scaledNumber = exponent < 0 ? mantissa : mantissa << BigInt(exponent);
+
+	if (scaledValue > scaledNumber) {
+		return "Below";
+	}
+
+	if (scaledValue < scaledNumber) {
+		return "Above";
+	}
+
+	return "Exact";
+}
+
 go2jsBigInt.prototype.Float64 = function() {
 	// Float64 is the double standing nearest the number, with the way it stands
 	// said as well: below where the double falls short of it, above where it goes
@@ -732,17 +924,10 @@ go2jsBigInt.prototype.Float64 = function() {
 	const held = Number(this.value);
 
 	if (!Number.isFinite(held)) {
-		return [held, "Below"];
+		return [held, held > 0 ? "Above" : "Below"];
 	}
 
-	const below = BigInt(held);
-	const above = held < 0 ? below - 1n : below + 1n;
-
-	if (below === this.value) {
-		return [held, "Exact"];
-	}
-
-	return [held, below > this.value ? "Above" : "Below"];
+	return [held, go2jsBigIntFloat64Accuracy(this.value, held)];
 };
 
 // go2jsBigIntParse reads a number written as text in a given base, and answers
