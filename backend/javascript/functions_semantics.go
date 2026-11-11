@@ -120,6 +120,13 @@ func (e *emitter) zeroValueAt(t types.Type, depth int) string {
 	}
 
 	if e != nil && t != nil {
+		if param, ok := t.(*types.TypeParam); ok {
+			if name, found := e.currentGenericTypeDescriptor(param); found {
+				e.needsRuntime = true
+				return "go2jsZero(" + name + ")"
+			}
+		}
+
 		if named, ok := t.(*types.Named); ok {
 			obj := named.Obj()
 
