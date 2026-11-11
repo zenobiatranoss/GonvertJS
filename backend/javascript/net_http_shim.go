@@ -140,10 +140,12 @@ func init() {
 
 	for name, value := range netHTTPTypes {
 		packageTypes["http."+name] = value
+		packageTypes["net/http."+name] = value
 	}
 
 	for name, value := range netHTTPValues {
 		packageConstants["http."+name] = value
+		packageConstants["net/http."+name] = value
 	}
 
 	for name, value := range netHTTPMethods {
@@ -220,7 +222,9 @@ function go2jsHTTPHeader() {
 			const copy = go2jsHTTPHeader();
 
 			for (const name of Object.keys(values)) {
-				copy.Add(name, values[name].slice());
+				for (const value of values[name]) {
+					copy.Add(name, value);
+				}
 			}
 
 			return copy;
@@ -257,7 +261,15 @@ function go2jsHTTPHeaderFromValues(values) {
 	const header = go2jsHTTPHeader();
 
 	for (const name of Object.keys(values)) {
-		header[name] = values[name].slice();
+		const list = Array.isArray(values[name]) ? values[name] : [values[name]];
+
+		for (const value of list) {
+			header.Add(name, value);
+		}
+
+		// A header is also readable as plain properties, which is what code
+		// reaching into it directly expects on top of the Get and Values calls.
+		header[name] = list.slice();
 	}
 
 	return header;
@@ -649,6 +661,94 @@ function go2jsHTTPNoBody() {
 	};
 }
 
+// go2jsHTTPBodyPeek reads what a request body would send without taking it away
+// from the reader the request keeps. Go asks a strings.Reader, a bytes.Reader or
+// a bytes.Buffer how much is left without reading any of it, so a request made
+// from one of them can still hand the whole reader to a program later. A reader
+// that cannot say what it holds is left alone and reported as unknown.
+function go2jsHTTPBodyPeek(reader) {
+	const source = go2jsUnwrap(reader);
+	const unknown = () => ({bytes: new Uint8Array(0), known: false});
+
+	if (source !== null && source !== undefined && source.__go2js_body_peek !== undefined && source.__go2js_body_peek !== null) {
+		return source.__go2js_body_peek;
+	}
+
+	if (source === null || source === undefined) {
+		return {bytes: new Uint8Array(0), known: true};
+	}
+
+	if (typeof source === "string") {
+		return {bytes: go2jsStringToBytes(source), known: true};
+	}
+
+	if (source instanceof Uint8Array || Buffer.isBuffer(source)) {
+		return {bytes: Uint8Array.from(source), known: true};
+	}
+
+	if (source.__go2js_no_body === true) {
+		return {bytes: new Uint8Array(0), known: true};
+	}
+
+	if (typeof source.__go2js_bytes === "function") {
+		return {bytes: Uint8Array.from(source.__go2js_bytes()), known: true};
+	}
+
+	if (Array.isArray(source.__go2js_bytes)) {
+		const all = source.__go2js_bytes;
+
+		if (typeof source.Size === "function" && typeof source.Len === "function") {
+			const size = Number(source.Size());
+			const left = Number(source.Len());
+
+			return {bytes: Uint8Array.from(all.slice(Math.max(0, size - left))), known: true};
+		}
+
+		return {bytes: Uint8Array.from(all), known: true};
+	}
+
+	if (typeof source.Bytes === "function") {
+		return {bytes: Uint8Array.from(source.Bytes()), known: true};
+	}
+
+	return unknown();
+}
+
+// go2jsHTTPNopCloser gives a reader the Close method an http request body has.
+// Go wraps a reader that is not already a ReadCloser in one whose Close does
+// nothing, so a program may close a request body however it was made.
+function go2jsHTTPNopCloser(reader, peeked) {
+	const source = go2jsUnwrap(reader);
+	const held = peeked !== undefined && peeked !== null ? peeked : go2jsHTTPBodyPeek(source);
+
+	return {
+		__go2js_nop_closer: true,
+		__go2js_body_peek: held,
+		Read: function(buffer) {
+			if (source === null || source === undefined) {
+				return [0, go2jsIOEOF()];
+			}
+
+			if (typeof source.Read === "function") {
+				return go2jsCallNow(source.Read, source, [buffer]);
+			}
+
+			const bytes = held.known ? held.bytes : new Uint8Array(0);
+			const slot = buffer === undefined || buffer === null ? bytes.length : buffer.length;
+			const count = Math.min(slot, bytes.length);
+
+			for (let index = 0; index < count; index++) {
+				buffer[index] = bytes[index];
+			}
+
+			return [count, count === 0 ? go2jsIOEOF() : null];
+		},
+		Close: function() {
+			return null;
+		}
+	};
+}
+
 // go2jsHTTPRequest holds a request as it is written down before it is carried
 // out, and as it arrives after it has been carried out.
 function go2jsHTTPRequest(method, url, body) {
@@ -660,6 +760,7 @@ function go2jsHTTPRequest(method, url, body) {
 		ProtoMinor: 1,
 		Header: go2jsHTTPHeader(),
 		Body: body === undefined ? null : body,
+		GetBody: null,
 		ContentLength: 0,
 		Host: "",
 		Form: go2jsURLValues(),
@@ -695,13 +796,35 @@ function go2jsHTTPNewRequest(method, rawURL, body) {
 	const request = go2jsHTTPRequest(method, parsed, body);
 
 	if (body !== null && body !== undefined) {
-		const bytes = go2jsHTTPBodyBytes(body);
+		// The reader is kept as it was handed over, so reading the request body
+		// after NewRequest still sees everything the caller put into it. Only
+		// the bytes that would go out are copied for the client.
+		const source = go2jsUnwrap(body);
+		const peeked = go2jsHTTPBodyPeek(source);
 
-		request.ContentLength = bytes.length;
-		request.__go2js_body_bytes = bytes;
+		if (typeof source.Close === "function") {
+			request.Body = source;
+		} else {
+			request.Body = go2jsHTTPNopCloser(source, peeked);
+		}
+
+		if (peeked.known) {
+			request.ContentLength = peeked.bytes.length;
+			request.__go2js_body_bytes = peeked.bytes;
+			request.GetBody = function() {
+				return [go2jsHTTPBody(peeked.bytes.slice()), null];
+			};
+		} else {
+			// A reader that cannot say how much it holds leaves the length at
+			// zero, the way Go does for compatibility, and has no way to be
+			// replayed.
+		}
 	} else {
 		request.Body = go2jsHTTPNoBody();
 		request.__go2js_body_bytes = new Uint8Array(0);
+		request.GetBody = function() {
+			return [go2jsHTTPNoBody(), null];
+		};
 	}
 
 	request.Host = parsed.Host;
