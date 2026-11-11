@@ -7773,7 +7773,28 @@ function go2jsSameReflectType(left, right) {
 		go2jsSameReflectType(left.key, right.key);
 }
 
-function go2jsEqual(a, b, deep) {
+function go2jsEqualSeen(a, b, seen) {
+	const inner = seen.get(a);
+
+	return inner !== undefined && inner.has(b);
+}
+
+function go2jsEqualMark(a, b, seen) {
+	let inner = seen.get(a);
+
+	if (inner === undefined) {
+		inner = new Set();
+		seen.set(a, inner);
+	}
+
+	inner.add(b);
+}
+
+function go2jsEqual(a, b, deep, seen) {
+	if (!(seen instanceof Map)) {
+		seen = new Map();
+	}
+
 	// A pointer that is nil and is held in an interface is a value of its own
 	// rather than nothing, so the interface holding it is not nil even though
 	// the pointer is, and it is the interface that is being compared here.
@@ -7788,7 +7809,20 @@ function go2jsEqual(a, b, deep) {
 		return false;
 	}
 
+	const objects = typeof a === "object" && typeof b === "object";
+	if (objects && go2jsEqualSeen(a, b, seen)) {
+		return true;
+	}
+
+	if (objects) {
+		go2jsEqualMark(a, b, seen);
+	}
+
 	if (a === b) {
+		if (deep === true && typeof a === "function") {
+			return false;
+		}
+
 		// A slice or a map or a function is never a pair of sides that can be
 		// called equal, so even the same value on both sides is a panic in Go.
 		// reflect.DeepEqual does not compare by the == of Go, so it is allowed
@@ -7839,7 +7873,7 @@ function go2jsEqual(a, b, deep) {
 		// An array that is its own interface wrapper keeps its elements
 		// directly, so unwrapping would only arrive back at the same object.
 		if (a.value !== a && b.value !== b) {
-			return go2jsEqual(a.value, b.value, deep);
+			return go2jsEqual(a.value, b.value, deep, seen);
 		}
 	} else if (ai || bi) {
 		// One side is a value that was stored in an interface and the other is
@@ -7885,7 +7919,7 @@ function go2jsEqual(a, b, deep) {
 			}
 		}
 
-		return go2jsEqual(wrapped.value, plain, deep);
+		return go2jsEqual(wrapped.value, plain, deep, seen);
 	}
 
 	if (Array.isArray(a) || Array.isArray(b)) {
@@ -7894,7 +7928,7 @@ function go2jsEqual(a, b, deep) {
 		}
 
 		for (let index = 0; index < a.length; index++) {
-			if (!go2jsEqual(a[index], b[index], deep)) {
+			if (!go2jsEqual(a[index], b[index], deep, seen)) {
 				return false;
 			}
 		}
@@ -7927,7 +7961,7 @@ function go2jsEqual(a, b, deep) {
 
 		for (const entry of a) {
 			const key = entry[0];
-			if (!b.has(key) || !go2jsEqual(entry[1], b.get(key), deep)) {
+			if (!b.has(key) || !go2jsEqual(entry[1], b.get(key), deep, seen)) {
 				return false;
 			}
 		}
@@ -7955,11 +7989,15 @@ function go2jsEqual(a, b, deep) {
 			// What a value can be done with is not part of the value: two values
 			// of a type are one value when what they hold is one, and the methods
 			// of the type are the same for both of them.
-			if (typeof a[key] === "function" && typeof b[key] === "function") {
+			if (typeof a[key] === "function" || typeof b[key] === "function") {
+				if (deep === true) {
+					return false;
+				}
+
 				continue;
 			}
 
-			if (!go2jsEqual(a[key], b[key], deep)) {
+			if (!go2jsEqual(a[key], b[key], deep, seen)) {
 				return false;
 			}
 		}
@@ -7988,7 +8026,7 @@ function go2jsIsErrorValue(value) {
 // way: a slice, a map, or a function is not refused the way the == of Go
 // refuses it, but is unwound until nothing but plain values are left.
 function go2jsDeepEqual(left, right) {
-	return go2jsEqual(left, right, true);
+	return go2jsEqual(left, right, true, new Map());
 }
 
 function go2jsInterfaceValue(value) {
@@ -8642,7 +8680,14 @@ function go2jsMinOrder(left, right) {
 	}
 
 	if (a === 0 && b === 0) {
-		return Object.is(a, -0) || Object.is(b, -0) ? -1 : 1;
+		const leftNegative = Object.is(a, -0);
+		const rightNegative = Object.is(b, -0);
+
+		if (leftNegative === rightNegative) {
+			return 0;
+		}
+
+		return leftNegative ? -1 : 1;
 	}
 
 	return a < b ? -1 : (a > b ? 1 : 0);
@@ -8651,7 +8696,7 @@ function go2jsMinOrder(left, right) {
 // go2jsClear empties what it is given: a map is left with nothing in it at all,
 // while a slice keeps its length and is left holding nothing but zero values,
 // because a slice of a length is still that slice afterwards.
-function go2jsClear(value) {
+function go2jsClear(value, zero) {
 	const target = go2jsUnwrap(value);
 
 	if (target === null || target === undefined) {
@@ -8664,8 +8709,11 @@ function go2jsClear(value) {
 		return null;
 	}
 
-	if (Array.isArray(target)) {
-		target.fill(0);
+	const state = go2jsSliceState(target);
+	if (state !== null) {
+		for (let index = 0; index < state.length; index++) {
+			state.data[state.offset + index] = typeof zero === "function" ? zero() : zero;
+		}
 
 		return null;
 	}
