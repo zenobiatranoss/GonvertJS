@@ -9214,6 +9214,25 @@ function go2jsSliceTyped(typeName, list) {
 }
 
 function go2jsMapTyped(typeName, map) {
+	// A header is a named map, but its methods live on the header object the
+	// HTTP shim builds. A literal or a make of one has to become that object,
+	// or a program that adds to it would be adding to a plain map.
+	if (typeName === "net/http.Header" || typeName === "http.Header") {
+		const header = go2jsHTTPHeader();
+
+		if (map instanceof go2jsNativeMap) {
+			for (const [name, value] of map.entries()) {
+				const list = Array.isArray(value) ? value : [value];
+
+				for (const item of list) {
+					header.Add(name, item);
+				}
+			}
+		}
+
+		return header;
+	}
+
 	if (map !== null && map !== undefined && typeName !== undefined && typeName !== null && typeName !== "") {
 		Object.defineProperty(map, "__go2js_type", {
 			value: go2jsMapTypeName(typeName),
