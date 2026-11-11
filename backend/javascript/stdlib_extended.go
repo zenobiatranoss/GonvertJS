@@ -443,9 +443,15 @@ function go2jsSlicesMax(a) {
 
 	let best = a[0];
 
-	for (const item of a) {
-		if (go2jsCompareValues(item, best) > 0) {
-			best = item;
+	for (let index = 1; index < a.length; index++) {
+		const order = go2jsMinOrder(best, a[index]);
+
+		if (Number.isNaN(order)) {
+			return NaN;
+		}
+
+		if (order < 0) {
+			best = a[index];
 		}
 	}
 
@@ -461,9 +467,15 @@ function go2jsSlicesMin(a) {
 
 	let best = a[0];
 
-	for (const item of a) {
-		if (go2jsCompareValues(item, best) < 0) {
-			best = item;
+	for (let index = 1; index < a.length; index++) {
+		const order = go2jsMinOrder(best, a[index]);
+
+		if (Number.isNaN(order)) {
+			return NaN;
+		}
+
+		if (order > 0) {
+			best = a[index];
 		}
 	}
 
