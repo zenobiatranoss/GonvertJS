@@ -187,6 +187,14 @@ func (e *emitter) collectionZeroValue(t gotypes.Type) string {
 	case *gotypes.Struct:
 		return "{}"
 
+	case *gotypes.TypeParam:
+		if name, found := e.currentGenericTypeDescriptor(t); found {
+			e.needsRuntime = true
+			return "go2jsZero(" + name + ")"
+		}
+
+		return "null"
+
 	case *gotypes.Pointer, *gotypes.Interface, *gotypes.Map, *gotypes.Slice,
 		*gotypes.Chan, *gotypes.Signature:
 		return "null"
@@ -1075,11 +1083,16 @@ function go2jsMaterializeValue(value) {
 }
 
 function go2jsArrayCopy(value) {
-	if (!Array.isArray(value)) {
+	value = go2jsUnwrap(value);
+
+	const state = go2jsSliceState(value);
+	const source = state === null ? value : state.data.slice(state.offset, state.offset + state.length);
+
+	if (!Array.isArray(source)) {
 		throw new TypeError("array copy expects an array");
 	}
 
-	const copy = value.slice();
+	const copy = source.slice();
 	for (let i = 0; i < copy.length; i++) {
 		copy[i] = go2jsStructFieldCopy(copy[i]);
 	}

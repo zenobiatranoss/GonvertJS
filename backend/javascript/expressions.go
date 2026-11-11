@@ -1437,6 +1437,29 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				e.needsRuntime = true
 			}
 
+			if name == "go2jsClear" && len(x.Args) == 1 {
+				e.write("(")
+
+				if err := e.emitExpr(x.Args[0]); err != nil {
+					return err
+				}
+
+				e.write(", ")
+				zero := "null"
+
+				if elem := collectionElementType(e.analyzedType(x.Args[0])); elem != nil {
+					zero = e.collectionZeroValue(elem)
+
+					if !collectionZeroIsShared(zero) {
+						zero = "() => (" + zero + ")"
+					}
+				}
+
+				e.write(zero)
+				e.write(")")
+				return nil
+			}
+
 			if name == "go2jsMakeMap" {
 				e.write("()")
 				return nil
