@@ -688,3 +688,230 @@ func main() {
 }
 `)
 }
+
+// Size is the number of bytes a type takes in Go, so it has to count padding
+// between fields and after the last one, not just the widths of the fields.
+func TestReflectTypeSizeReportsGoLayout(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+type inner struct {
+	Flag  bool
+	Count int32
+}
+
+type outer struct {
+	Flag   bool
+	Inner  inner
+	Values []byte
+	Text   string
+}
+
+type withPrivate struct {
+	hidden bool
+	Value  int64
+}
+
+func main() {
+	types := []reflect.Type{
+		reflect.TypeOf(true),
+		reflect.TypeOf(int8(0)),
+		reflect.TypeOf(int16(0)),
+		reflect.TypeOf(int32(0)),
+		reflect.TypeOf(int64(0)),
+		reflect.TypeOf(complex128(0)),
+		reflect.TypeOf("x"),
+		reflect.TypeOf([]int{}),
+		reflect.TypeOf(map[string]int{}),
+		reflect.TypeOf([3]int16{}),
+		reflect.TypeOf(struct{}{}),
+		reflect.TypeOf(struct{ A bool; B int64 }{}),
+		reflect.TypeOf(struct{ A int64; B bool }{}),
+		reflect.TypeOf(inner{}),
+		reflect.TypeOf(outer{}),
+		reflect.TypeOf(withPrivate{}),
+		reflect.TypeOf(&outer{}),
+	}
+
+	for _, kind := range types {
+		fmt.Println(kind, kind.Size())
+	}
+}
+`)
+}
+
+// A struct tag is a run of quoted values, so a space belongs to a value and a
+// malformed part stops the lookup instead of being skipped over.
+func TestReflectStructTagGetAndLookup(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+type tagged struct {
+	Field int "json:\"field,omitempty\" note:\"a b\" other:\"x=y\""
+}
+
+func main() {
+	tag := reflect.TypeOf(tagged{}).Field(0).Tag
+
+	fmt.Println(tag.Get("json"), tag.Get("note"), tag.Get("other"), tag.Get("missing"))
+
+	value, found := tag.Lookup("note")
+	fmt.Println(value, found)
+
+	value, found = tag.Lookup("missing")
+	fmt.Println(value, found)
+
+	fmt.Println(reflect.StructTag("json:\"a b\" note:\"x=y\"").Get("note"))
+	fmt.Println(reflect.StructTag("note:\"a\\\"b\"").Get("note"))
+
+	broken := reflect.StructTag("json:\"ok\" broken note:\"later\"")
+	fmt.Println(broken.Get("json"), broken.Get("note"))
+}
+`)
+}
+
+// String reports the type holding a value for every kind except a string. An
+// invalid Value names nothing at all.
+func TestReflectValueStringNamesItsType(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+func main() {
+	fmt.Println(reflect.ValueOf(42).String())
+	fmt.Println(reflect.ValueOf("hello").String())
+	fmt.Println(reflect.ValueOf([]int{1, 2}).String())
+	fmt.Println(reflect.ValueOf(struct{ A int }{}).String())
+	fmt.Println(reflect.Value{}.String())
+}
+`)
+}
+
+// A field the package did not export stays read-only through reflect, even
+// though JavaScript can reach the storage behind it.
+func TestReflectUnexportedFieldIsReadOnly(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+type secret struct {
+	hidden  int
+	Visible int
+}
+
+func guarded(name string, run func()) {
+	defer func() {
+		if value := recover(); value != nil {
+			fmt.Println(name, "panic", value)
+		}
+	}()
+
+	run()
+}
+
+func main() {
+	value := reflect.ValueOf(&secret{}).Elem()
+	hidden := value.Field(0)
+	visible := value.Field(1)
+
+	fmt.Println(hidden.CanInterface(), visible.CanInterface())
+	fmt.Println(hidden.CanSet(), visible.CanSet())
+
+	field := reflect.TypeOf(secret{}).Field(0)
+	fmt.Println(field.PkgPath != "", field.IsExported())
+
+	guarded("interface", func() {
+		fmt.Println(hidden.Interface())
+	})
+	guarded("set-int", func() {
+		hidden.SetInt(3)
+	})
+	guarded("set", func() {
+		hidden.Set(reflect.ValueOf(4))
+	})
+}
+`)
+}
+
+// Implements compares method signatures as well as names, so a method with the
+// right name but the wrong arguments does not satisfy the interface.
+func TestReflectImplementsChecksSignatures(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+type reader interface {
+	Read() int
+}
+
+type wrong struct{}
+
+func (wrong) Read(string) int { return 0 }
+
+type right struct{}
+
+func (right) Read() int { return 0 }
+
+func main() {
+	want := reflect.TypeOf((*reader)(nil)).Elem()
+
+	fmt.Println(reflect.TypeOf(wrong{}).Implements(want))
+	fmt.Println(reflect.TypeOf(right{}).Implements(want))
+	fmt.Println(reflect.TypeOf(&wrong{}).Implements(want))
+}
+`)
+}
+
+// A type written out in a program keeps its package and its full spelling, so
+// reflect reports it the way Go writes it rather than by its bare kind.
+func TestReflectTypeStringUsesCanonicalNames(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+type named struct {
+	Field int
+}
+
+type reader interface {
+	Read() int
+}
+
+func main() {
+	types := []reflect.Type{
+		reflect.TypeOf(int8(0)),
+		reflect.TypeOf(named{}),
+		reflect.TypeOf(&named{}),
+		reflect.TypeOf([]named{}),
+		reflect.TypeOf(map[string]named{}),
+		reflect.TypeOf(struct{ A int; B string }{}),
+		reflect.TypeOf((*reader)(nil)).Elem(),
+		reflect.TypeOf((*interface{ Read() int })(nil)).Elem(),
+	}
+
+	for _, kind := range types {
+		fmt.Println(kind.String())
+	}
+}
+`)
+}
