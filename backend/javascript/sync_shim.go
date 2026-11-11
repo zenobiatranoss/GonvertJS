@@ -112,15 +112,19 @@ function go2jsSyncPoolGet(pool) {
 }
 
 // go2jsSyncPoolPut leaves a value in the pool for another goroutine to ask for.
-// A value that is nothing is not left in the pool at all, which is what a pool
-// holding nothing is worth and what a program putting nothing into one means.
+// A bare nil is not left in the pool at all, but an interface holding a typed
+// nil is a real value in Go and has to stay there with the type it carries.
 function go2jsSyncPoolPut(pool, value) {
 	if (value === null || value === undefined) {
 		return;
 	}
 
-	if (go2jsIsInterfaceValue(value) && go2jsInterfaceValue(value) === null) {
-		return;
+	if (go2jsIsInterfaceValue(value)) {
+		const typeName = value.type;
+
+		if (typeof typeName !== "string" || typeName === "" || go2jsIsInterfaceTypeName(typeName)) {
+			return;
+		}
 	}
 
 	pool.items.push(value);
