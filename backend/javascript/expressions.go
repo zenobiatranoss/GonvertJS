@@ -1421,6 +1421,32 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
+		// A map made with make takes no arguments. The one named map whose
+		// methods live on a runtime object is a header, which is made as that
+		// object rather than as a plain map.
+		if name, ok := e.builtinName(x); ok && name == "go2jsMakeMap" {
+			full := ""
+
+			if len(x.Args) > 0 {
+				if made := e.analyzedType(x.Args[0]); made != nil {
+					if object, ok := gotypes.Unalias(made).(*gotypes.Named); ok && object.Obj() != nil {
+						full = object.String()
+					}
+				}
+			}
+
+			if full == "net/http.Header" || full == "http.Header" {
+				e.needsRuntime = true
+				e.write("go2jsMapTyped(")
+				e.write(strconv.Quote(full))
+				e.write(", go2jsMakeMap())")
+			} else {
+				e.write("go2jsMakeMap()")
+			}
+
+			return nil
+		}
+
 		if name, ok := e.builtinName(x); ok {
 			e.write(name)
 
@@ -1457,11 +1483,6 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 				e.write(zero)
 				e.write(")")
-				return nil
-			}
-
-			if name == "go2jsMakeMap" {
-				e.write("()")
 				return nil
 			}
 
