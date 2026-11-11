@@ -47,3 +47,23 @@ func main() {
 		t.Fatalf("error does not name the missing package plainly: %v", err)
 	}
 }
+
+func TestUnsafeAddFailsClearly(t *testing.T) {
+	source := `package main
+
+import "unsafe"
+
+func main() {
+	var pointer unsafe.Pointer
+	println(unsafe.Add(pointer, 1))
+}`
+
+	_, err := compiler.CompileFile(writeSource(t, source))
+	if err == nil {
+		t.Fatal("compiling unsafe.Add succeeded; it should fail loudly")
+	}
+
+	if !strings.Contains(err.Error(), "unsafe.Add") || !strings.Contains(err.Error(), "not available") {
+		t.Fatalf("error does not name the missing function plainly: %v", err)
+	}
+}
