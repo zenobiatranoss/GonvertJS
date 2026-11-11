@@ -168,10 +168,11 @@ func (e *emitter) collectionZeroValue(t gotypes.Type) string {
 			return "false"
 		case gotypes.String:
 			return `""`
+		case gotypes.Complex64, gotypes.Complex128:
+			return "{re: 0, im: 0}"
 		case gotypes.Int, gotypes.Int8, gotypes.Int16, gotypes.Int32, gotypes.Int64,
 			gotypes.Uint, gotypes.Uint8, gotypes.Uint16, gotypes.Uint32, gotypes.Uint64,
-			gotypes.Uintptr, gotypes.Float32, gotypes.Float64,
-			gotypes.Complex64, gotypes.Complex128:
+			gotypes.Uintptr, gotypes.Float32, gotypes.Float64:
 			return "0"
 		default:
 			return "null"

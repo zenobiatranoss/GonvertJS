@@ -516,19 +516,29 @@ function go2jsOSFileReadAt(file, buffer, offset) {
 
 	let read = 0;
 
-	try {
-		read = require("fs").readSync(target.fd, chunk, 0, size, Number(offset));
-	} catch (err) {
-		return [0, go2jsOSHostError(err, "read", target.path)];
+	while (read < size) {
+		let count = 0;
+
+		try {
+			count = require("fs").readSync(target.fd, chunk, read, size - read, Number(offset) + read);
+		} catch (err) {
+			return [read, go2jsOSHostError(err, "read", target.path)];
+		}
+
+		if (count === 0) {
+			break;
+		}
+
+		read += count;
 	}
 
 	for (let index = 0; index < read; index++) {
 		go2jsIndexSet(buffer, index, chunk[index]);
 	}
 
-	// A file that has nothing left is the end of the text rather than a failure
-	// of a read, which is the one thing a read reports it as.
-	return [read, read === 0 ? go2jsIOEOF() : null];
+	// A file that could not fill what it was given is at its end, even when it
+	// handed back some bytes on the way there.
+	return [read, read < size ? go2jsIOEOF() : null];
 }
 
 function go2jsOSFileRead(file, buffer) {
