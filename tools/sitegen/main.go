@@ -1,6 +1,7 @@
-// sitegen builds the GonvertJS website from the files of the repository, so the
-// pages that explain the project are the documents that live beside the code and
-// cannot drift from them. It uses nothing but the standard library.
+// sitegen builds the GonvertJS website from the Markdown checked into the
+// repository, so the site mirrors those documents. A separate CI gate keeps the
+// generated support report in step with the runtime. It uses nothing but the
+// standard library.
 //
 //	go run ./tools/sitegen -out pages
 package main

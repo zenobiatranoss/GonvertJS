@@ -51,9 +51,9 @@ rest, and why, are in [tests/goroot/corpus/RESULTS.md](../tests/goroot/corpus/RE
   exact. A program that tests one of the inexact functions for exact equality
   against a `go run` built for a different architecture can still see a
   difference.
-- **`unsafe` is refused loudly.** `unsafe.Sizeof`, `Alignof`, `Offsetof`,
-  `Add`, `Pointer` and `Uintptr` exist as compile-time constants; anything
-  else is a compile error rather than a lie.
+- **`unsafe` is refused loudly.** `unsafe.Sizeof`, `Alignof` and `Offsetof`
+  are compile-time constants; `unsafe.Add`, `Pointer`, `Uintptr`, `String`,
+  `Slice` and their `Data` helpers are refused with a "not available" error.
 - **`regexp` accepts RE2 only.** A pattern the Go regexp engine would reject
   is refused rather than quietly mis-compiled, and ECMAScript-only syntax never
   makes it into the compiled program. The refusal is not always worded the way
@@ -88,8 +88,11 @@ rest, and why, are in [tests/goroot/corpus/RESULTS.md](../tests/goroot/corpus/RE
 
 The gap report — `go run ./tools/stdlib-gaps` — lists every package-level
 name the runtime does **not** answer for. A name in its "missing" column is
-currently a compile-time error, not a silent wrong answer, so the honest
-limit is: whatever the report still lists.
+currently a compile-time error, not a silent wrong answer. A name in the
+covered column is in the runtime registry, which includes deliberately refused
+names and report-only types, so coverage alone is not a promise that a program
+using it will compile. The honest limit is: whatever the report still lists as
+missing, plus the caveats above.
 
 - **`html/template` is refused rather than answered.** The package exists to
   escape each value for the context it lands in, and the JavaScript runtime
