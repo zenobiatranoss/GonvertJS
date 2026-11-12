@@ -8,8 +8,9 @@ test suite is green.**
 
 ## Versioning
 
-The project reads plain semantic versions. A tag is `v1.2.3`; the script and
-the CI workflow agree on that shape and refuse anything else.
+The project reads plain semantic versions. A tag is `v1.2.3`. The script
+refuses anything else; the workflow currently triggers on any `v*` tag, so a
+validation step would be needed if CI must refuse the rest too.
 
 Before `1.0.0`, a release is an **experimental pre-release**: a `v0.x.y` tag is
 published as a GitHub pre-release rather than a full one, the tool reports the
@@ -39,7 +40,8 @@ git push origin v0.9.0
 ```
 
 That's the whole ceremony. The tag fires `.github/workflows/release.yml`,
-which builds the binary for linux, darwin and windows on amd64 and arm64,
+which builds the binary for linux/amd64, linux/arm64, darwin/amd64,
+darwin/arm64 and windows/amd64,
 writes SHA-256 checksums, and publishes them on the GitHub release. The local
 script exists to let you *verify* the same artifacts before you push the tag:
 
