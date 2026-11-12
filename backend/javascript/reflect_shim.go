@@ -33,6 +33,9 @@ var reflectFuncs = map[string]string{
 	"Swapper":          "go2jsReflectSwapper",
 	"MakeFunc":         "go2jsReflectMakeFunc",
 	"ChanOf":           "go2jsReflectChanOf",
+	"MakeChan":         "go2jsReflectMakeChan",
+	"FuncOf":           "go2jsReflectFuncOf",
+	"TypeFor":          "go2jsReflectTypeFor",
 	"Select":           "go2jsReflectSelect",
 }
 
@@ -2286,6 +2289,52 @@ function go2jsReflectValueMethodByName(receiver, name) {
 	return go2jsReflectBoundMethod(receiver, name);
 }
 
+// go2jsReflectMakeChan allocates a channel of the type it was handed. The
+// channel itself carries the buffer and the waiting list, so the reflect value
+// only has to name what kind of channel it holds.
+function go2jsReflectMakeChan(type, capacity) {
+	if (type === null || type === undefined || type.kind !== "chan") {
+		throw new TypeError("reflect: MakeChan of a non-channel type");
+	}
+
+	const literal = typeof type.literal === "string" ? type.literal : "";
+
+	if (literal.startsWith("chan<-") || literal.startsWith("<-chan")) {
+		go2jsPanic("reflect.MakeChan: unidirectional channel type");
+	}
+
+	return go2jsReflectValue(go2jsChannel(capacity), type);
+}
+
+// go2jsReflectFuncOf describes a function type from the types of its arguments
+// and results. A variadic function takes its trailing run as a slice, which is
+// written with an ellipsis when the type describes itself.
+function go2jsReflectFuncOf(ins, outs, variadic) {
+	const inList = Array.isArray(ins) ? ins : [];
+	const outList = Array.isArray(outs) ? outs : [];
+	const isVariadic = variadic === true;
+	const written = inList.map(go2jsReflectTypeString);
+
+	if (isVariadic) {
+		if (written.length === 0 || inList[inList.length - 1].kind !== "slice") {
+			throw new TypeError("reflect.FuncOf: last arg of variadic func must be slice");
+		}
+
+		const last = written[written.length - 1];
+		written[written.length - 1] = "..." + last.slice(2);
+	}
+
+	let literal = "func(" + written.join(", ") + ")";
+
+	if (outList.length === 1) {
+		literal += " " + go2jsReflectTypeString(outList[0]);
+	} else if (outList.length > 1) {
+		literal += " (" + outList.map(go2jsReflectTypeString).join(", ") + ")";
+	}
+
+	return go2jsReflectType("func", "", null, null, [], null, outList, isVariadic, inList, "", literal);
+}
+
 // go2jsReflectSelectCase is the record a program fills in to offer one
 // communication to reflect.Select. A case with no direction is the default one.
 function go2jsReflectSelectCase() {
@@ -2988,6 +3037,10 @@ function go2jsReflectValueBool(receiver) {
 function go2jsReflectValueLen(receiver) {
 	const value = go2jsReflectUnwrap(go2jsReflectRead(receiver));
 
+	if (go2jsReflectKind(receiver) === "chan") {
+		return go2jsChanLen(value);
+	}
+
 	// A string is counted in bytes, the way Go counts it, rather than in the
 	// code units the runtime happens to store it as.
 	if (typeof value === "string") {
@@ -3017,6 +3070,10 @@ function go2jsReflectValueCap(receiver) {
 	// A slice made with a capacity past its length carries that capacity beside
 	// it, because a plain list reports only the length it happens to have.
 	const value = go2jsReflectUnwrap(go2jsReflectRead(receiver));
+
+	if (kind === "chan") {
+		return go2jsChanCap(value);
+	}
 
 	if (value !== null && value !== undefined && typeof value === "object" && typeof value.__go2js_cap === "number") {
 		return value.__go2js_cap;
@@ -3517,10 +3574,10 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		elem, err = e.reflectTypeDescriptor(underlying.Elem())
-		if err != nil {
-			return "", err
-		}
+
+		// A channel writes itself with an arrow when it can only send or only
+		// receive, which is also what tells MakeChan it cannot allocate one.
+		literal = goTypeName(t)
 	case *gotypesstd.Map:
 		elem, err = e.reflectTypeDescriptor(underlying.Elem())
 		if err != nil {
@@ -3886,6 +3943,31 @@ func (e *emitter) isReflectCall(call *ast.CallExpr) (string, bool) {
 }
 
 func (e *emitter) emitReflectCall(call *ast.CallExpr) (bool, error) {
+	// TypeFor is a generic function, so its call is written as an index
+	// expression rather than as a package selector. The type argument is the
+	// whole answer: reflect uses it to describe the type without needing a
+	// value of it.
+	if indexed, ok := call.Fun.(*ast.IndexExpr); ok {
+		if selector, ok := indexed.X.(*ast.SelectorExpr); ok {
+			if name, resolved := e.isReflectCall(&ast.CallExpr{Fun: selector}); resolved && name == "TypeFor" {
+				args := e.genericInstanceTypeArgs(indexed)
+				if len(args) != 1 {
+					return false, nil
+				}
+
+				descriptor, err := e.reflectTypeDescriptor(args[0])
+				if err != nil {
+					return false, nil
+				}
+
+				e.needsRuntime = true
+				e.write(descriptor)
+
+				return true, nil
+			}
+		}
+	}
+
 	// A call whose receiver is a reflect.Value or reflect.Type is a method call
 	// on the runtime helper, not a package level function, so it is recognised
 	// first.
@@ -4111,6 +4193,58 @@ func (e *emitter) emitReflectCall(call *ast.CallExpr) (bool, error) {
 
 		if err := e.emitReflectTypeOperand(call.Args[1]); err != nil {
 			return true, err
+		}
+
+		e.write(")")
+
+		return true, nil
+
+	case "MakeChan":
+		if len(call.Args) != 2 {
+			return false, nil
+		}
+
+		e.needsRuntime = true
+		e.write("go2jsReflectMakeChan(")
+
+		if err := e.emitReflectTypeOperand(call.Args[0]); err != nil {
+			return true, err
+		}
+
+		e.write(", ")
+
+		if err := e.emitExpr(call.Args[1]); err != nil {
+			return true, err
+		}
+
+		e.write(")")
+
+		return true, nil
+
+	case "FuncOf":
+		if len(call.Args) != 3 {
+			return false, nil
+		}
+
+		e.needsRuntime = true
+		e.write("go2jsReflectFuncOf(")
+
+		for index, arg := range call.Args {
+			if index > 0 {
+				e.write(", ")
+			}
+
+			if index < 2 {
+				if err := e.emitReflectTypeOperand(arg); err != nil {
+					return true, err
+				}
+
+				continue
+			}
+
+			if err := e.emitExpr(arg); err != nil {
+				return true, err
+			}
 		}
 
 		e.write(")")
