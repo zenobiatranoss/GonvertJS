@@ -61,8 +61,9 @@ var mapsFuncs = map[string]string{
 }
 
 var base64Funcs = map[string]string{
-	"NewEncoder": "go2jsBase64NewEncoder",
-	"NewDecoder": "go2jsBase64NewDecoder",
+	"NewEncoding": "go2jsBase64NewEncodingString",
+	"NewEncoder":  "go2jsBase64NewEncoder",
+	"NewDecoder":  "go2jsBase64NewDecoder",
 }
 
 var logFuncs = map[string]string{
@@ -113,8 +114,11 @@ var packageVarMethods = map[string]string{
 	"base64.Encoding.EncodedLen":     "go2jsBase64EncodedLen",
 	"base64.Encoding.DecodedLen":     "go2jsBase64DecodedLen",
 	"base64.Encoding.Encode":         "go2jsBase64EncodeInto",
+	"base64.Encoding.AppendEncode":   "go2jsBase64AppendEncode",
 	"base64.Encoding.Decode":         "go2jsBase64DecodeInto",
+	"base64.Encoding.AppendDecode":   "go2jsBase64AppendDecode",
 	"base64.Encoding.Strict":         "go2jsBase64Strict",
+	"base64.Encoding.WithPadding":    "go2jsBase64WithPadding",
 	"base64.NewEncoder.Encode":       "go2jsBase64EncoderWrite",
 	"base64.NewDecoder.Decode":       "go2jsBase64DecoderRead",
 	"fs.FileMode.String":             "go2jsFileModeStringMethod",
@@ -125,21 +129,25 @@ var packageVarMethods = map[string]string{
 }
 
 var packageVarValues = map[string]string{
-	"hex.ErrLength":            "go2jsHexErrLength",
-	"base64.StdEncoding":       "go2jsBase64StdEncoding",
-	"base64.URLEncoding":       "go2jsBase64URLEncoding",
-	"base64.RawStdEncoding":    "go2jsBase64RawStdEncoding",
-	"base64.RawURLEncoding":    "go2jsBase64RawURLEncoding",
-	"log.Default":              "go2jsLogDefault",
-	"io.Discard":               "go2jsIODiscard",
-	"context.Canceled":         "go2jsContextCanceled",
-	"context.DeadlineExceeded": "go2jsContextDeadlineExceeded",
-	"io.EOF":                   "go2jsIOEOFError",
-	"io.ErrUnexpectedEOF":      `go2jsSentinelError("unexpected EOF")`,
-	"io.ErrShortBuffer":        `go2jsSentinelError("short buffer")`,
-	"io.ErrShortWrite":         `go2jsSentinelError("short write")`,
-	"io.ErrClosedPipe":         `go2jsSentinelError("io: read/write on closed pipe")`,
-	"io.ErrNoProgress":         `go2jsSentinelError("multiple Read calls return no data or error")`,
+	"hex.ErrLength":                  "go2jsHexErrLength",
+	"base64.StdEncoding":             "go2jsBase64StdEncoding",
+	"base64.URLEncoding":             "go2jsBase64URLEncoding",
+	"base64.RawStdEncoding":          "go2jsBase64RawStdEncoding",
+	"base64.RawURLEncoding":          "go2jsBase64RawURLEncoding",
+	"encoding/base64.StdEncoding":    "go2jsBase64StdEncoding",
+	"encoding/base64.URLEncoding":    "go2jsBase64URLEncoding",
+	"encoding/base64.RawStdEncoding": "go2jsBase64RawStdEncoding",
+	"encoding/base64.RawURLEncoding": "go2jsBase64RawURLEncoding",
+	"log.Default":                    "go2jsLogDefault",
+	"io.Discard":                     "go2jsIODiscard",
+	"context.Canceled":               "go2jsContextCanceled",
+	"context.DeadlineExceeded":       "go2jsContextDeadlineExceeded",
+	"io.EOF":                         "go2jsIOEOFError",
+	"io.ErrUnexpectedEOF":            `go2jsSentinelError("unexpected EOF")`,
+	"io.ErrShortBuffer":              `go2jsSentinelError("short buffer")`,
+	"io.ErrShortWrite":               `go2jsSentinelError("short write")`,
+	"io.ErrClosedPipe":               `go2jsSentinelError("io: read/write on closed pipe")`,
+	"io.ErrNoProgress":               `go2jsSentinelError("multiple Read calls return no data or error")`,
 
 	"os.ErrNotExist":         `go2jsSentinelError("file does not exist")`,
 	"os.ErrExist":            `go2jsSentinelError("file already exists")`,
@@ -983,11 +991,38 @@ function go2jsMapsEqualFunc(a, b, equals) {
 
 const go2jsBase64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const go2jsBase64URLAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const go2jsBase64StdPadding = 61;
+const go2jsBase64NoPadding = -1;
 
-function go2jsBase64NewEncoding(alphabet, padding) {
+function go2jsBase64AlphabetBytes(encoder) {
+	const bytes = go2jsStringToBytes(go2jsStringify(encoder));
+
+	if (bytes.length !== 64) {
+		go2jsPanic("encoding alphabet is not 64-bytes long");
+	}
+
+	const seen = new Set();
+
+	for (const byte of bytes) {
+		if (byte === 10 || byte === 13) {
+			go2jsPanic("encoding alphabet contains newline character");
+		}
+
+		if (seen.has(byte)) {
+			go2jsPanic("encoding alphabet includes duplicate symbols");
+		}
+
+		seen.add(byte);
+	}
+
+	return bytes;
+}
+
+function go2jsBase64MakeEncoding(alphabet, padding, strict) {
 	return {
-		alphabet: alphabet,
+		alphabet: Array.from(alphabet, byte => String.fromCharCode(byte)),
 		padding: padding,
+		strict: strict === true,
 		EncodeToString(value) {
 			return go2jsBase64EncodeToString(this, value);
 		},
@@ -997,8 +1032,14 @@ function go2jsBase64NewEncoding(alphabet, padding) {
 		Encode(dst, src) {
 			return go2jsBase64EncodeInto(this, dst, src);
 		},
+		AppendEncode(dst, src) {
+			return go2jsBase64AppendEncode(this, dst, src);
+		},
 		Decode(dst, src) {
 			return go2jsBase64DecodeInto(this, dst, src);
+		},
+		AppendDecode(dst, src) {
+			return go2jsBase64AppendDecode(this, dst, src);
 		},
 		EncodedLen(n) {
 			return go2jsBase64EncodedLen(this, n);
@@ -1007,33 +1048,108 @@ function go2jsBase64NewEncoding(alphabet, padding) {
 			return go2jsBase64DecodedLen(this, n);
 		},
 		Strict() {
-			return go2jsBase64NewEncoding(this.alphabet, this.padding);
+			return go2jsBase64MakeEncoding(this.alphabet.map(char => char.charCodeAt(0)), this.padding, true);
+		},
+		WithPadding(padding) {
+			return go2jsBase64WithPadding(this, padding);
 		}
 	};
 }
 
+function go2jsBase64NewEncodingString(encoder) {
+	return go2jsBase64MakeEncoding(go2jsBase64AlphabetBytes(encoder), go2jsBase64StdPadding, false);
+}
+
+function go2jsBase64Encoding() {
+	return go2jsBase64MakeEncoding(new Array(64).fill(0), 0, false);
+}
+
 function go2jsBase64StdEncoding() {
-	return go2jsBase64NewEncoding(go2jsBase64Alphabet, "=");
+	return go2jsBase64NewEncodingString(go2jsBase64Alphabet);
 }
 
 function go2jsBase64URLEncoding() {
-	return go2jsBase64NewEncoding(go2jsBase64URLAlphabet, "=");
+	return go2jsBase64NewEncodingString(go2jsBase64URLAlphabet);
 }
 
 function go2jsBase64RawStdEncoding() {
-	return go2jsBase64NewEncoding(go2jsBase64Alphabet, "");
+	return go2jsBase64MakeEncoding(go2jsBase64AlphabetBytes(go2jsBase64Alphabet), go2jsBase64NoPadding, false);
 }
 
 function go2jsBase64RawURLEncoding() {
-	return go2jsBase64NewEncoding(go2jsBase64URLAlphabet, "");
+	return go2jsBase64MakeEncoding(go2jsBase64AlphabetBytes(go2jsBase64URLAlphabet), go2jsBase64NoPadding, false);
 }
 
-function go2jsBase64Strict() {
-	return go2jsBase64StdEncoding();
+function go2jsBase64WithPadding(encoding, padding) {
+	const value = Number(padding);
+
+	if (value < go2jsBase64NoPadding || value === 10 || value === 13 || value > 0xff) {
+		go2jsPanic("invalid padding");
+	}
+
+	if (value !== go2jsBase64NoPadding && encoding.alphabet.some(char => char.charCodeAt(0) === value)) {
+		go2jsPanic("padding contained in alphabet");
+	}
+
+	return go2jsBase64MakeEncoding(encoding.alphabet.map(char => char.charCodeAt(0)), value, encoding.strict);
+}
+
+function go2jsBase64Strict(encoding) {
+	return go2jsBase64MakeEncoding(encoding.alphabet.map(char => char.charCodeAt(0)), encoding.padding, true);
+}
+
+function go2jsBase64PaddingChar(encoding) {
+	return encoding.padding === go2jsBase64NoPadding ? "" : String.fromCharCode(encoding.padding);
+}
+
+function go2jsBase64Bytes(value) {
+	if (typeof value === "string") {
+		return go2jsStringToBytes(value);
+	}
+
+	return go2jsToArray(value);
+}
+
+function go2jsBase64CorruptInputError(index) {
+	const err = go2jsNameError(new Error("illegal base64 data at input byte " + String(index)), "base64.CorruptInputError");
+	err.__go2js_value = index;
+	return err;
+}
+
+function go2jsBase64CorruptInputErrorError(receiver) {
+	let value = receiver;
+
+	while (value !== null && value !== undefined &&
+		(value.__go2js_typed === true || value.__go2js_interface === true)) {
+		value = value.value;
+	}
+
+	if (value !== null && value !== undefined && typeof value.message === "string") {
+		return value.message;
+	}
+
+	return go2jsBase64CorruptInputError(Number(value)).message;
+}
+
+go2jsRegisterMethod("CorruptInputError.Error", go2jsBase64CorruptInputErrorError);
+go2jsRegisterMethod("base64.CorruptInputError.Error", go2jsBase64CorruptInputErrorError);
+go2jsRegisterMethod("encoding/base64.CorruptInputError.Error", go2jsBase64CorruptInputErrorError);
+go2jsRegisterMethod("CorruptInputError.String", go2jsBase64CorruptInputErrorError);
+go2jsRegisterMethod("base64.CorruptInputError.String", go2jsBase64CorruptInputErrorError);
+go2jsRegisterMethod("encoding/base64.CorruptInputError.String", go2jsBase64CorruptInputErrorError);
+
+function go2jsBase64ResolveEncoding(encoding, value) {
+	if (encoding !== undefined && encoding !== null) {
+		return encoding;
+	}
+
+	return typeof value === "string" && /[-_]/.test(value) ? go2jsBase64URLEncoding() : go2jsBase64StdEncoding();
 }
 
 function go2jsBase64EncodeToString(encoding, value) {
-	const bytes = go2jsToArray(value);
+	const target = go2jsBase64ResolveEncoding(encoding, value);
+	const bytes = go2jsBase64Bytes(value);
+	const pad = go2jsBase64PaddingChar(target);
 	let out = "";
 
 	for (let index = 0; index < bytes.length; index += 3) {
@@ -1042,43 +1158,126 @@ function go2jsBase64EncodeToString(encoding, value) {
 		const third = bytes[index + 2];
 		const chunk = (first << 16) | ((second === undefined ? 0 : second) << 8) | (third === undefined ? 0 : third);
 
-		out += encoding.alphabet[(chunk >> 18) & 63];
-		out += encoding.alphabet[(chunk >> 12) & 63];
-		out += second === undefined ? encoding.padding : encoding.alphabet[(chunk >> 6) & 63];
-		out += third === undefined ? encoding.padding : encoding.alphabet[chunk & 63];
+		out += target.alphabet[(chunk >> 18) & 63];
+		out += target.alphabet[(chunk >> 12) & 63];
+		out += second === undefined ? pad : target.alphabet[(chunk >> 6) & 63];
+		out += third === undefined ? pad : target.alphabet[chunk & 63];
 	}
 
 	return out;
 }
 
-function go2jsBase64DecodeString(encoding, value) {
-	let text = go2jsStringify(value).replace(/=+$/, "");
+// go2jsBase64DecodeQuantum reads one base64 group the way Go does, including
+// the padding and strict trailing-bit rules. The fault carries the byte where
+// Go saw it, and no bytes are written out of a group that failed.
+function go2jsBase64DecodeQuantum(encoding, src, si) {
+	const dbuf = [0, 0, 0, 0];
+	let dlen = 4;
+	let err = null;
 
-	if (encoding === undefined || encoding === null) {
-		encoding = /[-_]/.test(text) ? go2jsBase64URLEncoding() : go2jsBase64StdEncoding();
+	for (let j = 0; j < dbuf.length; j++) {
+		if (si === src.length) {
+			if (j === 0) {
+				return [si, [], null];
+			}
+
+			if (j === 1 || encoding.padding !== go2jsBase64NoPadding) {
+				return [si, [], go2jsBase64CorruptInputError(si - j)];
+			}
+
+			dlen = j;
+			break;
+		}
+
+		const input = src[si++];
+		const decoded = encoding.alphabet.indexOf(String.fromCharCode(input));
+
+		if (decoded >= 0) {
+			dbuf[j] = decoded;
+			continue;
+		}
+
+		if (input === 10 || input === 13) {
+			j--;
+			continue;
+		}
+
+		if (input !== encoding.padding) {
+			return [si, [], go2jsBase64CorruptInputError(si - 1)];
+		}
+
+		if (j === 0 || j === 1) {
+			return [si, [], go2jsBase64CorruptInputError(si - 1)];
+		}
+
+		if (j === 2) {
+			while (si < src.length && (src[si] === 10 || src[si] === 13)) {
+				si++;
+			}
+
+			if (si === src.length) {
+				return [si, [], go2jsBase64CorruptInputError(src.length)];
+			}
+
+			if (src[si] !== encoding.padding) {
+				return [si, [], go2jsBase64CorruptInputError(si - 1)];
+			}
+
+			si++;
+		}
+
+		while (si < src.length && (src[si] === 10 || src[si] === 13)) {
+			si++;
+		}
+
+		if (si < src.length) {
+			err = go2jsBase64CorruptInputError(si);
+		}
+
+		dlen = j;
+		break;
 	}
 
+	const value = (dbuf[0] << 18) | (dbuf[1] << 12) | (dbuf[2] << 6) | dbuf[3];
+	const bytes = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+
+	if (encoding.strict) {
+		if (dlen === 3 && bytes[2] !== 0) {
+			return [si, [], go2jsBase64CorruptInputError(si - 1)];
+		}
+
+		if (dlen === 2 && (bytes[1] !== 0 || bytes[2] !== 0)) {
+			return [si, [], go2jsBase64CorruptInputError(si - 2)];
+		}
+	}
+
+	return [si, bytes.slice(0, dlen - 1), err];
+}
+
+function go2jsBase64DecodeBytes(encoding, value) {
+	const target = go2jsBase64ResolveEncoding(encoding, value);
+	const src = go2jsBase64Bytes(value);
 	const out = [];
-	let buffer = 0;
-	let bits = 0;
+	let si = 0;
+	let err = null;
 
-	for (const char of text) {
-		const index = encoding.alphabet.indexOf(char);
+	while (si < src.length) {
+		const group = go2jsBase64DecodeQuantum(target, src, si);
 
-		if (index < 0) {
-			return [out, new Error("illegal base64 data at input byte " + Array.from(text).indexOf(char))];
-		}
+		si = group[0];
+		err = group[2];
+		out.push(...group[1]);
 
-		buffer = (buffer << 6) | index;
-		bits += 6;
-
-		if (bits >= 8) {
-			bits -= 8;
-			out.push((buffer >> bits) & 255);
+		if (err !== null) {
+			break;
 		}
 	}
 
-	return [out, null];
+	return [out, err];
+}
+
+function go2jsBase64DecodeString(encoding, value) {
+	return go2jsBase64DecodeBytes(encoding, value);
 }
 
 // go2jsBase64EncodedLen is the number of characters the text takes. An encoding
@@ -1091,7 +1290,7 @@ function go2jsBase64EncodedLen(encoding, n) {
 
 	const value = Number(n);
 
-	if (encoding && (encoding.padding === "" || encoding.padding === undefined || encoding.padding === null)) {
+	if (encoding && encoding.padding === go2jsBase64NoPadding) {
 		return Math.floor((value * 8 + 5) / 6);
 	}
 
@@ -1108,7 +1307,7 @@ function go2jsBase64DecodedLen(encoding, n) {
 
 	const value = Number(n);
 
-	if (encoding && (encoding.padding === "" || encoding.padding === undefined || encoding.padding === null)) {
+	if (encoding && encoding.padding === go2jsBase64NoPadding) {
 		return Math.floor(value * 6 / 8);
 	}
 
@@ -1136,26 +1335,45 @@ function go2jsBase64EncodeInto(encoding, dst, src) {
 	return count;
 }
 
+// go2jsBase64AppendEncode copies dst and adds the encoded src at its end.
+function go2jsBase64AppendEncode(encoding, dst, src) {
+	const out = go2jsToArray(dst);
+	const text = go2jsBase64EncodeToString(encoding, src);
+
+	for (const byte of go2jsStringToBytes(text)) {
+		out.push(byte);
+	}
+
+	return out;
+}
+
+// go2jsBase64AppendDecode copies dst and adds whatever src decodes to at its
+// end, keeping the part decoded before a fault as Go does.
+function go2jsBase64AppendDecode(encoding, dst, src) {
+	const out = go2jsToArray(dst);
+	const decoded = go2jsBase64DecodeBytes(encoding, src);
+
+	for (const byte of decoded[0]) {
+		out.push(byte);
+	}
+
+	return [out, decoded[1]];
+}
+
 // go2jsBase64DecodeInto is base64.Encoding.Decode: what was decoded is written
 // into the slice it was handed, and the number of bytes written and the fault,
 // if the text was not base64, are answered together.
 function go2jsBase64DecodeInto(encoding, dst, src) {
-	const text = Array.isArray(src) || (src !== null && src !== undefined && src.length !== undefined) ? go2jsBytesToString(src) : src;
-	const result = go2jsBase64DecodeString(encoding, text);
+	const result = go2jsBase64DecodeBytes(encoding, src);
 	const decoded = result[0];
 	const err = result[1];
-
-	if (err !== null && err !== undefined) {
-		return [0, err];
-	}
-
 	const count = dst !== null && dst !== undefined && dst.length !== undefined && dst.length < decoded.length ? dst.length : decoded.length;
 
 	for (let index = 0; index < count; index++) {
 		dst[index] = decoded[index];
 	}
 
-	return [count, null];
+	return [count, err];
 }
 
 function go2jsLogFlags() {
@@ -1643,21 +1861,25 @@ function go2jsUTF16AppendRune(units, value) {
 }
 
 var packageVarTypes = map[string]string{
-	"hex.ErrLength":            "error",
-	"base64.StdEncoding":       "base64.Encoding",
-	"base64.URLEncoding":       "base64.Encoding",
-	"base64.RawStdEncoding":    "base64.Encoding",
-	"base64.RawURLEncoding":    "base64.Encoding",
-	"log.Default":              "log.Logger",
-	"io.Discard":               "io.Writer",
-	"context.Canceled":         "error",
-	"context.DeadlineExceeded": "error",
-	"io.EOF":                   "error",
-	"io.ErrUnexpectedEOF":      "error",
-	"io.ErrShortBuffer":        "error",
-	"io.ErrShortWrite":         "error",
-	"io.ErrClosedPipe":         "error",
-	"io.ErrNoProgress":         "error",
+	"hex.ErrLength":                  "error",
+	"base64.StdEncoding":             "base64.Encoding",
+	"base64.URLEncoding":             "base64.Encoding",
+	"base64.RawStdEncoding":          "base64.Encoding",
+	"base64.RawURLEncoding":          "base64.Encoding",
+	"encoding/base64.StdEncoding":    "base64.Encoding",
+	"encoding/base64.URLEncoding":    "base64.Encoding",
+	"encoding/base64.RawStdEncoding": "base64.Encoding",
+	"encoding/base64.RawURLEncoding": "base64.Encoding",
+	"log.Default":                    "log.Logger",
+	"io.Discard":                     "io.Writer",
+	"context.Canceled":               "error",
+	"context.DeadlineExceeded":       "error",
+	"io.EOF":                         "error",
+	"io.ErrUnexpectedEOF":            "error",
+	"io.ErrShortBuffer":              "error",
+	"io.ErrShortWrite":               "error",
+	"io.ErrClosedPipe":               "error",
+	"io.ErrNoProgress":               "error",
 
 	"os.Args": "[]string",
 
@@ -5521,6 +5743,12 @@ function go2jsStoreErrorTarget(target, value) {
 	}
 
 	value = go2jsUnwrap(value);
+
+	// A named error built on a number carries the number it stands for, so
+	// errors.As stores that number rather than the Error used to print it.
+	if (value !== null && value !== undefined && value.__go2js_value !== undefined) {
+		value = value.__go2js_value;
+	}
 
 	if (go2jsPointerAccessor(target, go2jsPointerSet)) {
 		target[go2jsPointerSet](value);
