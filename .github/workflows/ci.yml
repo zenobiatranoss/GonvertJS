@@ -18,6 +18,12 @@ jobs:
           node-version: '22'
       - name: gofmt
         run: test -z "$(gofmt -l .)"
+      - name: generated docs are fresh
+        run: |
+          go run ./tools/stdlib-gaps -write docs/stdlib-support.md
+          git diff --exit-code -- docs/stdlib-support.md
+      - name: generated site builds from current docs
+        run: go run ./tools/sitegen -out pages
       - name: vet
         run: go vet ./...
       - name: build
