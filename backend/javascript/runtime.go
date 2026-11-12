@@ -6744,6 +6744,15 @@ function go2jsCloneValue(value) {
         value
     );
 
+	if (Array.isArray(value.__go2js_type_args)) {
+		Object.defineProperty(cloned, "__go2js_type_args", {
+			value: value.__go2js_type_args,
+			writable: true,
+			configurable: true,
+			enumerable: false
+		});
+	}
+
     if (Array.isArray(embedded)) {
         for (const name of embedded) {
             const current = value[name];
@@ -7332,12 +7341,15 @@ function go2jsGoTypeNameRaw(value) {
 		const held = value.__go2js_typed === true || value.__go2js_interface === true ? value.value : value;
 
 		if (held !== null && held !== undefined && typeof held.__go2js_type === "string" && held.__go2js_type !== "") {
-			return held.__go2js_type;
+			return go2jsGenericTypeName(held.__go2js_type, go2jsTypeArgsOf(held));
 		}
 	}
 
 	if (value !== null && value !== undefined && value.__go2js_typed === true) {
-		return value.type;
+		// The arguments of a scalar instance are kept on the box, since the
+		// scalar itself has nowhere to hold them.
+		const args = go2jsTypeArgsOf(value.value) ?? go2jsTypeArgsOf(value);
+		return go2jsGenericTypeName(value.type, args);
 	}
 
 	// a value that answers for its own type carries the name itself
@@ -7345,7 +7357,7 @@ function go2jsGoTypeNameRaw(value) {
 		const own = value.__go2js_type_name;
 
 		if (typeof own === "string" && own !== "") {
-			return own;
+			return go2jsGenericTypeName(own, value.__go2js_type_args);
 		}
 
 		if (value.__go2js_json_delim !== undefined) {
@@ -8948,6 +8960,15 @@ function go2jsAppend(value, ...items) {
 		const required = result.length;
 		const previousCap = value.__go2js_cap ?? value.length;
 		const capacity = required <= previousCap ? previousCap : required;
+
+		if (Array.isArray(value.__go2js_type_args)) {
+			Object.defineProperty(result, "__go2js_type_args", {
+				value: value.__go2js_type_args,
+				writable: true,
+				configurable: true,
+				enumerable: false
+			});
+		}
 
 		Object.defineProperty(result, "__go2js_cap", {
 			value: capacity,
@@ -11924,7 +11945,10 @@ function go2jsGoSyntax(value, typeName) {
 		parts.push(key + ":" + go2jsGoSyntax(value[key], fieldType));
 	}
 
-	return go2jsQualifiedTypeName(go2jsGoTypeName(value)) + "{" + parts.join(", ") + "}";
+	const declaredName = go2jsDeclaredTypeName(typeName);
+	const structName = declaredName !== "" ? declaredName : go2jsGoTypeName(value);
+
+	return go2jsQualifiedTypeName(structName) + "{" + parts.join(", ") + "}";
 }
 
 // go2jsMapTypes gives the name of the key and the name of the value a map type
@@ -12755,7 +12779,13 @@ function go2jsFormatValue(verb, spec, value, raw, nested) {
 			let sign = "";
 
 			if (flags.includes("#")) {
-				text = go2jsGoSyntax(value, operand && typeof operand.__go2js_type_name === "string" && operand.__go2js_type_name !== "" ? operand.__go2js_type_name : boxedType);
+				let syntaxName = operand && typeof operand.__go2js_type_name === "string" && operand.__go2js_type_name !== "" ? operand.__go2js_type_name : boxedType;
+
+				// An instance keeps the arguments of its type on the value, or
+				// on the box when the value is a named scalar.
+				syntaxName = go2jsGenericTypeName(syntaxName, go2jsTypeArgsOf(value) ?? go2jsTypeArgsOf(original));
+
+				text = go2jsGoSyntax(value, syntaxName);
 			} else if (flags.includes("+") && !go2jsHasFormatMethod(value)) {
 				text = go2jsFormatFields(value);
 			} else {
