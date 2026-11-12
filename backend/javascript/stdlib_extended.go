@@ -6693,7 +6693,7 @@ function go2jsRegexpMatchString(pattern, value) {
 // regexp does not move on from a match of no width, so the walk moves past one
 // by a rune itself, and a match of no width at the place the last match ended is
 // left out, which is what Go does so the same empty place is not counted twice.
-function go2jsRegexpMatchWalk(regex, source, limit, visit) {
+function go2jsRegexpMatchWalk(regex, source, limit, visit, longestPattern) {
 	if (limit === 0) {
 		return;
 	}
@@ -6712,8 +6712,10 @@ function go2jsRegexpMatchWalk(regex, source, limit, visit) {
 			break;
 		}
 
-		const start = match.index;
-		const stop = start + match[0].length;
+		const chosen = longestPattern === undefined ? match : go2jsRegexpLongestMatch(
+			longestPattern, source, match, regex.flags.indexOf("d") >= 0);
+		const start = chosen.index;
+		const stop = start + chosen[0].length;
 		let accept = true;
 
 		if (stop === start) {
@@ -6732,7 +6734,7 @@ function go2jsRegexpMatchWalk(regex, source, limit, visit) {
 		previousEnd = stop;
 
 		if (accept) {
-			visit(match);
+			visit(chosen);
 			count++;
 
 			if (limit !== undefined && limit >= 0 && count >= limit) {
@@ -6742,12 +6744,12 @@ function go2jsRegexpMatchWalk(regex, source, limit, visit) {
 	}
 }
 
-function go2jsRegexpFindAllString(pattern, value, limit) {
+function go2jsRegexpFindAllString(pattern, value, limit, longest) {
 	const source = go2jsStringify(value);
 	const regex = go2jsRegexpNewRegExp(pattern, "g");
 	const out = [];
 
-	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(match[0]));
+	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(match[0]), longest ? pattern : undefined);
 
 	return out;
 }
@@ -6961,53 +6963,53 @@ function go2jsRegexpByteSubmatchIndex(match, offset) {
 	return go2jsRegexpSubmatchIndex(match, offset);
 }
 
-function go2jsRegexpFindAllSubmatch(pattern, value, limit) {
+function go2jsRegexpFindAllSubmatch(pattern, value, limit, longest) {
 	const source = go2jsBytesToString(value);
 	const regex = go2jsRegexpNewRegExp(pattern, "g");
 	const out = [];
 
-	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsRegexpSubmatch(match)));
+	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsRegexpSubmatch(match)), longest ? pattern : undefined);
 
 	return out;
 }
 
-function go2jsRegexpFindAllSubmatchIndex(pattern, value, limit) {
+function go2jsRegexpFindAllSubmatchIndex(pattern, value, limit, longest) {
 	const source = go2jsBytesToString(value);
 	const offset = go2jsByteOffsetMap(source);
 	const regex = go2jsRegexpNewRegExp(pattern, "gd");
 	const out = [];
 
-	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsRegexpSubmatchIndex(match, offset)));
+	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsRegexpSubmatchIndex(match, offset)), longest ? pattern : undefined);
 
 	return out;
 }
 
 // go2jsRegexpFindAllIndex backs FindAllStringIndex and its byte counterparts.
-function go2jsRegexpFindAllIndex(pattern, value, limit) {
+function go2jsRegexpFindAllIndex(pattern, value, limit, longest) {
 	const source = go2jsBytesToString(value);
 	const offset = go2jsByteOffsetMap(source);
 	const regex = go2jsRegexpNewRegExp(pattern, "g");
 	const out = [];
 
-	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsRegexpIndex(match, offset)));
+	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsRegexpIndex(match, offset)), longest ? pattern : undefined);
 
 	return out;
 }
 
 // go2jsRegexpFindAllByte backs FindAll, which reports the whole match of each
 // step as bytes, without the capture groups FindAllSubmatch keeps.
-function go2jsRegexpFindAllByte(pattern, value, limit) {
+function go2jsRegexpFindAllByte(pattern, value, limit, longest) {
 	const source = go2jsBytesToString(value);
 	const regex = go2jsRegexpNewRegExp(pattern, "g");
 	const out = [];
 
-	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsStringToBytes(match[0])));
+	go2jsRegexpMatchWalk(regex, source, limit, (match) => out.push(go2jsStringToBytes(match[0])), longest ? pattern : undefined);
 
 	return out;
 }
 
-function go2jsRegexpFindAllByteSubmatch(pattern, value, limit) {
-	return go2jsRegexpFindAllSubmatch(pattern, value, limit).map((groups) =>
+function go2jsRegexpFindAllByteSubmatch(pattern, value, limit, longest) {
+	return go2jsRegexpFindAllSubmatch(pattern, value, limit, longest).map((groups) =>
 		groups.map((group) => go2jsStringToBytes(group)));
 }
 
