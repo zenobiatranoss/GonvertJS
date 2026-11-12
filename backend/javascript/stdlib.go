@@ -273,6 +273,9 @@ var hexFuncs = map[string]string{
 	"NewEncoder":     "go2jsHexNewEncoder",
 	"NewDecoder":     "go2jsHexNewDecoder",
 	"Encode":         "go2jsHexEncode",
+	"AppendEncode":   "go2jsHexAppendEncode",
+	"Decode":         "go2jsHexDecode",
+	"AppendDecode":   "go2jsHexAppendDecode",
 	"EncodeToString": "go2jsHexEncodeToString",
 	"DecodeString":   "go2jsHexDecodeString",
 	"EncodedLen":     "go2jsHexEncodedLen",
@@ -368,6 +371,16 @@ var urlTypes = map[string]string{
 // builds that value rather than a class the program never declares.
 func init() {
 	packageTypes["url.URL"] = urlTypes["URL"]
+
+	// The odd-length sentinel is reachable through the short package name and
+	// through the import path an aliased import resolves to. Both names stand
+	// for the same error value.
+	for _, key := range []string{"hex.ErrLength", "encoding/hex.ErrLength"} {
+		packageVarValues[key] = "go2jsHexErrLength"
+		packageVarTypes[key] = "error"
+	}
+
+	shimValueMethods["encoding/hex.InvalidByteError.Error"] = "go2jsHexInvalidByteErrorError"
 
 	// The marks a logger of the log package is set up with are whole numbers,
 	// and the number a program names is the number Go gives it.
@@ -669,4 +682,6 @@ var multiReturnStdlibFuncs = map[string]bool{
 	"url.Parse":            true,
 	"regexp.Match":         true,
 	"regexp.MatchString":   true,
+	"hex.Decode":           true,
+	"hex.AppendDecode":     true,
 }
