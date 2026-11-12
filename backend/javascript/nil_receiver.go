@@ -10,6 +10,61 @@ import (
 // nil receiver reaches the method body instead of raising a JavaScript
 // TypeError. Go explicitly allows a nil receiver for pointer receiver methods,
 // which is the basis of idioms such as linked lists and sentinel errors.
+// emitNilSafeMethodValue keeps a pointer receiver method value callable when
+// the pointer it was taken from is nil. Go binds the method to the nil pointer
+// and lets the method body decide what nil means, so the binding must not look
+// through the pointer before the call is made.
+func (e *emitter) emitNilSafeMethodValue(sel *ast.SelectorExpr) (bool, error) {
+	if e.analysis == nil || sel == nil {
+		return false, nil
+	}
+
+	exprType := e.analysis.TypeOf(sel.X)
+	if _, ok := exprType.(*gotypes.Pointer); !ok {
+		return false, nil
+	}
+
+	_, signature, kind, ok := e.selectorMethod(sel)
+	if !ok || kind != gotypes.MethodVal || signature == nil || signature.Recv() == nil {
+		return false, nil
+	}
+
+	pointer, ok := signature.Recv().Type().(*gotypes.Pointer)
+	if !ok {
+		return false, nil
+	}
+
+	named, ok := pointer.Elem().(*gotypes.Named)
+	if !ok {
+		return false, nil
+	}
+
+	if _, ok := named.Underlying().(*gotypes.Struct); !ok {
+		return false, nil
+	}
+
+	if obj := named.Obj(); !e.isLocalStructType(obj) {
+		return false, nil
+	}
+
+	e.needsRuntime = true
+	e.write("go2jsMethodValueOn(")
+
+	if err := e.emitExpr(sel.X); err != nil {
+		return true, err
+	}
+
+	e.write(", ")
+	e.write(e.typeReference(named))
+	e.write(", ")
+	e.write(strconv.Quote(sel.Sel.Name))
+	e.write(", ")
+	e.write(strconv.FormatBool(e.methodValueCopiesReceiver(signature)))
+	e.write(")")
+
+	return true, nil
+}
+
 func (e *emitter) emitNilSafeMethodCall(call *ast.CallExpr, sel *ast.SelectorExpr) (bool, error) {
 	if e.analysis == nil || sel == nil {
 		return false, nil
