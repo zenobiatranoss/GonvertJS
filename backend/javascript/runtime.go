@@ -1687,18 +1687,70 @@ function go2jsTimeFormat(date, layout, location) {
     return out;
 }
 
+// go2jsRegexpHasAnchor reports whether a pattern depends on where the subject
+// begins or ends. A pattern with an anchor cannot be retested on a shorter
+// piece of the subject, since the piece would make the anchor answer for a
+// place that is not the same place in the whole text.
+function go2jsRegexpHasAnchor(pattern) {
+	const plain = String(pattern).replace(/\\./g, "");
+
+	return plain.indexOf("^") >= 0 || plain.indexOf("$") >= 0;
+}
+
+// go2jsRegexpLongestMatch chooses the longest of the matches that start where
+// the language's own choice did. JavaScript takes the first alternative it
+// reaches while Go's Longest takes the one that reaches furthest, so the
+// subject is tested at each possible end, longest first, when Longest was
+// asked for.
+function go2jsRegexpLongestMatch(pattern, text, first, indices) {
+	if (first === null || first === undefined || go2jsRegexpHasAnchor(pattern)) {
+		return first;
+	}
+
+	const start = first.index;
+	const flags = indices === true ? "d" : "";
+
+	for (let end = text.length; end > start; end--) {
+		const candidate = go2jsRegexpNewRegExp("^(?:" + pattern + ")$", flags).exec(text.slice(start, end));
+
+		if (candidate === null) {
+			continue;
+		}
+
+		const chosen = Array.from(candidate);
+		chosen.index = start;
+		chosen.input = text;
+		chosen.groups = candidate.groups;
+
+		if (candidate.indices !== undefined) {
+			chosen.indices = candidate.indices.map(pair =>
+				pair === undefined ? undefined : [pair[0] + start, pair[1] + start]);
+		}
+
+		return chosen;
+	}
+
+	return first;
+}
+
 function go2jsRegexpNew(pattern) {
     const source = String(pattern);
 
     // Go validates the pattern when it is compiled, so an invalid expression has
     // to fail here rather than on first use.
     go2jsRegexpNewRegExp(source);
+    let longest = false;
 
     // Every index method reports Go byte offsets, so the subject is decoded once
     // per call and translated on the way out.
     const exec = (value, flags) => {
         const text = go2jsBytesToString(value);
-        const match = go2jsRegexpNewRegExp(source, flags).exec(text);
+        let match = go2jsRegexpNewRegExp(source, flags).exec(text);
+
+        if (longest) {
+            match = go2jsRegexpLongestMatch(source, text, match,
+                typeof flags === "string" && flags.indexOf("d") >= 0);
+        }
 
         return { match: match, offset: go2jsByteOffsetMap(text) };
     };
@@ -1742,28 +1794,28 @@ function go2jsRegexpNew(pattern) {
             return go2jsRegexpByteSubmatchIndex(result.match, result.offset);
         },
         FindAllStringSubmatch(value, limit) {
-            return go2jsRegexpFindAllSubmatch(source, value, limit);
+            return go2jsRegexpFindAllSubmatch(source, value, limit, longest);
         },
         FindAllStringSubmatchIndex(value, limit) {
-            return go2jsRegexpFindAllSubmatchIndex(source, value, limit);
+            return go2jsRegexpFindAllSubmatchIndex(source, value, limit, longest);
         },
         FindAllSubmatch(value, limit) {
-            return go2jsRegexpFindAllByteSubmatch(source, value, limit);
+            return go2jsRegexpFindAllByteSubmatch(source, value, limit, longest);
         },
         FindAllSubmatchIndex(value, limit) {
-            return go2jsRegexpFindAllSubmatchIndex(source, value, limit);
+            return go2jsRegexpFindAllSubmatchIndex(source, value, limit, longest);
         },
         FindAllString(value, limit) {
-            return go2jsRegexpFindAllString(source, value, limit);
+            return go2jsRegexpFindAllString(source, value, limit, longest);
         },
         FindAllStringIndex(value, limit) {
-            return go2jsRegexpFindAllIndex(source, value, limit);
+            return go2jsRegexpFindAllIndex(source, value, limit, longest);
         },
         FindAllIndex(value, limit) {
-            return go2jsRegexpFindAllIndex(source, value, limit);
+            return go2jsRegexpFindAllIndex(source, value, limit, longest);
         },
         FindAll(value, limit) {
-            return go2jsRegexpFindAllByte(source, value, limit);
+            return go2jsRegexpFindAllByte(source, value, limit, longest);
         },
         ReplaceAllString(value, replacement) {
             return go2jsRegexpReplaceAllString(source, value, replacement);
@@ -1778,7 +1830,13 @@ function go2jsRegexpNew(pattern) {
             return go2jsRegexpExpandBytes(go2jsBytesToString(dst), go2jsStringify(template), go2jsStringify(src), match, source);
         },
         Copy() {
-            return go2jsRegexpNew(source);
+            const copy = go2jsRegexpNew(source);
+
+            if (longest) {
+                copy.Longest();
+            }
+
+            return copy;
         },
         ReplaceAll(value, replacement) {
             return go2jsStringToBytes(go2jsBytesToString(value).replace(go2jsRegexpNewRegExp(source, "g"), go2jsRegexpExpand(go2jsBytesToString(replacement), source)));
@@ -1834,10 +1892,7 @@ function go2jsRegexpNew(pattern) {
             return -1;
         },
         Longest() {
-            // The choice a pattern makes between two matches of the same start
-            // is left as the language makes it, which is the shorter one Go
-            // takes before Longest is asked for; a pattern that names what it
-            // wants with its own operators is unaffected either way.
+            longest = true;
             this.__go2js_regexp_longest = true;
         }
 
