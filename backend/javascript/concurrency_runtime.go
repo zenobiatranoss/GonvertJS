@@ -288,7 +288,7 @@ function go2jsWake(channel) {
 }
 
 function go2jsRunnable(task) {
-	if (task.finished || go2jsReady.indexOf(task) >= 0) {
+	if (task.finished || task.locallyDriven === true || go2jsReady.indexOf(task) >= 0) {
 		return;
 	}
 
@@ -726,7 +726,8 @@ function go2jsTask(generator) {
 		parked: null,
 		parkedValue: undefined,
 		answered: false,
-		finished: false
+		finished: false,
+		locallyDriven: false
 	};
 }
 
