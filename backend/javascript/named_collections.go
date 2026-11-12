@@ -22,17 +22,19 @@ func (e *emitter) emitNamedCollectionCompositeLit(x *ast.CompositeLit) (bool, er
 		return false, nil
 	}
 
+	typeArgs := e.genericNamedTypeArgsExpression(named)
+
 	switch collection := named.Underlying().(type) {
 	case *types.Slice:
-		return e.emitNamedCollectionLiteral(x, collection.Elem(), -1)
+		return e.emitNamedCollectionLiteral(x, collection.Elem(), -1, typeArgs)
 	case *types.Array:
-		return e.emitNamedCollectionLiteral(x, collection.Elem(), int(collection.Len()))
+		return e.emitNamedCollectionLiteral(x, collection.Elem(), int(collection.Len()), typeArgs)
 	default:
 		return false, nil
 	}
 }
 
-func (e *emitter) emitNamedCollectionLiteral(x *ast.CompositeLit, elem types.Type, fixedLen int) (bool, error) {
+func (e *emitter) emitNamedCollectionLiteral(x *ast.CompositeLit, elem types.Type, fixedLen int, typeArgs string) (bool, error) {
 	length := 0
 	nextIndex := 0
 
@@ -86,6 +88,11 @@ func (e *emitter) emitNamedCollectionLiteral(x *ast.CompositeLit, elem types.Typ
 
 	temp := e.nextTemp("literal")
 
+	if typeArgs != "" {
+		e.needsRuntime = true
+		e.write("go2jsWithTypeArgs(")
+	}
+
 	e.write("(yield* (function* () {")
 	e.newline()
 	e.indent++
@@ -135,6 +142,10 @@ func (e *emitter) emitNamedCollectionLiteral(x *ast.CompositeLit, elem types.Typ
 	e.indent--
 	e.writeIndent()
 	e.write("})())")
+
+	if typeArgs != "" {
+		e.write(", [" + typeArgs + "])")
+	}
 
 	return true, nil
 }

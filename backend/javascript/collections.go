@@ -370,8 +370,18 @@ func (e *emitter) emitCollectionBuiltinCall(call *ast.CallExpr) (bool, error) {
 
 		element := collectionElementType(sliceType)
 		zero := e.collectionZeroValue(element)
+		typeArgs := ""
+
+		if named, ok := gotypes.Unalias(sliceType).(*gotypes.Named); ok {
+			typeArgs = e.genericNamedTypeArgsExpression(named)
+		}
 
 		e.needsRuntime = true
+
+		if typeArgs != "" {
+			e.write("go2jsWithTypeArgs(")
+		}
+
 		e.write("go2jsSliceMake(")
 
 		if err := e.emitExpr(call.Args[1]); err != nil {
@@ -402,6 +412,10 @@ func (e *emitter) emitCollectionBuiltinCall(call *ast.CallExpr) (bool, error) {
 			e.write("() => ")
 			e.write(zero)
 			e.write(", false)")
+		}
+
+		if typeArgs != "" {
+			e.write(", [" + typeArgs + "])")
 		}
 
 		return true, nil
@@ -1017,6 +1031,15 @@ function go2jsStructCopy(value) {
 	if (typeof value.__go2js_type_name === "string" && value.__go2js_type_name !== "") {
 		Object.defineProperty(copy, "__go2js_type_name", {
 			value: value.__go2js_type_name,
+			writable: true,
+			configurable: true,
+			enumerable: false
+		});
+	}
+
+	if (Array.isArray(value.__go2js_type_args)) {
+		Object.defineProperty(copy, "__go2js_type_args", {
+			value: value.__go2js_type_args,
 			writable: true,
 			configurable: true,
 			enumerable: false
