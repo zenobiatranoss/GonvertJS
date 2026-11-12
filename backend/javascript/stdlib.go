@@ -382,6 +382,22 @@ func init() {
 
 	shimValueMethods["encoding/hex.InvalidByteError.Error"] = "go2jsHexInvalidByteErrorError"
 
+	// A padding mark is a number in Go, and the same two names reach it through
+	// the short package name and through the import path of an aliased import.
+	for _, key := range []string{"base64.StdPadding", "encoding/base64.StdPadding"} {
+		packageConstants[key] = "61"
+	}
+
+	for _, key := range []string{"base64.NoPadding", "encoding/base64.NoPadding"} {
+		packageConstants[key] = "-1"
+	}
+
+	for _, key := range []string{"base64.Encoding", "encoding/base64.Encoding"} {
+		packageTypes[key] = "go2jsBase64Encoding"
+	}
+
+	shimValueMethods["encoding/base64.CorruptInputError.Error"] = "go2jsBase64CorruptInputErrorError"
+
 	// The marks a logger of the log package is set up with are whole numbers,
 	// and the number a program names is the number Go gives it.
 	for name, value := range logFlagConstants {
