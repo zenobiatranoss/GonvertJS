@@ -3488,6 +3488,21 @@ function go2jsListHandle(node) {
 	);
 }
 
+// go2jsListUnlink takes a node out of the ring, and go2jsListInsertAt puts it
+// back just after another node. Moving an element is taking it out and putting
+// it back, which is the same work Go does for all of its move methods.
+function go2jsListUnlink(node) {
+	node.prev.next = node.next;
+	node.next.prev = node.prev;
+}
+
+function go2jsListInsertAt(node, at) {
+	node.prev = at;
+	node.next = at.next;
+	at.next.prev = node;
+	at.next = node;
+}
+
 function go2jsListNew() {
 	const root = go2jsListNode(null, null);
 	const list = {len: 0};
@@ -3499,72 +3514,115 @@ function go2jsListNew() {
 
 	list.PushBack = function(value) {
 		const node = go2jsListNode(list, value);
-		node.prev = root.prev;
-		node.next = root;
-		root.prev.next = node;
-		root.prev = node;
+		go2jsListInsertAt(node, root.prev);
 		list.len++;
 		return go2jsListHandle(node);
 	};
 
 	list.PushFront = function(value) {
 		const node = go2jsListNode(list, value);
-		node.next = root.next;
-		node.prev = root;
-		root.next.prev = node;
-		root.next = node;
+		go2jsListInsertAt(node, root);
 		list.len++;
 		return go2jsListHandle(node);
 	};
 
-	list.InsertBefore = function(mark, value) {
+	list.InsertBefore = function(value, mark) {
 		const pivot = mark[go2jsPointerGet]();
 		const node = go2jsListNode(list, value);
-		node.prev = pivot.prev;
-		node.next = pivot;
-		pivot.prev.next = node;
-		pivot.prev = node;
+		go2jsListInsertAt(node, pivot.prev);
 		list.len++;
 		return go2jsListHandle(node);
 	};
 
-	list.InsertAfter = function(mark, value) {
+	list.InsertAfter = function(value, mark) {
 		const pivot = mark[go2jsPointerGet]();
 		const node = go2jsListNode(list, value);
-		node.next = pivot.next;
-		node.prev = pivot;
-		pivot.next.prev = node;
-		pivot.next = node;
+		go2jsListInsertAt(node, pivot);
 		list.len++;
 		return go2jsListHandle(node);
 	};
 
 	list.Remove = function(handle) {
 		const node = handle[go2jsPointerGet]();
-		node.prev.next = node.next;
-		node.next.prev = node.prev;
+		go2jsListUnlink(node);
+		node.next = null;
+		node.prev = null;
+		node.list = null;
 		list.len--;
-		return go2jsListHandle(node);
+		return node.Value;
 	};
 
 	list.MoveToFront = function(handle) {
 		const node = handle[go2jsPointerGet]();
-		node.prev.next = node.next;
-		node.next.prev = node.prev;
-		node.prev = root;
-		node.next = root.next;
-		root.next.prev = node;
-		root.next = node;
+
+		if (node.list !== list || root.next === node) {
+			return;
+		}
+
+		go2jsListUnlink(node);
+		go2jsListInsertAt(node, root);
 	};
 
 	list.MoveToBack = function(handle) {
 		const node = handle[go2jsPointerGet]();
-		node.next.prev = node.prev;
-		node.prev.next = node.next;
-		node.next = root;
-		node.prev = root.prev;
-		root.prev.next = node;
-		root.prev = node;
+
+		if (node.list !== list || root.prev === node) {
+			return;
+		}
+
+		go2jsListUnlink(node);
+		go2jsListInsertAt(node, root.prev);
+	};
+
+	list.MoveBefore = function(handle, mark) {
+		const node = handle[go2jsPointerGet]();
+		const pivot = mark[go2jsPointerGet]();
+
+		if (node.list !== list || node === pivot || pivot.list !== list) {
+			return;
+		}
+
+		go2jsListUnlink(node);
+		go2jsListInsertAt(node, pivot.prev);
+	};
+
+	list.MoveAfter = function(handle, mark) {
+		const node = handle[go2jsPointerGet]();
+		const pivot = mark[go2jsPointerGet]();
+
+		if (node.list !== list || node === pivot || pivot.list !== list) {
+			return;
+		}
+
+		go2jsListUnlink(node);
+		go2jsListInsertAt(node, pivot);
+	};
+
+	list.PushBackList = function(other) {
+		const source = other[go2jsPointerGet]();
+		const count = source.len;
+
+		for (let index = 0, node = source.root.next; index < count; index++, node = node.next) {
+			go2jsListInsertAt(go2jsListNode(list, node.Value), root.prev);
+			list.len++;
+		}
+	};
+
+	list.PushFrontList = function(other) {
+		const source = other[go2jsPointerGet]();
+		const count = source.len;
+
+		for (let index = 0, node = source.root.prev; index < count; index++, node = node.prev) {
+			go2jsListInsertAt(go2jsListNode(list, node.Value), root);
+			list.len++;
+		}
+	};
+
+	list.Init = function() {
+		root.next = root;
+		root.prev = root;
+		list.len = 0;
+		return handle;
 	};
 
 	list.Len = function() {
