@@ -684,6 +684,10 @@ func (e *emitter) emitNamedMethodCall(expr ast.Expr, named *gotypes.Named, name 
 			return err
 		}
 
+		if !e.isNamedAggregateType(named.Obj().Name()) {
+			e.write(e.genericNamedArgList(named))
+		}
+
 		e.write("))")
 
 		return nil
@@ -1046,13 +1050,38 @@ func isFormatStringPlaceholder(call *ast.CallExpr) bool {
 }
 
 func (e *emitter) declaresInSource(fn *gotypes.Func) bool {
-	if e.analysis == nil || fn == nil {
+	if fn == nil {
 		return false
 	}
 
-	for _, object := range e.analysis.Defs {
-		if object == fn {
+	declared := func(object gotypes.Object) bool {
+		other, ok := object.(*gotypes.Func)
+		if !ok {
+			return false
+		}
+
+		if other == fn {
 			return true
+		}
+
+		// An instantiated generic method is a different object from the method
+		// its declaration wrote, but it keeps that declaration's position.
+		return other.Name() == fn.Name() && other.Pos().IsValid() && other.Pos() == fn.Pos()
+	}
+
+	if e.analysis != nil {
+		for _, object := range e.analysis.Defs {
+			if declared(object) {
+				return true
+			}
+		}
+	}
+
+	if e.semantic != nil {
+		for _, object := range e.semantic.Defs() {
+			if declared(object) {
+				return true
+			}
 		}
 	}
 
