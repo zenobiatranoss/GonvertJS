@@ -36,6 +36,8 @@ var reflectFuncs = map[string]string{
 	"MakeChan":         "go2jsReflectMakeChan",
 	"FuncOf":           "go2jsReflectFuncOf",
 	"TypeFor":          "go2jsReflectTypeFor",
+	"VisibleFields":    "go2jsReflectVisibleFields",
+	"StructOf":         "go2jsReflectStructOf",
 	"Select":           "go2jsReflectSelect",
 }
 
@@ -700,6 +702,13 @@ function go2jsReflectDeclaredType(name) {
 function go2jsReflectFieldTypeOf(described) {
 	if (described === null || described === undefined) {
 		return null;
+	}
+
+	// A type built by StructOf travels as a descriptor rather than as a name,
+	// because there is no declared name to look it up by.
+	if (described.__reflectType !== null && described.__reflectType !== undefined &&
+		described.__reflectType.__go2js_reflectType === true) {
+		return described.__reflectType;
 	}
 
 	const kind = typeof described.Kind === "string" && described.Kind !== "" ? described.Kind : "";
@@ -2289,6 +2298,125 @@ function go2jsReflectValueMethodByName(receiver, name) {
 	return go2jsReflectBoundMethod(receiver, name);
 }
 
+// go2jsReflectStructOf describes a struct from the fields it was given. The
+// descriptor carries the fields themselves, because there is no class a
+// generated program declared for a struct built at run time.
+function go2jsReflectStructOf(fields) {
+	const list = fields === null || fields === undefined
+		? []
+		: (Array.isArray(fields) ? fields : [fields]);
+	const stored = [];
+	const written = [];
+
+	for (let position = 0; position < list.length; position++) {
+		const field = list[position];
+		const name = field !== null && field !== undefined && typeof field.Name === "string" ? field.Name : "";
+		const type = field !== null && field !== undefined ? go2jsReflectValueType(field.Type) : null;
+
+		if (name === "" || type === null || type === undefined || type.__go2js_reflectType !== true) {
+			throw new TypeError("reflect.StructOf: invalid struct field");
+		}
+
+		const tag = field.Tag !== null && field.Tag !== undefined ? go2jsStringify(field.Tag) : "";
+		const anonymous = field.Anonymous === true;
+		let part = anonymous ? go2jsReflectTypeString(type) : name + " " + go2jsReflectTypeString(type);
+
+		if (tag !== "") {
+			part += " " + JSON.stringify(tag);
+		}
+
+		written.push(part);
+		stored.push({
+			Name: name,
+			Type: go2jsReflectTypeString(type),
+			Kind: type.kind,
+			Tag: tag,
+			PkgPath: field.PkgPath !== null && field.PkgPath !== undefined ? go2jsStringify(field.PkgPath) : "",
+			Anonymous: anonymous,
+			Index: [position],
+			Offset: 0,
+			__reflectType: type
+		});
+	}
+
+	const literal = "struct{" + written.join("; ") + "}";
+
+	return go2jsReflectType("struct", "", null, null, [], null, null, false, null, "", literal, null, stored);
+}
+
+// go2jsReflectVisibleFields walks a struct the way reflect does: fields are
+// visited in preorder, an anonymous field is followed at once by the fields it
+// promotes, and a name at a shallower depth hides the same name deeper down.
+function go2jsReflectVisibleFields(type) {
+	if (type === null || type === undefined) {
+		go2jsPanic("reflect: VisibleFields(nil)");
+	}
+
+	if (go2jsReflectKind(type) !== "struct") {
+		go2jsPanic("reflect.VisibleFields of non-struct type");
+	}
+
+	const byName = new Map();
+	const visiting = new Set();
+	const fields = [];
+	const index = [];
+
+	function walk(current) {
+		if (visiting.has(current)) {
+			return;
+		}
+
+		visiting.add(current);
+
+		const listed = go2jsReflectTypeFieldsOf(current);
+
+		for (let position = 0; position < listed.length; position++) {
+			const original = listed[position];
+			index.push(position);
+			let add = true;
+
+			if (byName.has(original.Name)) {
+				const old = fields[byName.get(original.Name)];
+
+				if (index.length === old.Index.length) {
+					old.Name = "";
+					add = false;
+				} else if (index.length < old.Index.length) {
+					old.Name = "";
+				} else {
+					add = false;
+				}
+			}
+
+			if (add) {
+				const field = Object.assign({}, original, {Index: index.slice()});
+				byName.set(original.Name, fields.length);
+				fields.push(field);
+			}
+
+			if (original.Anonymous) {
+				let fieldType = original.Type;
+
+				if (go2jsReflectKind(fieldType) === "ptr") {
+					fieldType = fieldType.elem;
+				}
+
+				if (fieldType !== null && fieldType !== undefined && go2jsReflectKind(fieldType) === "struct") {
+					walk(fieldType);
+				}
+			}
+
+			index.pop();
+		}
+
+		visiting.delete(current);
+	}
+
+	walk(type);
+
+	return fields.filter((field) => field.Name !== "");
+}
+
 // go2jsReflectMakeChan allocates a channel of the type it was handed. The
 // channel itself carries the buffer and the waiting list, so the reflect value
 // only has to name what kind of channel it holds.
@@ -3356,6 +3484,34 @@ function go2jsReflectZeroOfType(type) {
 	case "chan":
 	case "interface":
 	case "struct":
+		// A struct built by StructOf has no class to instantiate, so its zero
+		// value is made from the fields the descriptor carries. The field list
+		// is kept out of the value's own keys so printing sees only the fields.
+		if (Array.isArray(type.fields) && (type.name === null || type.name === undefined || type.name === "")) {
+			const object = {};
+
+			for (const field of type.fields) {
+				const fieldType = field !== null && field !== undefined && field.__reflectType !== undefined
+					? field.__reflectType
+					: go2jsReflectFieldTypeOf(field);
+
+				// A map field starts nil, so writing to it has to fail until the
+				// program makes one and sets it, the way Go's zero struct does.
+				object[field.Name] = fieldType !== null && fieldType !== undefined && fieldType.kind === "map"
+					? null
+					: go2jsReflectUnwrap(go2jsReflectZeroOfType(fieldType));
+			}
+
+			Object.defineProperty(object, "__go2js_struct_fields", {
+				value: type.fields,
+				writable: true,
+				configurable: true,
+				enumerable: false
+			});
+
+			return go2jsReflectValue(object, type);
+		}
+
 		// A struct has to be a real instance of its class, otherwise reflect
 		// cannot name its fields.
 		return go2jsReflectValue(go2jsReflectInstanceOf(type), type)
