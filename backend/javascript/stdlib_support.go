@@ -311,19 +311,21 @@ func SupportedStdlibSymbols() map[string][]string {
 // They are counted as covered in the support report even though a zero value of
 // them has no constructor of its own to be built from.
 var reportOnlyTypes = map[string]string{
-	"strings.Reader":           "",
-	"strings.Replacer":         "",
-	"bytes.Reader":             "",
-	"sort.IntSlice":            "",
-	"sort.StringSlice":         "",
-	"sort.Float64Slice":        "",
-	"sort.Interface":           "",
-	"container/heap.Interface": "",
-	"cmp.Ordered":              "",
-	"hash/crc32.Table":         "",
-	"crc32.Table":              "",
-	"hash/crc64.Table":         "",
-	"crc64.Table":              "",
+	"strings.Reader":                "",
+	"strings.Replacer":              "",
+	"bytes.Reader":                  "",
+	"sort.IntSlice":                 "",
+	"sort.StringSlice":              "",
+	"sort.Float64Slice":             "",
+	"sort.Interface":                "",
+	"container/heap.Interface":      "",
+	"cmp.Ordered":                   "",
+	"hash/crc32.Table":              "",
+	"crc32.Table":                   "",
+	"hash/crc64.Table":              "",
+	"crc64.Table":                   "",
+	"hex.InvalidByteError":          "",
+	"encoding/hex.InvalidByteError": "",
 }
 
 func isStdlibPkgAlias(name string) bool {
