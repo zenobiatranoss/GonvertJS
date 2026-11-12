@@ -630,6 +630,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return err
 		}
 
+		if handled, err := e.emitReflectChanDirComparison(x); handled {
+			return err
+		}
+
 		if handled, err := e.emitInterfaceComparison(x); handled {
 			return err
 		}
@@ -2395,6 +2399,21 @@ func isFileModeType(t gotypes.Type) bool {
 	}
 
 	return named.Obj().Pkg().Path() == "io/fs" && named.Obj().Name() == "FileMode"
+}
+
+// isReflectChanDirType reports whether a type is reflect.ChanDir, whose values
+// carry a String method that a plain number would not have.
+func isReflectChanDirType(t gotypes.Type) bool {
+	if t == nil {
+		return false
+	}
+
+	named, ok := gotypes.Unalias(t).(*gotypes.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+
+	return named.Obj().Pkg().Path() == "reflect" && named.Obj().Name() == "ChanDir"
 }
 
 // isTimeType reports whether a type is a moment of the clock, which the runtime

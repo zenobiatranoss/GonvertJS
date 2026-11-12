@@ -65,7 +65,7 @@ covered column is not by itself a promise that it compiles.
 | os/exec      | 9       | 9     | 100  % | none |
 | os/signal    | 6       | 6     | 100  % | none |
 | path         | 9       | 9     | 100  % | none |
-| reflect      | 66      | 75    | 88   % | ChanDir, Method, NewAt, SelectDir, SliceAt, SliceHeader, StringHeader, StructTag, ValueError |
+| reflect      | 70      | 75    | 93   % | NewAt, SliceAt, SliceHeader, StringHeader, ValueError |
 | regexp       | 5       | 9     | 55   % | CompilePOSIX, MatchReader, MustCompilePOSIX, Regexp |
 | runtime      | 29      | 50    | 58   % | AddCleanup, BlockProfile, BlockProfileRecord, CPUProfile, Cleanup, Error, GoroutineProfile, MemProfile, MemProfileRate, MemProfileRecord, MemStats, MutexProfile, … |
 | sha512       | 0       | 0     | 0    % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1471 of 4241 package-level exported names (34%) covered across 76 packages.**
+**Total: 1475 of 4241 package-level exported names (34%) covered across 76 packages.**
