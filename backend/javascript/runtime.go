@@ -15188,33 +15188,31 @@ function go2jsHexInvalidByte(byte) {
 	return go2jsNameError(new Error("encoding/hex: invalid byte: U+" + hex + quoted), "hex.InvalidByteError");
 }
 
-function go2jsHexDecodeString(s) {
-	const src = go2jsStringify(s);
+// go2jsHexDecodeBytes reads pairs of hex digits into bytes, handing back the
+// bytes it managed before a fault along with the fault itself. An odd last
+// digit that is not hex at all is named as a bad byte, because Go treats that
+// as the earlier problem rather than as a length error.
+function go2jsHexDecodeBytes(src) {
+	const bytes = go2jsHexBytes(src);
 	const out = [];
-	let index = 1;
 
-	for (; index < src.length; index += 2) {
-		const high = go2jsHexValue(src.charCodeAt(index - 1));
-		const low = go2jsHexValue(src.charCodeAt(index));
+	for (let index = 1; index < bytes.length; index += 2) {
+		const high = go2jsHexValue(bytes[index - 1]);
+		const low = go2jsHexValue(bytes[index]);
 
-		// A character that is not a hex digit stops the reading where it is,
-		// keeping what was read before it, the way go hands back the bytes it
-		// managed together with the fault.
 		if (high < 0) {
-			return [out, go2jsHexInvalidByte(src.charCodeAt(index - 1))];
+			return [out, go2jsHexInvalidByte(bytes[index - 1])];
 		}
 
 		if (low < 0) {
-			return [out, go2jsHexInvalidByte(src.charCodeAt(index))];
+			return [out, go2jsHexInvalidByte(bytes[index])];
 		}
 
 		out.push((high << 4) | low);
 	}
 
-	// A reading that stops with half a byte left is not a fault in any character
-	// it has, so it is told apart from one that named a bad character.
-	if (src.length % 2 === 1) {
-		const last = src.charCodeAt(src.length - 1);
+	if (bytes.length % 2 === 1) {
+		const last = bytes[bytes.length - 1];
 
 		if (go2jsHexValue(last) < 0) {
 			return [out, go2jsHexInvalidByte(last)];
@@ -15225,6 +15223,80 @@ function go2jsHexDecodeString(s) {
 
 	return [out, null];
 }
+
+function go2jsHexDecodeString(s) {
+	return go2jsHexDecodeBytes(s);
+}
+
+// go2jsHexAppendEncode copies dst and adds the hex writing of src at its end.
+// A byte slice is a plain array here, so the copy leaves the original alone.
+function go2jsHexAppendEncode(dst, src) {
+	const out = go2jsHexBytes(dst);
+	const text = go2jsHexEncodeToString(src);
+
+	for (let index = 0; index < text.length; index++) {
+		out.push(text.charCodeAt(index));
+	}
+
+	return out;
+}
+
+// go2jsHexAppendDecode copies dst and adds whatever src decode yields before a
+// fault. Go keeps the original buffer when nothing could be decoded, so the
+// copied prefix is handed back unchanged on error.
+function go2jsHexAppendDecode(dst, src) {
+	const out = go2jsHexBytes(dst);
+	const decoded = go2jsHexDecodeBytes(src);
+
+	for (const byte of decoded[0]) {
+		out.push(byte);
+	}
+
+	return [out, decoded[1]];
+}
+
+// go2jsHexDecode writes the bytes a hex reading yields into dst and reports how
+// many were written. A buffer too short for what was read is a fault in Go, so
+// writing past its end is left to fail in the same way.
+function go2jsHexDecode(dst, src) {
+	const decoded = go2jsHexDecodeBytes(src);
+	const target = go2jsUnwrap(dst);
+
+	if (decoded[0].length > go2jsLen(target)) {
+		go2jsPanic("runtime error: index out of range [" + go2jsLen(target) + "] with length " + go2jsLen(target));
+	}
+
+	for (let index = 0; index < decoded[0].length; index++) {
+		target[index] = decoded[0][index];
+	}
+
+	return [decoded[0].length, decoded[1]];
+}
+
+// go2jsHexInvalidByteErrorError writes the message an invalid byte error holds.
+// The value is a plain number when the program converts one to the type, and an
+// Error when a decode made it, so both spellings have to be understood.
+function go2jsHexInvalidByteErrorError(receiver) {
+	let value = receiver;
+
+	while (value !== null && value !== undefined &&
+		(value.__go2js_typed === true || value.__go2js_interface === true)) {
+		value = value.value;
+	}
+
+	if (value !== null && value !== undefined && typeof value.message === "string") {
+		return value.message;
+	}
+
+	return go2jsHexInvalidByte(Number(value)).message;
+}
+
+go2jsRegisterMethod("InvalidByteError.Error", go2jsHexInvalidByteErrorError);
+go2jsRegisterMethod("hex.InvalidByteError.Error", go2jsHexInvalidByteErrorError);
+go2jsRegisterMethod("encoding/hex.InvalidByteError.Error", go2jsHexInvalidByteErrorError);
+go2jsRegisterMethod("InvalidByteError.String", go2jsHexInvalidByteErrorError);
+go2jsRegisterMethod("hex.InvalidByteError.String", go2jsHexInvalidByteErrorError);
+go2jsRegisterMethod("encoding/hex.InvalidByteError.String", go2jsHexInvalidByteErrorError);
 
 // go2jsHexErrLength is the one error an odd number of hex digits names. It is
 // kept as a sentinel so errors.Is can find it after a decode.
