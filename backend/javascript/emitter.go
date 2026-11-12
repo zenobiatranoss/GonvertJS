@@ -2101,6 +2101,28 @@ func (e *emitter) emitStmt(stmt ast.Stmt) error {
 
 				return nil
 			}
+
+			// A channel direction carries its own String method, so a number
+			// put where one is expected has to be made into that named value.
+			if isReflectChanDirType(e.analyzedType(s.Lhs[0])) {
+				e.writeIndent()
+
+				if err := e.emitTargetExpr(s.Lhs[0]); err != nil {
+					return err
+				}
+
+				e.needsRuntime = true
+				e.write(" = go2jsReflectChanDir(")
+
+				if err := e.emitExpr(s.Rhs[0]); err != nil {
+					return err
+				}
+
+				e.write(");")
+				e.newline()
+
+				return nil
+			}
 		}
 
 		if s.Tok != token.DEFINE && s.Tok != token.ASSIGN && len(s.Lhs) == 1 && len(s.Rhs) == 1 {
@@ -3886,6 +3908,19 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 	if isFileModeType(target) {
 		e.needsRuntime = true
 		e.write("go2jsFileMode(")
+
+		if err := e.emitExpr(call.Args[0]); err != nil {
+			return err
+		}
+
+		e.write(")")
+
+		return nil
+	}
+
+	if isReflectChanDirType(target) {
+		e.needsRuntime = true
+		e.write("go2jsReflectChanDir(")
 
 		if err := e.emitExpr(call.Args[0]); err != nil {
 			return err
