@@ -147,12 +147,17 @@ func (e *emitter) zeroValueAt(t types.Type, depth int) string {
 			}
 
 			if _, isStruct := named.Underlying().(*types.Struct); isStruct && obj != nil {
+				args := e.genericNamedTypeArgsExpression(named)
+				if args != "" {
+					e.needsRuntime = true
+				}
+
 				if e.isLocalStructType(obj) {
-					return "new " + javaScriptIdentifier(obj.Name()) + "()"
+					return "new " + javaScriptIdentifier(obj.Name()) + "(" + args + ")"
 				}
 
 				if reference := e.typeReference(named); reference != obj.Name() {
-					return "new " + reference + "()"
+					return "new " + reference + "(" + args + ")"
 				}
 			}
 		}
