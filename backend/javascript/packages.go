@@ -846,7 +846,14 @@ func (e *emitter) emitPackageVarCall(call *ast.CallExpr, selector *ast.SelectorE
 		return false, nil
 	}
 
-	kind, ok := packageVarTypes[pkg.Name+"."+inner.Sel.Name]
+	key := e.stdlibKeyForIdent(pkg)
+	if key == "" {
+		key = pkg.Name
+	}
+
+	varKey := key + "." + inner.Sel.Name
+
+	kind, ok := packageVarTypes[varKey]
 	if !ok {
 		return false, nil
 	}
@@ -861,7 +868,7 @@ func (e *emitter) emitPackageVarCall(call *ast.CallExpr, selector *ast.SelectorE
 	e.writeRuntimeHelper(helper)
 	e.write("(")
 
-	if value, ok := packageVarValues[pkg.Name+"."+inner.Sel.Name]; ok {
+	if value, ok := packageVarValues[varKey]; ok {
 		e.write(packageVarValueExpression(value))
 	} else {
 		if err := e.emitExpr(inner); err != nil {
