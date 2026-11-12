@@ -27,17 +27,17 @@ the parity test is the one rule everything lives by.
 ## Phase 2 — deepen the standard library (in progress)
 
 The gap report is the map for this phase: today the runtime answers for
-**54%** of the package-level exported names across **73** packages (functions,
-constants and types together, so the number is honest rather than flattering).
-The work is one function at a time, each landing with its parity test.
+**34%** of the package-level exported names across **76** packages (1452 of
+4241, including `syscall`'s 2186 names). The work is one function at a time,
+each landing with its parity test.
 
 | target | why it's next | status |
 | ------ | ------------- | ------ |
-| `strconv` | formatting edge cases are the highest-leverage parity | **97%**: formatting, quote family, `ParseFloat`-family rounding, the error sentinels and `NumError` wrapping done |
+| `strconv` | formatting edge cases are the highest-leverage parity | **97%**: formatting, quote family, `ParseFloat`-family rounding and the error sentinels done; `NumError` values are produced, but the type name is not yet in the report |
 | `fmt` | the printing verbs are what most programs reach for | `%v %+v %#v`, `%q/%c/%g/%e/%f`, width and precision done; `Scan*` family, `Append*` remain |
 | `math` | pure functions, no I/O, ideal parity tests | **92%**: constants and core functions; the special functions (`J0`, `Lgamma`, …) remain. `Cbrt`, `Sin`, `Cos`, `Sincos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Log1p`, `Expm1` and `Atanh` are ported from Go's portable source and match bit-for-bit; the rest answer to within a few units in the last place because Go's own `Exp`/`Exp2`/`Log` are platform assembly (see `limitations.md`) |
 | `math/big` | `Int`, `Float`, `Rat` — no JS equivalent exists | at the start (wrapper `Int` only) |
-| `time` | everyone formats dates | **83%**: layouts, months, durations, formatting + monotonic clock done; `Parse` reads RFC3339, named and numeric zones, 12-hour markers, abbreviations and optional fractions; a time writes and reads itself back as JSON and text and reports its ISO week — the `MST`-name dialect and `LoadLocation` zone databases are the gap left |
+| `time` | everyone formats dates | **87%**: layouts, months, durations, formatting + monotonic clock done; `Parse` reads RFC3339, named and numeric zones, 12-hour markers, abbreviations and optional fractions; a time writes and reads itself back as JSON and text and reports its ISO week — the `MST`-name dialect and `LoadLocation` zone databases are the gap left |
 | `net/http` | the flagship package | handler/routing/`ResponseRecorder` work; full request surface remains |
 | `strings`, `bytes` | daily drivers | high coverage; `Reader`/`Replacer`/`FieldsSeq` family remain |
 | `reflect` | type machinery is deep but self-contained | the identity of Types/Values is the hard part |
@@ -51,15 +51,14 @@ says when it's done.
 The tool stops being a script and starts being a project with a release
 route.
 
-- [x] **The CLI.** `compile` and `test` subcommands, `-o`, `-minify`,
-  sourcemap output, browser and Node targets.
+- [x] **The CLI.** Default compile action plus `test`, `bind`, `stubgen`,
+  `serve` and `version`; `-o`, `-minify`, sourcemaps, `-html` and module formats.
 - [x] **`stdlib-gaps`.** The gap-report tool and its generated
   `docs/stdlib-support.md`, so the missing surface is always visible.
 - [x] **Scripts.** `scripts/` holds the build, check, smoke, test-one,
   example-refresh and release scripts.
-- [x] **CI.** `.github/workflows` builds, vetts, checks formatting and runs
-  the whole suite on every push and PR. **Status: written, awaiting its
-  first run on GitHub.**
+- [x] **CI.** `.github/workflows` builds, vetts, checks formatting, checks
+  generated docs and runs the whole suite on every push and PR.
 - [x] **Release automation.** Tag → build matrix → published binaries and
   checksums, via `.github/workflows/release.yml`.
 
@@ -67,10 +66,12 @@ route.
 
 The ideas that need the phases above to be solid first:
 
-- a **browser demo** (compiling go2js with itself, in the browser);
+- a **self-hosted browser demo** (compiling go2js with itself; the playground
+  itself is already live);
 - an **asm.js / WASM backend** (a bigger lift — the runtime is JavaScript,
   not an instruction set);
-- **`go2js serve`** — a dev server that compiles on save;
+- **[x] `go2js serve`** — dev server at `127.0.0.1:8080` (`-addr`, `-module`),
+  rebuilding on saved `.go` and `go.mod` changes;
 - a **regression fuzz harness** committed to the tree (the manual parity
   programs that lived in `/tmp` deserve a permanent home).
 

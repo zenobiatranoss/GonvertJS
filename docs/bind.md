@@ -126,7 +126,9 @@ r := three.NewWebGLRenderer(three.WebGLRendererParameters{Antialias: true, Alpha
 - An object type written in a signature is named after where it stands: the `size` parameter of
   `Renderer.resize` is `RendererResizeSize`.
 - An interface that a class implements or extends stays a class, since a parameter that takes it must take
-  that class too. Types built with generics or mapped types (`Partial<...>`) stay `any`.
+  that class too. `Partial`, `Readonly`, `Required`, `Omit`, `NonNullable`,
+  `Awaited` and `Pick` are read as `T`; `keyof`/`in` mapped types and generic
+  collections remain `any`/`[]any`.
 
 ## Library shapes and types
 
@@ -146,7 +148,8 @@ r := three.NewWebGLRenderer(three.WebGLRendererParameters{Antialias: true, Alpha
 
 Tried on the real packages: three.js, Matter.js (a falling box lands where it should), dayjs, nanoid, uuid,
 axios, Howler, p5, Chart.js, zod and others. Packages whose types are spread over files that re-export each
-other with `import x = require(...)` (semver) or `/// <reference>` (lodash) are not read yet.
+other with `import x = require(...)` (semver) or `/// <reference>` (lodash) are read and run in Node;
+mapped types written with `keyof` or `in` are still `any`.
 
 ## The browser
 
@@ -238,9 +241,9 @@ stub written by hand, if its shim function is a generator that waits with `yield
 
 Anything Go cannot say yet is left out, and `go2js bind` prints each one with the
 reason, so nothing disappears silently. Today that means: a `Promise` that is a
-parameter, a property or a callback's result, callbacks the library returns to Go, maps, generic types (they are
-`any`), and a name that Go already has for something
-else in the package. These are the next steps.
+parameter, a property or a callback's result, callbacks the library returns to Go, maps,
+`keyof`/`in` mapped types and generic collections (`[]any`), and a name that Go
+already has for something else in the package. These are the next steps.
 
 ## CommonJS and ES modules
 
