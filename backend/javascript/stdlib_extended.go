@@ -6681,10 +6681,63 @@ function go2jsRegexpSubmatchNames(pattern) {
 	return names;
 }
 
-// go2jsRegexpMatchString mirrors regexp.MatchString, which returns a bool and an
-// error, so the shim uses the [value, error] tuple convention.
+// go2jsRegexpMatchError writes the parse failure the way Go's regexp package
+// writes it. JavaScript names the same mistakes differently, so the common
+// ones are translated and anything else keeps the detail it was given.
+function go2jsRegexpQuoted(text) {
+	const tick = String.fromCharCode(96);
+	return tick + text + tick;
+}
+
+function go2jsRegexpMatchError(pattern, thrown) {
+	const text = go2jsStringify(pattern);
+	const message = thrown !== null && thrown !== undefined && typeof thrown.message === "string"
+		? thrown.message
+		: String(thrown);
+
+	if (message.includes("Unterminated character class")) {
+		return "missing closing ]: " + go2jsRegexpQuoted(text);
+	}
+
+	if (message.includes("Unterminated group")) {
+		return "missing closing ): " + go2jsRegexpQuoted(text);
+	}
+
+	if (message.includes("Nothing to repeat")) {
+		const operator = text.match(/[*+?]/);
+		return "missing argument to repetition operator: " + go2jsRegexpQuoted(operator === null ? text : operator[0]);
+	}
+
+	if (message.includes("\\ at end")) {
+		return "trailing backslash at end of expression: " + go2jsRegexpQuoted("");
+	}
+
+	const refused = /^invalid (escape sequence|unsupported Perl syntax): (.+)$/.exec(message);
+	if (refused !== null) {
+		return refused[1] + ": " + go2jsRegexpQuoted(refused[2]);
+	}
+
+	return message;
+}
+
+// go2jsRegexpMatchValue answers the question package-level Match and
+// MatchString answer: whether the pattern matches, and what parse error there
+// was. A failure to parse is a result rather than a thrown error because both
+// calls hand the error back as their second result.
+function go2jsRegexpMatchValue(pattern, text) {
+	try {
+		return [go2jsRegexpNewRegExp(pattern).test(go2jsStringify(text)), null];
+	} catch (thrown) {
+		return [false, new Error("error parsing regexp: " + go2jsRegexpMatchError(pattern, thrown))];
+	}
+}
+
 function go2jsRegexpMatchString(pattern, value) {
-	return [go2jsRegexpNewRegExp(pattern).test(go2jsStringify(value)), null];
+	return go2jsRegexpMatchValue(pattern, go2jsStringify(value));
+}
+
+function go2jsRegexpMatch(pattern, value) {
+	return go2jsRegexpMatchValue(pattern, go2jsBytesToString(value));
 }
 
 
