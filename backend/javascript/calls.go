@@ -55,6 +55,7 @@ var runtimeGeneratorHelpers = map[string]bool{
 	"go2jsRWMutexRLock":     true,
 	"go2jsRuntimeGosched":   true,
 	"go2jsSelectWait":       true,
+	"go2jsReflectSelect":    true,
 	"go2jsTimeSleep":        true,
 	"go2jsWaitGroupWait":    true,
 }
