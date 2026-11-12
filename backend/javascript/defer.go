@@ -96,6 +96,14 @@ func (e *emitter) emitFuncBody(body *ast.BlockStmt) error {
 		e.newline()
 	}
 
+	if body == e.functionBody {
+		for _, line := range e.functionPrologue {
+			e.writeIndent()
+			e.write(line)
+			e.newline()
+		}
+	}
+
 	e.writeIndent()
 	e.write("const go2jsDefers = [];")
 	e.newline()
