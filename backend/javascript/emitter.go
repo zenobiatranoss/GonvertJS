@@ -3871,6 +3871,53 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 		}
 	}
 
+	if handled, err := e.emitUnsafeConversion(call, target); handled {
+		return err
+	} else if err != nil {
+		return err
+	}
+
+	// The two reflect header structs are the data address of a slice or a
+	// string together with its size. An unsafe pointer to one of them is
+	// rewritten to a header carrying the run the address came from, so the
+	// fields a program reads say what Go says.
+	if pointer, ok := gotypesstd.Unalias(target).(*gotypesstd.Pointer); ok {
+		source := e.analyzedType(call.Args[0])
+		sourceUnsafe := false
+
+		if source != nil {
+			if basic, ok := gotypesstd.Unalias(source).(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.UnsafePointer {
+				sourceUnsafe = true
+			}
+		}
+
+		if sourceUnsafe {
+			if header := reflectHeaderName(pointer.Elem()); header != "" {
+				e.needsRuntime = true
+				e.write("go2jsReflectHeaderFromUnsafe(")
+				e.write(strconv.Quote(header))
+				e.write(", ")
+
+				if err := e.emitUnsafePointerExpression(call.Args[0]); err != nil {
+					return err
+				}
+
+				e.write(")")
+				return nil
+			}
+
+			e.needsRuntime = true
+			e.write("go2jsUnsafePointerTarget(")
+
+			if err := e.emitUnsafePointerExpression(call.Args[0]); err != nil {
+				return err
+			}
+
+			e.write(")")
+			return nil
+		}
+	}
+
 	// A conversion to an interface stores the value in a box, which the alias
 	// any needs as much as interface{} does.
 	if isInterfaceLikeType(target) {
