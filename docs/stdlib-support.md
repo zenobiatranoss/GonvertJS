@@ -72,7 +72,7 @@ covered column is not by itself a promise that it compiles.
 | slices       | 40      | 40    | 100  % | none |
 | slog         | 0       | 0     | 0    % | none |
 | sort         | 22      | 22    | 100  % | none |
-| strconv      | 37      | 38    | 97   % | NumError |
+| strconv      | 38      | 38    | 100  % | none |
 | strings      | 57      | 60    | 95   % | ToLowerSpecial, ToTitleSpecial, ToUpperSpecial |
 | sync         | 11      | 12    | 91   % | Locker |
 | syscall      | 18      | 2186  | 0    % | AF_ALG, AF_APPLETALK, AF_ASH, AF_ATMPVC, AF_ATMSVC, AF_AX25, AF_BLUETOOTH, AF_BRIDGE, AF_CAIF, AF_CAN, AF_DECnet, AF_ECONET, … |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1485 of 4241 package-level exported names (35%) covered across 76 packages.**
+**Total: 1486 of 4241 package-level exported names (35%) covered across 76 packages.**
