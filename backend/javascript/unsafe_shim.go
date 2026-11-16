@@ -1,7 +1,9 @@
 package javascript
 
 import (
+	"fmt"
 	"go/ast"
+	"go/token"
 	"strconv"
 
 	gotypesconstant "go/constant"
@@ -159,6 +161,183 @@ func underlyingStruct(typ gotypesstd.Type) (*gotypesstd.Struct, bool) {
 			return nil, false
 		}
 	}
+}
+
+// emitUnsafeConversion writes the conversions between an unsafe pointer and a
+// whole-number address. A pointer in the runtime already stands for the value
+// it points at, so taking its address is an identity, while a run of elements
+// is handed over with its container so that reflect can make a slice view of
+// it. A bare whole number is kept as a token by the runtime and can be handed
+// back only when it came from one of those addresses.
+func (e *emitter) emitUnsafeConversion(call *ast.CallExpr, target gotypesstd.Type) (bool, error) {
+	if len(call.Args) != 1 {
+		return false, nil
+	}
+
+	source := e.analyzedType(call.Args[0])
+	if source == nil {
+		return false, nil
+	}
+
+	basic, ok := gotypesstd.Unalias(target).(*gotypesstd.Basic)
+	if !ok {
+		return false, nil
+	}
+
+	switch basic.Kind() {
+	case gotypesstd.UnsafePointer:
+		if isNilLiteral(call.Args[0]) {
+			e.write("null")
+			return true, nil
+		}
+
+		sourceBasic, isBasic := gotypesstd.Unalias(source).(*gotypesstd.Basic)
+		if isBasic && sourceBasic.Kind() == gotypesstd.UnsafePointer {
+			return true, e.emitExpr(call.Args[0])
+		}
+
+		if isBasic && sourceBasic.Kind() == gotypesstd.Uintptr {
+			e.needsRuntime = true
+			e.write("go2jsUnsafePointerFromUintptr(")
+
+			if err := e.emitExpr(call.Args[0]); err != nil {
+				return true, err
+			}
+
+			e.write(")")
+			return true, nil
+		}
+
+		if _, isPointer := source.Underlying().(*gotypesstd.Pointer); isPointer {
+			return true, e.emitUnsafePointerExpression(call.Args[0])
+		}
+
+		return false, fmt.Errorf("unsafe: cannot convert %s to unsafe.Pointer", source.String())
+
+	case gotypesstd.Uintptr:
+		sourceBasic, isBasic := gotypesstd.Unalias(source).(*gotypesstd.Basic)
+		if isBasic && sourceBasic.Kind() == gotypesstd.UnsafePointer {
+			e.needsRuntime = true
+			e.write("go2jsUnsafeUintptr(")
+
+			if err := e.emitUnsafePointerExpression(call.Args[0]); err != nil {
+				return true, err
+			}
+
+			e.write(")")
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+// emitUnsafePointerExpression writes an operand that stands for an unsafe
+// pointer. An address is given its container so a slice or a string can be
+// described from it later; an unsafe pointer that is already held needs no
+// more than the value it holds.
+func (e *emitter) emitUnsafePointerExpression(expr ast.Expr) error {
+	source := e.analyzedType(expr)
+	if source != nil {
+		if basic, ok := gotypesstd.Unalias(source).(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.UnsafePointer {
+			return e.emitExpr(expr)
+		}
+	}
+
+	return e.emitUnsafeAddress(expr)
+}
+
+// emitUnsafeAddress writes the address of a value together with the run it came
+// from. An element of a slice or an array keeps the container and the position,
+// which is what lets reflect.SliceAt reach the other elements beside it. A
+// slice or a string itself keeps the whole container, so its data address can
+// be told apart from the address of the variable that holds it.
+func (e *emitter) emitUnsafeAddress(expr ast.Expr) error {
+	address, ok := expr.(*ast.UnaryExpr)
+	if !ok || address.Op != token.AND {
+		e.needsRuntime = true
+		e.write("go2jsUnsafePointer(")
+
+		if err := e.emitExpr(expr); err != nil {
+			return err
+		}
+
+		e.write(", null, 0)")
+		return nil
+	}
+
+	e.needsRuntime = true
+
+	if index, ok := address.X.(*ast.IndexExpr); ok {
+		e.write("go2jsUnsafePointer(")
+
+		if err := e.emitExpr(expr); err != nil {
+			return err
+		}
+
+		e.write(", () => ")
+
+		if err := e.emitExpr(index.X); err != nil {
+			return err
+		}
+
+		e.write(", ")
+
+		if err := e.emitExpr(index.Index); err != nil {
+			return err
+		}
+
+		e.write(")")
+		return nil
+	}
+
+	if kind := e.unsafeContainerKind(address.X); kind != "" {
+		e.write("go2jsUnsafeContainerPointer(")
+
+		if err := e.emitExpr(expr); err != nil {
+			return err
+		}
+
+		e.write(", () => ")
+
+		if err := e.emitExpr(address.X); err != nil {
+			return err
+		}
+
+		e.write(", ")
+		e.write(strconv.Quote(kind))
+		e.write(")")
+		return nil
+	}
+
+	e.write("go2jsUnsafePointer(")
+
+	if err := e.emitExpr(expr); err != nil {
+		return err
+	}
+
+	e.write(", null, 0)")
+	return nil
+}
+
+// unsafeContainerKind names the container whose data an address stands for,
+// which is a slice or a string. A plain value has no run of elements behind it.
+func (e *emitter) unsafeContainerKind(expr ast.Expr) string {
+	typ := e.analyzedType(expr)
+	if typ == nil {
+		return ""
+	}
+
+	switch typ.Underlying().(type) {
+	case *gotypesstd.Slice:
+		return "slice"
+	}
+
+	if basic, ok := typ.Underlying().(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.String {
+		return "string"
+	}
+
+	return ""
 }
 
 func init() {
