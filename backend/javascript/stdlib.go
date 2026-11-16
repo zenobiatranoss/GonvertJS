@@ -398,6 +398,9 @@ func init() {
 
 	shimValueMethods["encoding/base64.CorruptInputError.Error"] = "go2jsBase64CorruptInputErrorError"
 
+	shimValueMethods["strconv.NumError.Error"] = "go2jsStrconvNumErrorErrorMethod"
+	shimValueMethods["strconv.NumError.Unwrap"] = "go2jsStrconvNumErrorUnwrapMethod"
+
 	// The marks a logger of the log package is set up with are whole numbers,
 	// and the number a program names is the number Go gives it.
 	for name, value := range logFlagConstants {
