@@ -328,6 +328,7 @@ var reportOnlyTypes = map[string]string{
 	"encoding/hex.InvalidByteError":     "",
 	"base64.CorruptInputError":          "",
 	"encoding/base64.CorruptInputError": "",
+	"strconv.NumError":                  "",
 }
 
 func isStdlibPkgAlias(name string) bool {
