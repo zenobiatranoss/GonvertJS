@@ -729,13 +729,13 @@ function go2jsStrconvParseComplex(s, bitSize) {
 	let parsed = go2jsStrconvFloatPrefix(text, size);
 
 	if (parsed === null) {
-		return [go2jsComplex(0, 0), new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": invalid syntax")];
+		return [go2jsComplex(0, 0), go2jsStrconvSyntaxError("ParseComplex", orig)];
 	}
 
 	let re = parsed[0];
 
 	if (parsed[2]) {
-		pending = new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": value out of range");
+		pending = go2jsStrconvRangeError("ParseComplex", orig);
 	}
 
 	let rest = text.slice(parsed[1]);
@@ -758,27 +758,27 @@ function go2jsStrconvParseComplex(s, bitSize) {
 			return [go2jsComplex(0, re), pending];
 		}
 
-		return [go2jsComplex(0, 0), new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": invalid syntax")];
+		return [go2jsComplex(0, 0), go2jsStrconvSyntaxError("ParseComplex", orig)];
 	default:
-		return [go2jsComplex(0, 0), new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": invalid syntax")];
+		return [go2jsComplex(0, 0), go2jsStrconvSyntaxError("ParseComplex", orig)];
 	}
 
 	parsed = go2jsStrconvFloatPrefix(rest, size);
 
 	if (parsed === null) {
-		return [go2jsComplex(0, 0), new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": invalid syntax")];
+		return [go2jsComplex(0, 0), go2jsStrconvSyntaxError("ParseComplex", orig)];
 	}
 
 	const im = parsed[0];
 
 	if (parsed[2]) {
-		pending = new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": value out of range");
+		pending = go2jsStrconvRangeError("ParseComplex", orig);
 	}
 
 	rest = rest.slice(parsed[1]);
 
 	if (rest !== "i") {
-		return [go2jsComplex(0, 0), new Error("strconv.ParseComplex: parsing " + go2jsStrconvQuote(orig) + ": invalid syntax")];
+		return [go2jsComplex(0, 0), go2jsStrconvSyntaxError("ParseComplex", orig)];
 	}
 
 	return [go2jsComplex(re, im), pending];
