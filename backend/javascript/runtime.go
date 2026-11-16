@@ -15562,6 +15562,35 @@ function go2jsStrconvBaseError(name, text, base) {
 	return go2jsStrconvNumError(name, text, go2jsSentinelError("invalid base " + base)());
 }
 
+function go2jsStrconvNumErrorErrorMethod(receiver) {
+	let value = receiver;
+
+	while (value !== null && value !== undefined && value.__go2js_pointer === true) {
+		value = go2jsDeref(value);
+	}
+
+	if (value !== null && value !== undefined && typeof value.message === "string") {
+		return value.message;
+	}
+
+	return go2jsStrconvNumError(value.Func, value.Num, value.Err).message;
+}
+
+function go2jsStrconvNumErrorUnwrapMethod(receiver) {
+	let value = receiver;
+
+	while (value !== null && value !== undefined && value.__go2js_pointer === true) {
+		value = go2jsDeref(value);
+	}
+
+	return value === null || value === undefined ? null : value.Err;
+}
+
+go2jsRegisterMethod("NumError.Error", go2jsStrconvNumErrorErrorMethod);
+go2jsRegisterMethod("strconv.NumError.Error", go2jsStrconvNumErrorErrorMethod);
+go2jsRegisterMethod("NumError.Unwrap", go2jsStrconvNumErrorUnwrapMethod);
+go2jsRegisterMethod("strconv.NumError.Unwrap", go2jsStrconvNumErrorUnwrapMethod);
+
 // go2jsStrconvIsRangeError reports whether an error is the one Go raises for a
 // value too wide for the width it was read at.
 function go2jsStrconvIsRangeError(err) {
@@ -16122,7 +16151,7 @@ function go2jsStrconvParseBool(s) {
 	if (s === "false" || s === "0" || s === "f" || s === "F") {
 		return [false, null];
 	}
-	return [false, new Error("strconv.ParseBool: parsing " + JSON.stringify(s) + ": invalid syntax")];
+	return [false, go2jsStrconvSyntaxError("ParseBool", s)];
 }
 
 function go2jsStrconvFormatInt(value, base) {
