@@ -372,6 +372,10 @@ var urlTypes = map[string]string{
 func init() {
 	packageTypes["url.URL"] = urlTypes["URL"]
 
+	// A logger declared by its type is ready to use just as one returned by
+	// log.New is, with the flags and prefix Go gives a zero logger.
+	packageTypes["log.Logger"] = "go2jsLogLoggerZero"
+
 	// The odd-length sentinel is reachable through the short package name and
 	// through the import path an aliased import resolves to. Both names stand
 	// for the same error value.
