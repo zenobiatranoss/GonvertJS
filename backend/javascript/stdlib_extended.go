@@ -1643,6 +1643,13 @@ function go2jsLogWriteTo(target, text) {
 	process.stderr.write(text);
 }
 
+// go2jsLogLoggerZero builds the logger a variable of type log.Logger holds
+// before anything is set on it: no flags, no prefix, and the standard error
+// stream as its writer. It has the same methods as a logger made by log.New.
+function go2jsLogLoggerZero() {
+	return go2jsLogNew(null, "", 0);
+}
+
 function go2jsLogNew(writer, prefix, ...rest) {
 	const text = go2jsRawText(prefix);
 	const logger = {

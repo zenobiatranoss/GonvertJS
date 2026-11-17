@@ -52,7 +52,7 @@ covered column is not by itself a promise that it compiles.
 | io           | 24      | 52    | 46   % | ByteReader, ByteScanner, ByteWriter, Closer, LimitedReader, OffsetWriter, Pipe, PipeReader, PipeWriter, ReadCloser, ReadSeekCloser, ReadSeeker, … |
 | io/fs        | 17      | 45    | 37   % | DirEntry, ErrClosed, ErrExist, ErrInvalid, ErrNotExist, ErrPermission, FS, File, FileInfo, FileInfoToDirEntry, FileMode, FormatDirEntry, … |
 | json (`encoding/json`) | 9       | 25    | 36   % | Decoder, Delim, Encoder, InvalidUTF8Error, InvalidUnmarshalError, Marshaler, MarshalerError, Number, RawMessage, SyntaxError, Token, UnmarshalFieldError, … |
-| log          | 26      | 27    | 96   % | Logger |
+| log          | 27      | 27    | 100  % | none |
 | log/slog     | 57      | 72    | 79   % | Attr, DiscardHandler, Handler, HandlerOptions, JSONHandler, Kind, Level, LevelVar, Leveler, LogValuer, Logger, Record, … |
 | maps         | 10      | 10    | 100  % | none |
 | math         | 90      | 97    | 92   % | J0, J1, Jn, Lgamma, Y0, Y1, Yn |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1493 of 4241 package-level exported names (35%) covered across 76 packages.**
+**Total: 1494 of 4241 package-level exported names (35%) covered across 76 packages.**
