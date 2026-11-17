@@ -234,6 +234,19 @@ func moreStdlibFuncs() {
 	stdlibFuncMaps["container/heap"] = heapFuncs
 	stdlibFuncMaps["container/list"] = containerListFuncs
 
+	// A list and an element are values the runtime builds with helpers of their
+	// own, so a variable of either type is made ready for its methods rather
+	// than written out as a struct the runtime never gave a meaning to. Both
+	// names are registered because an import path and its short package name
+	// reach the same type.
+	for _, key := range []string{"list.List", "container/list.List"} {
+		packageTypes[key] = "go2jsListNew"
+	}
+
+	for _, key := range []string{"list.Element", "container/list.Element"} {
+		packageTypes[key] = "go2jsListElementZero"
+	}
+
 	extraStringsFuncs()
 
 	stdlibPkgAliases["crypto/sha256"] = []string{"sha256"}
@@ -3501,6 +3514,19 @@ function go2jsListInsertAt(node, at) {
 	node.next = at.next;
 	at.next.prev = node;
 	at.next = node;
+}
+
+// go2jsListElementZero is the element a list has before anything is put in it.
+// It stands outside every ring, so its links read as nil and it takes part in
+// no list until an insert puts it in one.
+function go2jsListElementZero() {
+	const node = go2jsListNode(null, null);
+
+	node.next = null;
+	node.prev = null;
+	node.list = null;
+
+	return go2jsListHandle(node);
 }
 
 function go2jsListNew() {
