@@ -22,7 +22,7 @@ covered column is not by itself a promise that it compiles.
 | cmp          | 4       | 4     | 100  % | none |
 | color        | 0       | 0     | 0    % | none |
 | container/heap | 6       | 6     | 100  % | none |
-| container/list | 1       | 3     | 33   % | Element, List |
+| container/list | 3       | 3     | 100  % | none |
 | context      | 10      | 17    | 58   % | CancelCauseFunc, CancelFunc, Context, WithCancelCause, WithDeadlineCause, WithTimeoutCause, WithoutCancel |
 | crc32        | 0       | 0     | 0    % | none |
 | crc64        | 0       | 0     | 0    % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1491 of 4241 package-level exported names (35%) covered across 76 packages.**
+**Total: 1493 of 4241 package-level exported names (35%) covered across 76 packages.**
