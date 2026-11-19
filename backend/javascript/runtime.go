@@ -1917,6 +1917,34 @@ function go2jsRegexpCompile(pattern) {
     }
 }
 
+// go2jsRegexpCompilePosix asks for the longest match a pattern can make, which
+// is the rule a POSIX expression follows when several alternatives fit.
+function go2jsRegexpCompilePosix(pattern) {
+	const result = go2jsRegexpCompile(pattern);
+
+	if (result[0] !== null && result[0] !== undefined) {
+		result[0].Longest();
+	}
+
+	return result;
+}
+
+function go2jsRegexpMustCompilePosix(pattern) {
+	const result = go2jsRegexpCompilePosix(pattern);
+
+	if (result[0] === null || result[0] === undefined) {
+		throw new Error("regexp: Compile(" + JSON.stringify(go2jsStringify(pattern)) + "): " + go2jsStringify(result[1].message));
+	}
+
+	return result[0];
+}
+
+// go2jsRegexpZero is the expression a Regexp holds before anything is compiled
+// into it, which Go treats as the expression that matches the empty text.
+function go2jsRegexpZero() {
+	return go2jsRegexpNew("");
+}
+
 function go2jsFilepathClean(value) {
     let path = String(value).replace(/\/+/g, "/");
 
