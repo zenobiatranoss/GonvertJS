@@ -39,7 +39,7 @@ covered column is not by itself a promise that it compiles.
 | encoding/hex | 14      | 14    | 100  % | none |
 | errors       | 6       | 6     | 100  % | none |
 | exec         | 0       | 0     | 0    % | none |
-| filepath (`path/filepath`) | 25      | 27    | 92   % | EvalSymlinks, WalkFunc |
+| filepath (`path/filepath`) | 27      | 27    | 100  % | none |
 | flag         | 33      | 44    | 75   % | Arg, BoolFunc, ErrHelp, ErrorHandling, Flag, FlagSet, Func, Getter, TextVar, UnquoteUsage, Value |
 | fmt          | 19      | 29    | 65   % | FormatString, Formatter, GoStringer, Print, Printf, Println, ScanState, Scanner, State, Stringer |
 | fs           | 0       | 0     | 0    % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1495 of 4241 package-level exported names (35%) covered across 76 packages.**
+**Total: 1497 of 4241 package-level exported names (35%) covered across 76 packages.**
