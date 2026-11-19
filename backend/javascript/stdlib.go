@@ -376,6 +376,10 @@ func init() {
 	// log.New is, with the flags and prefix Go gives a zero logger.
 	packageTypes["log.Logger"] = "go2jsLogLoggerZero"
 
+	// A Regexp declared by its type starts as the expression that matches the
+	// empty text, so its methods are ready before anything is compiled into it.
+	packageTypes["regexp.Regexp"] = "go2jsRegexpZero"
+
 	// The odd-length sentinel is reachable through the short package name and
 	// through the import path an aliased import resolves to. Both names stand
 	// for the same error value.
@@ -437,11 +441,14 @@ var filepathFuncs = map[string]string{
 }
 
 var regexpFuncs = map[string]string{
-	"Compile":     "go2jsRegexpCompile",
-	"MustCompile": "go2jsRegexpMustCompile",
-	"Match":       "go2jsRegexpMatch",
-	"MatchString": "go2jsRegexpMatchString",
-	"QuoteMeta":   "go2jsRegexpQuoteMeta",
+	"Compile":          "go2jsRegexpCompile",
+	"CompilePOSIX":     "go2jsRegexpCompilePosix",
+	"MustCompile":      "go2jsRegexpMustCompile",
+	"MustCompilePOSIX": "go2jsRegexpMustCompilePosix",
+	"Match":            "go2jsRegexpMatch",
+	"MatchReader":      "go2jsRegexpMatchReader",
+	"MatchString":      "go2jsRegexpMatchString",
+	"QuoteMeta":        "go2jsRegexpQuoteMeta",
 }
 
 var ioFuncs = map[string]string{
@@ -705,7 +712,9 @@ var multiReturnStdlibFuncs = map[string]bool{
 	"os.UserCacheDir":      true,
 	"url.Parse":            true,
 	"regexp.Match":         true,
+	"regexp.MatchReader":   true,
 	"regexp.MatchString":   true,
+	"regexp.CompilePOSIX":  true,
 	"hex.Decode":           true,
 	"hex.AppendDecode":     true,
 }
