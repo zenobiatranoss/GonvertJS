@@ -1372,6 +1372,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 					// a method of a bound library that waits for a promise is a generator in its shim
 					programMethod = true
 					e.write("(yield* ")
+				} else if e.waitingRuntimeMethod(selector) {
+					// a pipe read waits for the other end, so the call hands the turn over
+					programMethod = true
+					e.write("(yield* ")
 				}
 
 				if err := e.emitExpr(selector.X); err != nil {
