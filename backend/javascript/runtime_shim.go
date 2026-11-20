@@ -27,18 +27,40 @@ var runtimeFuncs = map[string]string{
 	"SetBlockProfileRate":     "go2jsRuntimeNothing",
 	"SetCPUProfileRate":       "go2jsRuntimeNothing",
 	"SetMutexProfileFraction": "go2jsRuntimeZero",
+
+	"AddCleanup":          "go2jsRuntimeAddCleanup",
+	"BlockProfile":        "go2jsRuntimeProfile",
+	"CPUProfile":          "go2jsRuntimeCPUProfile",
+	"GoroutineProfile":    "go2jsRuntimeProfile",
+	"MemProfile":          "go2jsRuntimeProfile",
+	"MutexProfile":        "go2jsRuntimeProfile",
+	"ReadTrace":           "go2jsRuntimeReadTrace",
+	"SetCgoTraceback":     "go2jsRuntimeNothing",
+	"StartTrace":          "go2jsRuntimeNothing",
+	"StopTrace":           "go2jsRuntimeNothing",
+	"ThreadCreateProfile": "go2jsRuntimeProfile",
 }
 
 var runtimeConstants = map[string]string{
-	"GOOS":     `"linux"`,
-	"GOARCH":   `"amd64"`,
-	"Compiler": `"gc"`,
+	"GOOS":           `"linux"`,
+	"GOARCH":         `"amd64"`,
+	"Compiler":       `"gc"`,
+	"MemProfileRate": `go2jsRuntimeMemProfileRate`,
 }
 
 var runtimePlainTypes = []string{
 	"Frame",
 	"Frames",
 	"Func",
+	"BlockProfileRecord",
+	"Cleanup",
+	"Error",
+	"MemProfileRecord",
+	"MemStats",
+	"PanicNilError",
+	"Pinner",
+	"StackRecord",
+	"TypeAssertionError",
 }
 
 func runtimeShimRuntimeSource() string {
@@ -275,6 +297,124 @@ function go2jsRuntimeFuncForPC(programCounter) {
 
 function go2jsRuntimeVersion() {
 	return "go2js";
+}
+
+let go2jsRuntimeMemProfileRate = 524288;
+
+function go2jsRuntimeStackRecord() {
+	return {
+		__go2js_type: "runtime.StackRecord",
+		Stack0: Array(32).fill(0),
+	};
+}
+
+function go2jsRuntimeBlockProfileRecord() {
+	const record = go2jsRuntimeStackRecord();
+
+	record.__go2js_type = "runtime.BlockProfileRecord";
+	record.Count = 0;
+	record.Cycles = 0;
+	record.StackRecord = go2jsRuntimeStackRecord();
+
+	return record;
+}
+
+function go2jsRuntimeMemProfileRecord() {
+	const record = go2jsRuntimeStackRecord();
+
+	record.__go2js_type = "runtime.MemProfileRecord";
+	record.AllocBytes = 0;
+	record.FreeBytes = 0;
+	record.AllocObjects = 0;
+	record.FreeObjects = 0;
+
+	return record;
+}
+
+function go2jsRuntimeCleanup() {
+	return {__go2js_type: "runtime.Cleanup", stopped: false};
+}
+
+function go2jsRuntimePanicNilError() {
+	return {__go2js_type: "runtime.PanicNilError", message: "panic called with nil argument"};
+}
+
+function go2jsRuntimePinner() {
+	return {__go2js_type: "runtime.Pinner", pinned: []};
+}
+
+function go2jsRuntimeTypeAssertionError() {
+	return {__go2js_type: "runtime.TypeAssertionError", message: "interface conversion"};
+}
+
+function go2jsRuntimeValue(value) {
+	return typeof go2jsUnwrap === "function" ? go2jsUnwrap(value) : value;
+}
+
+function go2jsRuntimeCleanupStop(cleanup) {
+	const held = go2jsRuntimeValue(cleanup);
+	if (held !== null && held !== undefined) held.stopped = true;
+	return null;
+}
+
+function go2jsRuntimeMemRecordInUseBytes(record) {
+	const held = go2jsRuntimeValue(record);
+	if (held === null || held === undefined) return 0;
+	return Number(held.AllocBytes) - Number(held.FreeBytes);
+}
+
+function go2jsRuntimeMemRecordInUseObjects(record) {
+	const held = go2jsRuntimeValue(record);
+	if (held === null || held === undefined) return 0;
+	return Number(held.AllocObjects) - Number(held.FreeObjects);
+}
+
+function go2jsRuntimeStackOf(record) {
+	const held = go2jsRuntimeValue(record);
+	const stack = held === null || held === undefined ? [] : held.Stack0;
+	let count = 0;
+
+	while (count < stack.length && Number(stack[count]) !== 0) count++;
+
+	return go2jsSliceTyped("[]uintptr", stack.slice(0, count));
+}
+
+function go2jsRuntimePanicNilErrorText(value) {
+	const held = go2jsRuntimeValue(value);
+	return held === null || held === undefined ? "panic called with nil argument" : String(held.message);
+}
+
+function go2jsRuntimePinnerPin(pinner, pointer) {
+	const held = go2jsRuntimeValue(pinner);
+	if (held !== null && held !== undefined) held.pinned.push(pointer);
+	return null;
+}
+
+function go2jsRuntimePinnerUnpin(pinner) {
+	const held = go2jsRuntimeValue(pinner);
+	if (held !== null && held !== undefined) held.pinned = [];
+	return null;
+}
+
+function go2jsRuntimeTypeAssertionErrorText(value) {
+	const held = go2jsRuntimeValue(value);
+	return held === null || held === undefined ? "interface conversion" : String(held.message);
+}
+
+function go2jsRuntimeAddCleanup(ptr, cleanup, arg) {
+	return go2jsRuntimeCleanup();
+}
+
+function go2jsRuntimeProfile(records) {
+	return [0, true];
+}
+
+function go2jsRuntimeCPUProfile() {
+	throw new Error("CPUProfile no longer available");
+}
+
+function go2jsRuntimeReadTrace() {
+	return [];
 }`
 }
 
@@ -302,4 +442,62 @@ func init() {
 	for name, value := range runtimeConstants {
 		packageConstants["runtime."+name] = value
 	}
+
+	packageVarValues["runtime.MemProfileRate"] = "go2jsRuntimeMemProfileRate"
+	packageVarTypes["runtime.MemProfileRate"] = "int"
+
+	for key, constructor := range runtimeTypeConstructors {
+		packageTypes[key] = constructor
+	}
+
+	packageTypeNew["runtime.MemStats"] = true
+
+	for typeName, methods := range runtimeTypeMethods {
+		for method, helper := range methods {
+			if syncMethodHelpers[typeName] == nil {
+				syncMethodHelpers[typeName] = map[string]string{}
+			}
+			syncMethodHelpers[typeName][method] = helper
+		}
+	}
+}
+
+var runtimeTypeConstructors = map[string]string{
+	"runtime.BlockProfileRecord": "go2jsRuntimeBlockProfileRecord",
+	"runtime.MemStats":           "MemStats",
+	"runtime.Cleanup":            "go2jsRuntimeCleanup",
+	"runtime.MemProfileRecord":   "go2jsRuntimeMemProfileRecord",
+	"runtime.PanicNilError":      "go2jsRuntimePanicNilError",
+	"runtime.Pinner":             "go2jsRuntimePinner",
+	"runtime.StackRecord":        "go2jsRuntimeStackRecord",
+	"runtime.TypeAssertionError": "go2jsRuntimeTypeAssertionError",
+}
+
+var runtimeTypeMethods = map[string]map[string]string{
+	"runtime.BlockProfileRecord": {
+		"Stack": "go2jsRuntimeStackOf",
+	},
+	"runtime.Cleanup": {
+		"Stop": "go2jsRuntimeCleanupStop",
+	},
+	"runtime.MemProfileRecord": {
+		"InUseBytes":   "go2jsRuntimeMemRecordInUseBytes",
+		"InUseObjects": "go2jsRuntimeMemRecordInUseObjects",
+		"Stack":        "go2jsRuntimeStackOf",
+	},
+	"runtime.PanicNilError": {
+		"Error":        "go2jsRuntimePanicNilErrorText",
+		"RuntimeError": "go2jsRuntimeNothing",
+	},
+	"runtime.Pinner": {
+		"Pin":   "go2jsRuntimePinnerPin",
+		"Unpin": "go2jsRuntimePinnerUnpin",
+	},
+	"runtime.StackRecord": {
+		"Stack": "go2jsRuntimeStackOf",
+	},
+	"runtime.TypeAssertionError": {
+		"Error":        "go2jsRuntimeTypeAssertionErrorText",
+		"RuntimeError": "go2jsRuntimeNothing",
+	},
 }
