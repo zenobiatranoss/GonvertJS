@@ -199,6 +199,20 @@ func init() {
 	packageTypeNew["slog.LevelVar"] = true
 	packageTypeNew["slog.HandlerOptions"] = true
 
+	packageTypes["slog.Source"] = "go2jsSlogSource"
+	packageTypeNew["slog.Source"] = true
+
+	for _, key := range []string{"slog.TextHandler", "slog.JSONHandler"} {
+		packageTypes[key] = "go2jsSlog" + key[len("slog."):] + "Zero"
+	}
+
+	for _, name := range []string{"slog.Handler", "slog.Leveler", "slog.LogValuer", "slog.Kind", "slog.Level"} {
+		reportOnlyTypes[name] = ""
+	}
+
+	packageVarValues["slog.DiscardHandler"] = "go2jsSlogDiscardHandler"
+	packageVarTypes["slog.DiscardHandler"] = "slog.Handler"
+
 	for name, helper := range slogMethods {
 		shimValueMethods[name] = helper
 	}
@@ -1377,7 +1391,10 @@ function go2jsSlogLevelVarSet(level, wanted) {
 }
 
 function go2jsSlogLevelVarString(level) {
-	return level.String();
+	const target = go2jsUnwrap(level);
+	const held = target === null || target === undefined ? 0 : target.level;
+
+	return "LevelVar(" + go2jsSlogLevelName(go2jsSlogNumberOf(held)) + ")";
 }
 
 function go2jsSlogLevelVarSwap(level, wanted) {
@@ -1408,7 +1425,7 @@ function go2jsSlogLevelStringMethod(level) {
 }
 
 function go2jsSlogLevelMarshalJSONMethod(level) {
-	return go2jsSlogStringValue(go2jsSlogLevelName(level));
+	return [go2jsStringToBytes(JSON.stringify(go2jsSlogLevelName(level))), null];
 }
 
 // go2jsSlogLevelUnmarshalTextMethod is a level read out of a name, which is
@@ -3001,5 +3018,52 @@ go2jsRegisterTypeName(go2jsSlogHandlerOptions, "slog.HandlerOptions");
 go2jsSlogHandlerOptions.prototype.Level = undefined;
 go2jsSlogHandlerOptions.prototype.AddSource = false;
 go2jsSlogHandlerOptions.prototype.ReplaceAttr = undefined;
+
+function go2jsSlogSource() {
+	this.Function = "";
+	this.File = "";
+	this.Line = 0;
+}
+
+function go2jsSlogTextHandlerZero() {
+	const handler = go2jsSlogHandler(false, null, null);
+
+	handler.__go2js_type = "slog.TextHandler";
+
+	return handler;
+}
+
+function go2jsSlogJSONHandlerZero() {
+	const handler = go2jsSlogHandler(true, null, null);
+
+	handler.__go2js_type = "slog.JSONHandler";
+
+	return handler;
+}
+
+function go2jsSlogDiscardHandler() {
+	const handler = {
+		__go2js_type: "slog.discardHandler",
+		Enabled: function () {
+			return false;
+		},
+		Handle: function () {
+			return null;
+		},
+		WithAttrs: function () {
+			return this;
+		},
+		WithGroup: function () {
+			return this;
+		},
+		Clone: function () {
+			return this;
+		}
+	};
+
+	return handler;
+}
+
+go2jsRegisterTypeName(go2jsSlogSource, "slog.Source", [], ["Function", "File", "Line"], "struct");
 `
 }
