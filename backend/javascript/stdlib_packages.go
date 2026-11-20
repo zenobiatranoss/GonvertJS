@@ -24,6 +24,11 @@ var atomicFuncs = map[string]string{
 }
 
 var flagFuncs = map[string]string{
+	"Arg":             "go2jsFlagArg",
+	"BoolFunc":        "go2jsFlagBoolFunc",
+	"Func":            "go2jsFlagFunc",
+	"TextVar":         "go2jsFlagTextVar",
+	"UnquoteUsage":    "go2jsFlagUnquoteUsage",
 	"String":          "go2jsFlagString",
 	"StringVar":       "go2jsFlagStringVar",
 	"Int":             "go2jsFlagInt",
@@ -1602,6 +1607,42 @@ function go2jsAtomicValueTypeCompareAndSwap(cell, oldValue, newValue) {
 	return true;
 }
 
+function go2jsFlagErrHelp() {
+	return go2jsSentinelError("flag: help requested")();
+}
+
+function go2jsFlagCallValueMethod(value, method, args) {
+	const target = go2jsUnwrap(value);
+
+	if (target === null || target === undefined) {
+		return null;
+	}
+
+	const syncMethod = target[method + "$"];
+
+	if (typeof syncMethod === "function") {
+		return syncMethod.apply(target, args);
+	}
+
+	const directMethod = target[method];
+
+	if (typeof directMethod === "function") {
+		return go2jsCallNow(directMethod, target, args);
+	}
+
+	const typeName = target.__go2js_type_name;
+	const name = typeof typeName === "string" ? typeName : "";
+	const registered = go2jsMethodTable[name + "." + method] ||
+		go2jsMethodTable[name.replace(/^\*/, "") + "." + method] ||
+		go2jsMethodTable["*" + name.replace(/^\*/, "") + "." + method];
+
+	if (typeof registered === "function") {
+		return go2jsRunNow(registered.apply(null, [target, ...args]));
+	}
+
+	throw new TypeError("method " + method + " is not implemented");
+}
+
 function go2jsFlagNewState(name, errorHandling) {
 	return {
 		name: name === undefined || name === null ? "" : String(name),
@@ -1647,6 +1688,58 @@ function go2jsFlagDeclare(name, usage, value, target) {
 	return go2jsFlagDeclareIn(go2jsFlagState(), name, usage, value, target);
 }
 
+function go2jsFlagDefineFunc(state, name, usage, fn, isBool) {
+	const entry = go2jsFlagDeclareIn(state, String(name), usage, "", null);
+
+	entry.kind = isBool ? "boolfunc" : "func";
+	entry.callback = fn;
+	entry.def = "";
+
+	return entry;
+}
+
+function go2jsFlagZeroValueText(value) {
+	try {
+		const target = go2jsUnwrap(value);
+
+		if (target === null || target === undefined) {
+			return "";
+		}
+
+		let zero = target;
+		const constructor = target.constructor;
+
+		if (target.__go2js_pointer === true && typeof constructor === "function") {
+			zero = new constructor();
+		}
+
+		return go2jsStringify(go2jsFlagCallValueMethod(zero, "String", []));
+	} catch (error) {
+		return null;
+	}
+}
+
+function go2jsFlagDefineValue(state, value, name, usage, shorthand) {
+	const entry = go2jsFlagDeclareIn(state, String(name), usage, value, null, shorthand);
+
+	entry.kind = "value";
+	entry.def = go2jsStringify(go2jsFlagCallValueMethod(value, "String", []));
+	entry.zeroText = go2jsFlagZeroValueText(value);
+
+	return entry;
+}
+
+function go2jsFlagDefineText(state, target, name, value, usage, shorthand) {
+	const encoded = go2jsFlagCallValueMethod(value, "MarshalText", []);
+	const def = Array.isArray(encoded) && go2jsIsNil(encoded[1]) ? go2jsBytesToString(encoded[0]) : "";
+	const entry = go2jsFlagDeclareIn(state, String(name), usage, target, target, shorthand);
+
+	entry.kind = "text";
+	entry.def = def;
+
+	return entry;
+}
+
 function go2jsFlagCoerce(kind, raw) {
 	if (kind === "bool") {
 		if (typeof raw === "boolean") {
@@ -1672,6 +1765,11 @@ function go2jsFlagCoerce(kind, raw) {
 }
 
 function go2jsFlagBind(entry, text) {
+	if (entry.kind === "value" || entry.kind === "text" || entry.kind === "func" || entry.kind === "boolfunc") {
+		go2jsFlagApply(entry, typeof text === "string" ? text : String(text));
+		return;
+	}
+
 	if (typeof entry.value === "boolean") {
 		entry.value = text !== "false" && text !== "0" && text !== "FALSE" && text !== "False";
 	} else if (typeof entry.value === "number") {
@@ -1825,6 +1923,22 @@ function go2jsFlagArgs() {
 	return go2jsFlagState().args.slice();
 }
 
+function go2jsFlagArg(index) {
+	return go2jsFlagState().args[Number(index)];
+}
+
+function go2jsFlagBoolFunc(name, usage, fn) {
+	go2jsFlagDefineFunc(go2jsFlagState(), name, usage, fn, true);
+}
+
+function go2jsFlagFunc(name, usage, fn) {
+	go2jsFlagDefineFunc(go2jsFlagState(), name, usage, fn, false);
+}
+
+function go2jsFlagTextVar(target, name, value, usage) {
+	go2jsFlagDefineText(go2jsFlagState(), target, name, value, usage, "");
+}
+
 function go2jsFlagNArg() {
 	return go2jsFlagState().args.length;
 }
@@ -1936,11 +2050,11 @@ function go2jsFlagDurationVarP(target, name, shorthand, value, usage) {
 }
 
 function go2jsFlagVar(value, name, usage) {
-	go2jsFlagDeclareIn(go2jsFlagState(), String(name), usage, value, null, "");
+	go2jsFlagDefineValue(go2jsFlagState(), value, name, usage, "");
 }
 
 function go2jsFlagVarP(value, name, shorthand, usage) {
-	go2jsFlagDeclareIn(go2jsFlagState(), String(name), usage, value, null, shorthand);
+	go2jsFlagDefineValue(go2jsFlagState(), value, name, usage, shorthand);
 }
 
 function go2jsFlagNames(state) {
@@ -2012,7 +2126,7 @@ function go2jsFlagHelp(state) {
 		go2jsExit(0);
 	}
 
-	const failure = go2jsStdlibError("flag: help requested");
+	const failure = go2jsFlagErrHelp();
 
 	if (state.errorHandling === 2) {
 		throw failure;
@@ -2023,20 +2137,21 @@ function go2jsFlagHelp(state) {
 
 function go2jsFlagReport(state, message) {
 	const target = state.output === null || state.output === undefined ? process.stderr : go2jsUnwrap(state.output);
+	const text = String(message).endsWith("\n") ? String(message) : String(message) + "\n";
 
 	if (typeof target.write === "function") {
-		target.write(message + "\n");
+		target.write(text);
 		return;
 	}
 
 	const write = go2jsWriterMethod(state.output, "Write");
 
 	if (write !== null) {
-		write(go2jsStringToBytes(message + "\n"));
+		write(go2jsStringToBytes(text));
 		return;
 	}
 
-	process.stderr.write(message + "\n");
+	process.stderr.write(text);
 }
 
 function go2jsFlagOutput() {
@@ -2089,6 +2204,7 @@ function go2jsFlagTypeName(kind) {
 		case null:
 			return "value";
 		case "bool":
+		case "boolfunc":
 			return "";
 		case "string":
 			return "string";
@@ -2109,6 +2225,14 @@ function go2jsFlagTypeName(kind) {
 
 function go2jsFlagIsZeroValue(entry) {
 	const def = entry.def;
+
+	if (entry.kind === "value") {
+		if (entry.zeroText === null || entry.zeroText === undefined) {
+			return true;
+		}
+
+		return go2jsFlagText(def) === go2jsFlagText(entry.zeroText);
+	}
 
 	if (typeof def === "boolean") {
 		return def === false;
@@ -2157,6 +2281,97 @@ function go2jsFlagText(value) {
 	return String(value);
 }
 
+function go2jsFlagValueText(entry) {
+	const kind = entry.kind;
+
+	if (kind === "func" || kind === "boolfunc") {
+		return "";
+	}
+
+	if (kind === "value" || kind === "text") {
+		const answer = go2jsFlagCallValueMethod(entry.value, kind === "text" ? "MarshalText" : "String", []);
+
+		if (kind === "text") {
+			if (Array.isArray(answer) && !go2jsIsNil(answer[1])) {
+				return "";
+			}
+
+			return Array.isArray(answer) ? go2jsBytesToString(answer[0]) : "";
+		}
+
+		return go2jsStringify(answer);
+	}
+
+	return go2jsFlagText(entry.value);
+}
+
+function go2jsFlagIsBoolEntry(entry) {
+	if (entry.kind === "bool" || entry.kind === "boolfunc") {
+		return true;
+	}
+
+	if (entry.kind === "value") {
+		try {
+			return go2jsFlagCallValueMethod(entry.value, "IsBoolFlag", []) === true;
+		} catch (error) {
+			return false;
+		}
+	}
+
+	return false;
+}
+
+function go2jsFlagSplitUsage(flag) {
+	if (flag === null || flag === undefined) {
+		return ["", ""];
+	}
+
+	const usage = String(flag.Usage === null || flag.Usage === undefined ? "" : flag.Usage);
+	const quote = "\x60";
+
+	for (let i = 0; i < usage.length; i++) {
+		if (usage[i] !== quote) {
+			continue;
+		}
+
+		for (let j = i + 1; j < usage.length; j++) {
+			if (usage[j] === quote) {
+				const name = usage.slice(i + 1, j);
+				return [name, usage.slice(0, i) + name + usage.slice(j + 1)];
+			}
+		}
+
+		break;
+	}
+
+	const kind = flag.__go2js_flag_kind;
+
+	if (kind === "bool" || kind === "boolfunc") {
+		return ["", usage];
+	}
+
+	switch (kind) {
+		case "duration":
+			return ["duration", usage];
+		case "float64":
+			return ["float", usage];
+		case "int":
+		case "int64":
+			return ["int", usage];
+		case "string":
+			return ["string", usage];
+		case "uint":
+		case "uint64":
+			return ["uint", usage];
+		default:
+			return ["value", usage];
+	}
+}
+
+function go2jsFlagUnquoteUsage(flag) {
+	return go2jsFlagSplitUsage(flag);
+}
+
 function go2jsFlagEntryIn(state, name, kind, target, shorthand, value, usage) {
 	const key = String(name);
 	const initial = value === undefined ? (kind === "string" ? "" : kind === "bool" ? false : kind === "int" || kind === "int64" || kind === "uint" || kind === "uint64" ? 0 : kind === "float64" ? 0 : kind === "duration" ? 0 : "") : go2jsFlagCoerce(kind, value);
@@ -2185,22 +2400,37 @@ function go2jsFlagFlagObject(entry) {
 		Changed: entry.changed === true,
 		Hidden: false,
 		Deprecated: "",
-		NoOptDefVal: entry.kind === "bool" ? "true" : ""
+		NoOptDefVal: go2jsFlagIsBoolEntry(entry) ? "true" : "",
+		__go2js_flag_kind: entry.kind
 	};
 }
 
 function go2jsFlagValueObject(entry) {
-	return {
+	const value = {
 		type: "flag.Value",
 		String() {
-			return go2jsFlagText(entry.value);
+			return go2jsFlagValueText(entry);
 		},
 		Set(text) {
-			go2jsFlagApply(entry, text);
-
-			return null;
+			return go2jsFlagApply(entry, String(text));
 		}
 	};
+
+	if (entry.kind !== "func" && entry.kind !== "boolfunc") {
+		value.Get = function() {
+			if (entry.kind === "value") {
+				return go2jsFlagCallValueMethod(entry.value, "Get", []);
+			}
+
+			if (entry.kind === "text") {
+				return entry.value;
+			}
+
+			return entry.target === null || entry.target === undefined ? go2jsFlagCell(entry) : entry.target;
+		};
+	}
+
+	return value;
 }
 
 function go2jsFlagLookupIn(state, name) {
@@ -2286,7 +2516,7 @@ function go2jsFlagParseIn(state, argumentsList) {
 		}
 
 		if (text === null) {
-			if (entry.kind === "bool") {
+			if (go2jsFlagIsBoolEntry(entry)) {
 				text = "true";
 			} else {
 				index += 1;
@@ -2299,7 +2529,15 @@ function go2jsFlagParseIn(state, argumentsList) {
 			}
 		}
 
-		go2jsFlagApply(entry, text);
+		const failure = go2jsFlagApply(entry, text);
+
+		if (!go2jsIsNil(failure)) {
+			const detail = entry.kind === "boolfunc" ?
+				"invalid boolean flag " + name + ": " + go2jsErrorMessage(failure) :
+				"invalid value " + JSON.stringify(text) + " for flag -" + name + ": " + go2jsErrorMessage(failure);
+
+			return go2jsFlagFail(state, detail);
+		}
 	}
 
 	state.args = rest;
@@ -2309,6 +2547,23 @@ function go2jsFlagParseIn(state, argumentsList) {
 
 function go2jsFlagApply(entry, text) {
 	const kind = entry.kind;
+
+	if (kind === "func" || kind === "boolfunc") {
+		const callbackError = go2jsCallNow(entry.callback, null, [text]);
+		entry.changed = true;
+
+		return go2jsIsNil(callbackError) ? null : callbackError;
+	}
+
+	if (kind === "value" || kind === "text") {
+		const method = kind === "text" ? "UnmarshalText" : "Set";
+		const argumentsList = kind === "text" ? [go2jsStringToBytes(text)] : [text];
+		const setterError = go2jsFlagCallValueMethod(entry.value, method, argumentsList);
+		entry.changed = true;
+
+		return go2jsIsNil(setterError) ? null : setterError;
+	}
+
 	entry.value = kind === undefined ? go2jsFlagCoerce("string", text) : go2jsFlagCoerce(kind, text);
 	entry.changed = true;
 
@@ -2321,6 +2576,8 @@ function go2jsFlagApply(entry, text) {
 			target.value = entry.value;
 		}
 	}
+
+	return null;
 }
 
 function go2jsFlagObject(state) {
@@ -2399,10 +2656,19 @@ function go2jsFlagObject(state) {
 			}
 		},
 		Var(value, name, usage) {
-			go2jsFlagEntryIn(set, name, "value", value, null, "", usage);
+			go2jsFlagDefineValue(set, value, name, usage, "");
 		},
 		VarP(value, name, shorthand, usage) {
-			go2jsFlagEntryIn(set, name, "value", value, null, shorthand, usage);
+			go2jsFlagDefineValue(set, value, name, usage, shorthand);
+		},
+		BoolFunc(name, usage, fn) {
+			go2jsFlagDefineFunc(set, name, usage, fn, true);
+		},
+		Func(name, usage, fn) {
+			go2jsFlagDefineFunc(set, name, usage, fn, false);
+		},
+		TextVar(target, name, value, usage) {
+			go2jsFlagDefineText(set, target, name, value, usage, "");
 		},
 		String(name, value, usage) {
 			return call("string", name, "", value, usage);
