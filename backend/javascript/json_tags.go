@@ -381,6 +381,11 @@ func (e *emitter) emitJSONCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 // the type that has the method and the method itself, which is how the emitter
 // tells a call on an encoder apart from any other call.
 var jsonStreamMethods = map[string]bool{
+	"encoding/json.Number.String":                 true,
+	"encoding/json.Number.Int64":                  true,
+	"encoding/json.Number.Float64":                true,
+	"encoding/json.RawMessage.MarshalJSON":        true,
+	"encoding/json.RawMessage.UnmarshalJSON":      true,
 	"encoding/json.Encoder.Encode":                true,
 	"encoding/json.Encoder.SetIndent":             true,
 	"encoding/json.Encoder.SetEscapeHTML":         true,
@@ -391,19 +396,27 @@ var jsonStreamMethods = map[string]bool{
 	"encoding/json.Decoder.Buffered":              true,
 	"encoding/json.Decoder.Token":                 true,
 	"encoding/json.Delim.String":                  true,
-	"encoding/json.Number.String":                 true,
-	"encoding/json.Number.Int64":                  true,
-	"encoding/json.Number.Float64":                true,
-	"encoding/json.RawMessage.MarshalJSON":        true,
-	"encoding/json.RawMessage.UnmarshalJSON":      true,
 }
 
 // emitJSONMethodCall writes a call on an encoder or a decoder. The value that
 // goes in or comes out is written the way Marshal and Unmarshal write theirs,
 // so the fields a tag named and the kinds they hold are known without looking
 // the value over at run time.
+func (e *emitter) jsonStreamMethodKey(selector *ast.SelectorExpr) (string, bool) {
+	if e.analysis != nil && e.analysis.Selections != nil {
+		if selection := e.analysis.Selections[selector]; selection != nil {
+			if named, ok := derefNamed(selection.Recv()); ok &&
+				named.Obj() != nil && named.Obj().Pkg() != nil {
+				return named.Obj().Pkg().Path() + "." + named.Obj().Name() + "." + selector.Sel.Name, true
+			}
+		}
+	}
+
+	return shimMethodKey(selector, e.analyzedType(selector.X))
+}
+
 func (e *emitter) emitJSONMethodCall(call *ast.CallExpr, selector *ast.SelectorExpr) (bool, error) {
-	key, ok := shimMethodKey(selector, e.analyzedType(selector.X))
+	key, ok := e.jsonStreamMethodKey(selector)
 	if !ok || !jsonStreamMethods[key] {
 		return false, nil
 	}
@@ -576,9 +589,39 @@ func (e *emitter) emitJSONMethodCall(call *ast.CallExpr, selector *ast.SelectorE
 		e.write(")")
 		return true, nil
 
+	case "encoding/json.RawMessage.MarshalJSON":
+		e.write("go2jsJSONRawMessageMarshalJSON(")
+
+		if err := e.emitExpr(selector.X); err != nil {
+			return true, err
+		}
+
+		e.write(")")
+		return true, nil
+
+	case "encoding/json.RawMessage.UnmarshalJSON":
+		if len(call.Args) == 0 {
+			return false, nil
+		}
+
+		e.write("go2jsJSONRawMessageUnmarshalJSON(")
+
+		if err := e.emitJSONRawMessageReceiver(selector); err != nil {
+			return true, err
+		}
+
+		e.write(", ")
+
+		if err := e.emitExpr(call.Args[0]); err != nil {
+			return true, err
+		}
+
+		e.write(")")
+		return true, nil
+
 	case "encoding/json.Delim.String":
 		e.write("go2jsJSONDelimText(")
-		if err := e.emitExpr(call.Args[0]); err != nil {
+		if err := e.emitExpr(selector.X); err != nil {
 			return true, err
 		}
 		e.write(")")
@@ -586,6 +629,32 @@ func (e *emitter) emitJSONMethodCall(call *ast.CallExpr, selector *ast.SelectorE
 	}
 
 	return false, nil
+}
+
+func (e *emitter) emitJSONRawMessageReceiver(selector *ast.SelectorExpr) error {
+	if e.analysis != nil && e.analysis.Selections != nil {
+		if selection := e.analysis.Selections[selector]; selection != nil {
+			if method, ok := selection.Obj().(*gotypes.Func); ok && e.needsAddressedReceiver(selector, method) {
+				e.write("go2jsPtr(() => ")
+
+				if err := e.emitExpr(selector.X); err != nil {
+					return err
+				}
+
+				e.write(", __go2js_assigned => ")
+
+				if err := e.emitExpr(selector.X); err != nil {
+					return err
+				}
+
+				e.write(" = __go2js_assigned)")
+
+				return nil
+			}
+		}
+	}
+
+	return e.emitExpr(selector.X)
 }
 
 // emitJSONFieldTypes writes what each field holds, so a value read into one is
