@@ -1173,6 +1173,7 @@ func runtimeSourceParts() []string {
 		osStdioRuntimeSource(),
 		runeRuntimeSource(),
 		moreRuntimeSource(),
+		csvRuntimeSource(),
 		funcTypeRuntimeSource(),
 		reflectRuntimeSource(),
 		stackRuntimeSource(),
