@@ -99,6 +99,27 @@ func (e *emitter) emitInterfaceValue(expr ast.Expr, target gotypes.Type) error {
 		return e.emitExpr(expr)
 	}
 
+	// A byte order is a value with methods of its own. Calling the helper here
+	// keeps that value, instead of copying the function that builds it as if it
+	// were an ordinary fieldless struct.
+	if helper, typeName, displayName, ok := e.binaryOrderValueExpression(expr); ok {
+		e.needsRuntime = true
+
+		if isInterfaceLikeType(target) {
+			e.write("go2jsInterface(")
+			e.write(helper)
+			e.write(", ")
+			e.write(strconv.Quote(typeName))
+			e.write(", ")
+			e.write(strconv.Quote(displayName))
+			e.write(")")
+		} else {
+			e.write(helper)
+		}
+
+		return nil
+	}
+
 	// A value going into a float32 place is rounded down to the digits a
 	// float32 keeps. Rounding a number that is already float32 is the same
 	// number, so every value crossing a float32 store is rounded here without

@@ -7408,6 +7408,19 @@ go2jsRegisterMethod("Values.Del", go2jsURLValuesDel);
 go2jsRegisterMethod("Values.Has", go2jsURLValuesHas);
 go2jsRegisterMethod("Values.Encode", go2jsURLValuesEncode);
 
+// A byte order held in an interface may have been boxed as the name of the
+// interface rather than as the concrete type that carries the methods, so the
+// method set is written under both names and points at the same operations.
+for (const name of ["binary.ByteOrder", "littleEndian", "bigEndian", "binary.littleEndian", "binary.bigEndian"]) {
+	go2jsRegisterMethod(name + ".Uint16", go2jsBinaryByteOrderUint16);
+	go2jsRegisterMethod(name + ".Uint32", go2jsBinaryByteOrderUint32);
+	go2jsRegisterMethod(name + ".Uint64", go2jsBinaryByteOrderUint64);
+	go2jsRegisterMethod(name + ".PutUint16", go2jsBinaryByteOrderPutUint16);
+	go2jsRegisterMethod(name + ".PutUint32", go2jsBinaryByteOrderPutUint32);
+	go2jsRegisterMethod(name + ".PutUint64", go2jsBinaryByteOrderPutUint64);
+	go2jsRegisterMethod(name + ".String", go2jsBinaryByteOrderString);
+}
+
 // A month and a weekday are written as the number they are, so the name they
 // print is registered under the name of their type for a value that was boxed
 // as that type and so has nowhere of its own to keep the method.
@@ -7427,6 +7440,8 @@ go2jsRegisterMethod("time.Duration.String", function(value) {
 const go2jsInterfaces = Object.create(null);
 const go2jsStructFormats = Object.create(null);
 const go2jsTypeNames = Object.create(null);
+
+go2jsRegisterInterface("binary.ByteOrder", ["Uint16", "Uint32", "Uint64", "PutUint16", "PutUint32", "PutUint64", "String"]);
 
 // go2jsTypeNamesByConstructor is the other way round from go2jsTypeNames: a
 // value stands on the class it was made from rather than on the name it was
@@ -9224,13 +9239,80 @@ function go2jsMakeMap() {
 	return new go2jsNativeMap();
 }
 
+// A byte order is one value with the methods that read and write it, rather
+// than a bare name passed to a helper. The helpers still read the name from it
+// so a call written on the value and a call written on the package agree.
+function go2jsBinaryOrder(kind, name, typeName) {
+	const orderName = typeof name === "string" ? name : (kind === "le" ? "LittleEndian" : "BigEndian");
+	const goName = typeof typeName === "string"
+		? typeName
+		: (kind === "le" ? "binary.littleEndian" : "binary.bigEndian");
+
+	return {
+		__go2js_shared: true,
+		__go2js_binary_order: kind,
+		Uint16: function(data) { return go2jsBinaryUint(kind, 2, data); },
+		Uint32: function(data) { return go2jsBinaryUint(kind, 4, data); },
+		Uint64: function(data) { return go2jsBinaryUint(kind, 8, data); },
+		PutUint16: function(data, value) { return go2jsBinaryPutUint(kind, 2, data, value); },
+		PutUint32: function(data, value) { return go2jsBinaryPutUint(kind, 4, data, value); },
+		PutUint64: function(data, value) { return go2jsBinaryPutUint(kind, 8, data, value); },
+		String: function() { return orderName; },
+		__go2js_type_name: goName
+	};
+}
+
+let go2jsBinaryBigEndianValue = null;
+let go2jsBinaryLittleEndianValue = null;
+let go2jsBinaryNativeEndianValue = null;
+
 function go2jsBinaryBigEndian() {
-    return "be";
+	if (go2jsBinaryBigEndianValue === null) {
+		go2jsBinaryBigEndianValue = go2jsBinaryOrder("be");
+	}
+
+	return go2jsBinaryBigEndianValue;
 }
 
 function go2jsBinaryLittleEndian() {
-    return "le";
+	if (go2jsBinaryLittleEndianValue === null) {
+		go2jsBinaryLittleEndianValue = go2jsBinaryOrder("le");
+	}
+
+	return go2jsBinaryLittleEndianValue;
 }
+
+function go2jsBinaryNativeEndian() {
+	if (go2jsBinaryNativeEndianValue === null) {
+		go2jsBinaryNativeEndianValue = go2jsBinaryOrder("le", "NativeEndian", "binary.nativeEndian");
+	}
+
+	return go2jsBinaryNativeEndianValue;
+}
+
+function go2jsBinaryOrderKind(order) {
+	if (order !== null && typeof order === "object" && typeof order.__go2js_binary_order === "string") {
+		return order.__go2js_binary_order;
+	}
+
+	return typeof order === "string" ? order : "be";
+}
+
+function go2jsBinaryOrderName(order) {
+	if (order !== null && typeof order === "object" && typeof order.String === "function") {
+		return order.String();
+	}
+
+	return go2jsBinaryOrderKind(order) === "le" ? "LittleEndian" : "BigEndian";
+}
+
+function go2jsBinaryByteOrderUint16(order, data) { return go2jsBinaryUint(order, 2, data); }
+function go2jsBinaryByteOrderUint32(order, data) { return go2jsBinaryUint(order, 4, data); }
+function go2jsBinaryByteOrderUint64(order, data) { return go2jsBinaryUint(order, 8, data); }
+function go2jsBinaryByteOrderPutUint16(order, data, value) { return go2jsBinaryPutUint(order, 2, data, value); }
+function go2jsBinaryByteOrderPutUint32(order, data, value) { return go2jsBinaryPutUint(order, 4, data, value); }
+function go2jsBinaryByteOrderPutUint64(order, data, value) { return go2jsBinaryPutUint(order, 8, data, value); }
+function go2jsBinaryByteOrderString(order) { return go2jsBinaryOrderName(order); }
 
 // go2jsBinarySizes is the count of bytes a value of each kind is written in,
 // which is the width its type names rather than the width the number it holds
@@ -9293,7 +9375,7 @@ function go2jsBinaryInteger(order, value, width) {
 		wrapped >>= 8n;
 	}
 
-	if (order === "le") {
+	if (go2jsBinaryOrderKind(order) === "le") {
 		bytes.reverse();
 	}
 
@@ -9306,9 +9388,9 @@ function go2jsBinaryFloat(order, value, width) {
 	const view = new DataView(new ArrayBuffer(width));
 
 	if (width === 4) {
-		view.setFloat32(0, Number(value), order === "le");
+		view.setFloat32(0, Number(value), go2jsBinaryOrderKind(order) === "le");
 	} else {
-		view.setFloat64(0, Number(value), order === "le");
+		view.setFloat64(0, Number(value), go2jsBinaryOrderKind(order) === "le");
 	}
 
 	const bytes = new Array(width);
@@ -9321,52 +9403,74 @@ function go2jsBinaryFloat(order, value, width) {
 }
 
 function go2jsBinaryPutUint(order, width, target, value) {
-    let number = Number(value);
+	if (width === 8) {
+		let number = typeof value === "bigint" ? value : BigInt(Math.trunc(Number(value)));
+		const modulus = 1n << 64n;
 
-    if (!Number.isFinite(number) || number < 0) {
-        number = 0;
-    }
+		number = ((number % modulus) + modulus) % modulus;
 
-    const modulus = Math.pow(256, width);
+		const bytes = new Array(width);
 
-    number = Math.trunc(number) % modulus;
+		for (let index = width - 1; index >= 0; index--) {
+			bytes[index] = Number(number & 0xffn);
+			number >>= 8n;
+		}
 
-    if (number < 0) {
-        number += modulus;
-    }
+		if (go2jsBinaryOrderKind(order) === "le") {
+			bytes.reverse();
+		}
 
-    const bytes = new Array(width);
+		for (let index = 0; index < width; index++) {
+			target[index] = bytes[index];
+		}
 
-    for (let index = width - 1; index >= 0; index--) {
-        bytes[index] = number % 256;
-        number = Math.floor(number / 256);
-    }
+		return;
+	}
 
-    if (order === "le") {
-        bytes.reverse();
-    }
+	let number = Number(value);
 
-    for (let index = 0; index < width; index++) {
-        target[index] = bytes[index] & 255;
-    }
+	if (!Number.isFinite(number) || number < 0) {
+		number = 0;
+	}
+
+	const modulus = Math.pow(256, width);
+
+	number = Math.trunc(number) % modulus;
+
+	if (number < 0) {
+		number += modulus;
+	}
+
+	const bytes = new Array(width);
+
+	for (let index = width - 1; index >= 0; index--) {
+		bytes[index] = number % 256;
+		number = Math.floor(number / 256);
+	}
+
+	if (go2jsBinaryOrderKind(order) === "le") {
+		bytes.reverse();
+	}
+
+	for (let index = 0; index < width; index++) {
+		target[index] = bytes[index] & 255;
+	}
 }
 
 function go2jsBinaryUint(order, width, source) {
-    let result = 0;
+	let result = 0n;
 
-    if (order === "le") {
-        for (let index = width - 1; index >= 0; index--) {
-            result = result * 256 + (Number(source[index]) & 255);
-        }
+	if (go2jsBinaryOrderKind(order) === "le") {
+		for (let index = width - 1; index >= 0; index--) {
+			result = (result << 8n) | BigInt(Number(source[index]) & 255);
+		}
+	} else {
+		for (let index = 0; index < width; index++) {
+			result = (result << 8n) | BigInt(Number(source[index]) & 255);
+		}
+	}
 
-        return result;
-    }
-
-    for (let index = 0; index < width; index++) {
-        result = result * 256 + (Number(source[index]) & 255);
-    }
-
-    return result;
+	return go2jsNarrow(result);
 }
 
 function go2jsBinaryUvarint(buffer) {

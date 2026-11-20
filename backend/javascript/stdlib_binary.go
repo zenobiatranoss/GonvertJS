@@ -9,6 +9,63 @@ import (
 var binaryVarValues = map[string]string{
 	"binary.BigEndian":    "go2jsBinaryBigEndian",
 	"binary.LittleEndian": "go2jsBinaryLittleEndian",
+	"binary.NativeEndian": "go2jsBinaryNativeEndian",
+}
+
+func init() {
+	// The byte order of the machine this runtime writes for is little endian,
+	// which is the order the fixed width helpers already use. Both names reach
+	// it because an import path and its short package name name the same value.
+	for _, key := range []string{"binary.NativeEndian", "encoding/binary.NativeEndian"} {
+		packageVarValues[key] = "go2jsBinaryNativeEndian"
+		packageVarTypes[key] = "binary.ByteOrder"
+	}
+
+	for _, method := range []string{"Uint16", "Uint32", "Uint64", "PutUint16", "PutUint32", "PutUint64", "String"} {
+		packageVarMethods["binary.ByteOrder."+method] = "go2jsBinaryByteOrder" + method
+	}
+}
+
+// binaryOrderValueExpression reads the helper call behind a byte order the
+// source names directly. Returning the call keeps the value it makes, with its
+// methods, rather than copying the helper function itself.
+func (e *emitter) binaryOrderValueExpression(expr ast.Expr) (string, string, string, bool) {
+	selector, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return "", "", "", false
+	}
+
+	pkg, ok := selector.X.(*ast.Ident)
+	if !ok {
+		return "", "", "", false
+	}
+
+	helper, ok := binaryVarValues[pkg.Name+"."+selector.Sel.Name]
+	if !ok {
+		return "", "", "", false
+	}
+
+	if e.analysis != nil {
+		if resolved, ok := e.analysis.Uses[pkg].(*gotypesstd.PkgName); ok {
+			if resolved.Imported().Path() != "encoding/binary" {
+				return "", "", "", false
+			}
+		}
+	}
+
+	typeName := "littleEndian"
+	displayName := "binary.littleEndian"
+
+	switch selector.Sel.Name {
+	case "BigEndian":
+		typeName = "bigEndian"
+		displayName = "binary.bigEndian"
+	case "NativeEndian":
+		typeName = "nativeEndian"
+		displayName = "binary.nativeEndian"
+	}
+
+	return helper + "()", typeName, displayName, true
 }
 
 var binaryFunctions = map[string]string{
