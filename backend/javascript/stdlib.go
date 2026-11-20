@@ -666,6 +666,11 @@ var fmtFuncs = map[string]string{
 }
 
 var multiReturnStdlibFuncs = map[string]bool{
+	"binary.Append":        true,
+	"binary.Decode":        true,
+	"binary.Encode":        true,
+	"binary.ReadUvarint":   true,
+	"binary.ReadVarint":    true,
 	"exec.LookPath":        true,
 	"strings.CutPrefix":    true,
 	"strings.CutSuffix":    true,
