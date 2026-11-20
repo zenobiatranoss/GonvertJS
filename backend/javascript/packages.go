@@ -573,6 +573,9 @@ var syncMethodHelpers = map[string]map[string]string{
 		"Swap":           "go2jsAtomicPointerTypeSwap",
 		"CompareAndSwap": "go2jsAtomicPointerTypeCompareAndSwap",
 	},
+	"debug.BuildInfo": {
+		"String": "go2jsDebugBuildInfoString",
+	},
 }
 
 func (e *emitter) syncMethodKey(selector *ast.SelectorExpr) (string, bool) {
