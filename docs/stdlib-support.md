@@ -81,11 +81,11 @@ covered column is not by itself a promise that it compiles.
 | testing      | 16      | 27    | 59   % | AllocsPerRun, Benchmark, Cover, CoverBlock, CoverMode, PB, RegisterCover, RunBenchmarks, RunExamples, RunTests, Testing |
 | text/tabwriter | 9       | 9     | 100  % | none |
 | text/template | 4       | 16    | 25   % | ExecError, HTMLEscape, HTMLEscapeString, HTMLEscaper, IsTrue, JSEscape, JSEscapeString, JSEscaper, ParseFS, ParseFiles, ParseGlob, URLQueryEscaper |
-| time         | 64      | 73    | 87   % | Duration, LoadLocationFromTZData, Location, Month, ParseError, Ticker, Time, Timer, Weekday |
+| time         | 72      | 73    | 98   % | LoadLocationFromTZData |
 | unicode      | 269     | 291   | 92   % | AzeriCase, CaseRange, CaseRanges, Categories, FoldCategory, FoldScript, GraphicRanges, LowerCase, MaxCase, PrintRanges, Properties, Range16, … |
 | unicode/utf16 | 7       | 7     | 100  % | none |
 | unsafe       | 5       | 9     | 55   % | Slice, SliceData, String, StringData |
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1501 of 4241 package-level exported names (35%) covered across 76 packages.**
+**Total: 1509 of 4241 package-level exported names (35%) covered across 76 packages.**
