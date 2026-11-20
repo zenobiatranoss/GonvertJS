@@ -318,6 +318,11 @@ func SupportedStdlibSymbols() map[string][]string {
 // They are counted as covered in the support report even though a zero value of
 // them has no constructor of its own to be built from.
 var reportOnlyTypes = map[string]string{
+	"bufio.ReadWriter":                  "",
+	"bufio.Reader":                      "",
+	"bufio.Scanner":                     "",
+	"bufio.SplitFunc":                   "",
+	"bufio.Writer":                      "",
 	"strings.Reader":                    "",
 	"strings.Replacer":                  "",
 	"bytes.Reader":                      "",
