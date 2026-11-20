@@ -9291,6 +9291,10 @@ function go2jsBinaryNativeEndian() {
 }
 
 function go2jsBinaryOrderKind(order) {
+	if (order !== null && typeof order === "object" && order.__go2js_interface === true) {
+		return go2jsBinaryOrderKind(order.value);
+	}
+
 	if (order !== null && typeof order === "object" && typeof order.__go2js_binary_order === "string") {
 		return order.__go2js_binary_order;
 	}
@@ -9299,6 +9303,10 @@ function go2jsBinaryOrderKind(order) {
 }
 
 function go2jsBinaryOrderName(order) {
+	if (order !== null && typeof order === "object" && order.__go2js_interface === true) {
+		return go2jsBinaryOrderName(order.value);
+	}
+
 	if (order !== null && typeof order === "object" && typeof order.String === "function") {
 		return order.String();
 	}
@@ -9329,22 +9337,155 @@ const go2jsBinarySizes = {
 // writes: a scalar is written once, and a run of them is written one after the
 // other. The count of bytes each is written in is read from its type, since the
 // number alone does not say whether it was a uint32 or a uint64.
-function go2jsBinaryWrite(writer, order, data, kind) {
-	let bytes = [];
-
+function go2jsBinaryBytes(order, data, kind) {
 	if (kind.length > 2 && kind.slice(0, 2) === "[]") {
 		const element = kind.slice(2);
+		let bytes = [];
 
 		for (const value of go2jsToArray(data)) {
 			bytes = bytes.concat(go2jsBinaryScalar(order, value, element));
 		}
-	} else {
-		bytes = go2jsBinaryScalar(order, data, kind);
+
+		return bytes;
 	}
 
+	return go2jsBinaryScalar(order, data, kind);
+}
+
+function go2jsBinaryKindSize(kind, data) {
+	if (kind.length > 2 && kind.slice(0, 2) === "[]") {
+		const element = kind.slice(2);
+		const count = data === null || data === undefined ? 0 : go2jsToArray(data).length;
+
+		return count * go2jsBinaryKindSize(element, null);
+	}
+
+	if (kind === "bool") {
+		return 1;
+	}
+
+	const size = go2jsBinarySizes[kind];
+
+	return typeof size === "number" ? size : -1;
+}
+
+function go2jsBinarySize(data, kind) {
+	return go2jsBinaryKindSize(kind, data);
+}
+
+function go2jsBinaryWrite(writer, order, data, kind) {
+	const bytes = go2jsBinaryBytes(order, data, kind);
 	const written = go2jsCallMethod(writer, "Write", bytes);
 
 	return Array.isArray(written) && written.length > 1 ? written[1] : null;
+}
+
+function go2jsBinaryEncode(buffer, order, data, kind) {
+	const bytes = go2jsBinaryBytes(order, data, kind);
+
+	if (go2jsLen(buffer) < bytes.length) {
+		return [0, go2jsIOUnexpectedEOFErrror()];
+	}
+
+	for (let index = 0; index < bytes.length; index++) {
+		buffer[index] = bytes[index];
+	}
+
+	return [bytes.length, null];
+}
+
+function go2jsBinaryAppend(buffer, order, data, kind) {
+	return [go2jsToArray(buffer).concat(go2jsBinaryBytes(order, data, kind)), null];
+}
+
+function go2jsBinaryDecode(buffer, order, target, kind) {
+	const bytes = go2jsToArray(buffer);
+
+	if (kind.length > 2 && kind.slice(0, 2) === "[]") {
+		const element = kind.slice(2);
+		const values = go2jsDeref(target);
+		const size = go2jsBinaryKindSize(element, null);
+		const count = Math.min(values.length, Math.floor(bytes.length / size));
+
+		for (let index = 0; index < count; index++) {
+			values[index] = go2jsBinaryScalarFromBytes(bytes.slice(index * size, (index + 1) * size), order, element);
+		}
+
+		return [count, count < values.length ? go2jsIOUnexpectedEOFErrror() : null];
+	}
+
+	if (bytes.length < go2jsBinaryKindSize(kind, null)) {
+		return [0, go2jsIOUnexpectedEOFErrror()];
+	}
+
+	go2jsStorePtr(target, go2jsBinaryScalarFromBytes(bytes, order, kind));
+
+	return [go2jsBinaryKindSize(kind, null), null];
+}
+
+function go2jsBinaryRead(reader, order, target, kind) {
+	const contents = go2jsIOReadAll(reader);
+	const err = contents[1];
+
+	if (err !== null && err !== undefined) {
+		return err;
+	}
+
+	return go2jsBinaryDecode(contents[0], order, target, kind)[1];
+}
+
+function go2jsBinaryFloatFromBytes(bytes, order, width) {
+	const view = new DataView(new ArrayBuffer(width));
+
+	for (let index = 0; index < width; index++) {
+		view.setUint8(index, Number(bytes[index]) & 255);
+	}
+
+	const little = go2jsBinaryOrderKind(order) === "le";
+
+	return width === 4 ? view.getFloat32(0, little) : view.getFloat64(0, little);
+}
+
+function go2jsBinaryIntegerFromBytes(bytes, order, width, signed) {
+	let value = 0n;
+
+	if (go2jsBinaryOrderKind(order) === "le") {
+		for (let index = width - 1; index >= 0; index--) {
+			value = (value << 8n) | BigInt(Number(bytes[index]) & 255);
+		}
+	} else {
+		for (let index = 0; index < width; index++) {
+			value = (value << 8n) | BigInt(Number(bytes[index]) & 255);
+		}
+	}
+
+	if (signed) {
+		const bits = BigInt(width * 8);
+
+		if (value >= 1n << (bits - 1n)) {
+			value -= 1n << bits;
+		}
+	}
+
+	return go2jsNarrow(value);
+}
+
+function go2jsBinaryScalarFromBytes(bytes, order, kind) {
+	if (kind === "bool") {
+		return (Number(bytes[0]) & 255) !== 0;
+	}
+
+	if (kind === "float32") {
+		return go2jsBinaryFloatFromBytes(bytes, order, 4);
+	}
+
+	if (kind === "float64") {
+		return go2jsBinaryFloatFromBytes(bytes, order, 8);
+	}
+
+	const width = go2jsBinarySizes[kind] === undefined ? 8 : go2jsBinarySizes[kind];
+
+	return go2jsBinaryIntegerFromBytes(bytes, order, width, kind.slice(0, 3) === "int");
 }
 
 // go2jsBinaryScalar is one value written in the bytes of the type named, in the
@@ -9474,60 +9615,127 @@ function go2jsBinaryUint(order, width, source) {
 }
 
 function go2jsBinaryUvarint(buffer) {
-    let value = 0;
-    let shift = 0;
+	let value = 0n;
+	let shift = 0n;
 
-    for (let index = 0; index < buffer.length; index++) {
-        const current = Number(buffer[index]) & 255;
+	for (let index = 0; index < buffer.length; index++) {
+		const current = Number(buffer[index]) & 255;
 
-        if (current < 0x80) {
-            return [value + current * Math.pow(2, shift), index + 1];
-        }
+		if (current < 0x80) {
+			return [go2jsNarrow(value | (BigInt(current) << shift)), index + 1];
+		}
 
-        value += (current & 0x7f) * Math.pow(2, shift);
-        shift += 7;
-    }
+		value |= BigInt(current & 0x7f) << shift;
+		shift += 7n;
 
-    return [value, 0];
+		if (shift > 63n) {
+			return [0, 0];
+		}
+	}
+
+	return [0, 0];
 }
 
 function go2jsBinaryVarint(buffer) {
-    const [value, read] = go2jsBinaryUvarint(buffer);
+	const [value, read] = go2jsBinaryUvarint(buffer);
 
-    if (read === 0) {
-        return [0, 0];
-    }
+	if (read === 0) {
+		return [0, 0];
+	}
 
-    return value % 2 === 0 ? [value / 2, read] : [-(value + 1) / 2, read];
+	const bits = go2jsWide(value);
+
+	return [go2jsNarrow(bits % 2n === 0n ? bits / 2n : -((bits + 1n) / 2n)), read];
 }
 
 function go2jsBinaryPutUvarint(buffer, value) {
-    let remaining = Math.trunc(Number(value));
+	let remaining = 0n;
 
-    if (!Number.isFinite(remaining) || remaining < 0) {
-        remaining = 0;
-    }
+	if (typeof value === "bigint") {
+		remaining = value;
+	} else if (Number.isFinite(Number(value))) {
+		remaining = BigInt(Math.trunc(Number(value)));
+	}
 
-    for (let index = 0; index < buffer.length; index++) {
-        if (remaining < 0x80) {
-            buffer[index] = remaining & 255;
-            return index + 1;
-        }
+	if (remaining < 0n) {
+		remaining = 0n;
+	}
 
-        buffer[index] = (remaining & 0x7f) | 0x80;
-        remaining = Math.floor(remaining / 128);
-    }
+	for (let index = 0; index < buffer.length; index++) {
+		if (remaining < 0x80n) {
+			buffer[index] = Number(remaining);
+			return index + 1;
+		}
 
-    return 0;
+		buffer[index] = Number(remaining & 0x7fn) | 0x80;
+		remaining >>= 7n;
+	}
+
+	return 0;
 }
 
 // go2jsBinaryPutVarint writes a whole number in the zigzag form Go writes one
 // in, which puts the small negative numbers next to the small positive ones: a
 // negative number is written as twice the number before it with the low bit set.
 function go2jsBinaryPutVarint(buffer, value) {
-    const number = Math.trunc(Number(value));
+	const number = typeof value === "bigint" ? value : BigInt(Math.trunc(Number(value)));
 
-    return go2jsBinaryPutUvarint(buffer, number < 0 ? -2 * number - 1 : 2 * number);
+	return go2jsBinaryPutUvarint(buffer, number < 0n ? -2n * number - 1n : 2n * number);
+}
+
+function go2jsBinaryAppendUvarint(buffer, value) {
+	const bytes = new Array(10);
+	const count = go2jsBinaryPutUvarint(bytes, value);
+
+	return go2jsToArray(buffer).concat(bytes.slice(0, count));
+}
+
+function go2jsBinaryAppendVarint(buffer, value) {
+	const bytes = new Array(10);
+	const count = go2jsBinaryPutVarint(bytes, value);
+
+	return go2jsToArray(buffer).concat(bytes.slice(0, count));
+}
+
+function go2jsBinaryReadUvarint(reader) {
+	let value = 0n;
+	let shift = 0n;
+
+	for (let index = 0; index < 10; index++) {
+		const step = go2jsCallMethod(reader, "ReadByte");
+		const err = step[1];
+
+		if (err !== null && err !== undefined) {
+			return [0, err];
+		}
+
+		const current = Number(step[0]) & 255;
+
+		if (index === 9 && current > 1) {
+			return [0, new Error("binary: varint overflows a 64-bit integer")];
+		}
+
+		if (current < 0x80) {
+			return [go2jsNarrow(value | (BigInt(current) << shift)), null];
+		}
+
+		value |= BigInt(current & 0x7f) << shift;
+		shift += 7n;
+	}
+
+	return [0, new Error("binary: varint overflows a 64-bit integer")];
+}
+
+function go2jsBinaryReadVarint(reader) {
+	const [value, err] = go2jsBinaryReadUvarint(reader);
+
+	if (err !== null && err !== undefined) {
+		return [0, err];
+	}
+
+	const bits = go2jsWide(value);
+
+	return [go2jsNarrow(bits % 2n === 0n ? bits / 2n : -((bits + 1n) / 2n)), null];
 }
 
 function go2jsMapTypeName(typeName) {
