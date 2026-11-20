@@ -3924,6 +3924,21 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 		return e.emitInterfaceValue(call.Args[0], target)
 	}
 
+	// A URL escape error is a string that answers as an error, so reading one
+	// builds the error value rather than tagging the string that was given.
+	if named, ok := gotypesstd.Unalias(target).(*gotypesstd.Named); ok && named.Obj() != nil &&
+		named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "net/url" && named.Obj().Name() == "EscapeError" {
+		e.needsRuntime = true
+		e.write("go2jsURLEscapeError(")
+
+		if err := e.emitExpr(call.Args[0]); err != nil {
+			return err
+		}
+
+		e.write(")")
+		return nil
+	}
+
 	// A constant brought to a float is the float Go rounds it to on its way in,
 	// which the constant value already holds exactly. A whole number constant
 	// wider than a double is written down as the wide whole number it is, so the
