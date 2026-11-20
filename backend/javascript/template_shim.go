@@ -1,18 +1,43 @@
 package javascript
 
 var templateFuncs = map[string]string{
-	"New":  "go2jsTemplateNew",
-	"Must": "go2jsTemplateMust",
+	"HTMLEscape":       "go2jsTemplateHTMLEscapeWriter",
+	"HTMLEscapeString": "go2jsTemplateHTMLEscapeString",
+	"HTMLEscaper":      "go2jsTemplateHTMLEscaper",
+	"IsTrue":           "go2jsTemplateIsTrue",
+	"JSEscape":         "go2jsTemplateJSEscapeWriter",
+	"JSEscapeString":   "go2jsTemplateJSEscapeString",
+	"JSEscaper":        "go2jsTemplateJSEscaper",
+	"New":              "go2jsTemplateNew",
+	"Must":             "go2jsTemplateMust",
+	"ParseFS":          "go2jsTemplateParseFS",
+	"ParseFiles":       "go2jsTemplateParseFiles",
+	"ParseGlob":        "go2jsTemplateParseGlob",
+	"URLQueryEscaper":  "go2jsTemplateURLQueryEscaper",
 }
 
 var templateTypes = map[string]string{
-	"FuncMap":  "go2jsTemplateFuncMap",
-	"Template": "go2jsTemplateNew",
-	"HTML":     "go2jsTemplate",
-	"JS":       "go2jsTemplate",
-	"URL":      "go2jsTemplate",
-	"CSS":      "go2jsTemplate",
-	"HTMLAttr": "go2jsTemplate",
+	"ExecError": "go2jsTemplateExecErrorValue",
+	"FuncMap":   "go2jsTemplateFuncMap",
+	"Template":  "go2jsTemplateNew",
+	"HTML":      "go2jsTemplate",
+	"JS":        "go2jsTemplate",
+	"URL":       "go2jsTemplate",
+	"CSS":       "go2jsTemplate",
+	"HTMLAttr":  "go2jsTemplate",
+}
+
+var templateMethods = map[string]string{
+	"text/template.ExecError.Error":     "go2jsTemplateExecErrorValueError",
+	"text/template.ExecError.Unwrap":    "go2jsTemplateExecErrorValueUnwrap",
+	"text/template.Template.ParseFiles": "go2jsTemplateMethodParseFiles",
+	"text/template.Template.ParseGlob":  "go2jsTemplateMethodParseGlob",
+	"text/template.Template.ParseFS":    "go2jsTemplateMethodParseFS",
+	"template.ExecError.Error":          "go2jsTemplateExecErrorValueError",
+	"template.ExecError.Unwrap":         "go2jsTemplateExecErrorValueUnwrap",
+	"template.Template.ParseFiles":      "go2jsTemplateMethodParseFiles",
+	"template.Template.ParseGlob":       "go2jsTemplateMethodParseGlob",
+	"template.Template.ParseFS":         "go2jsTemplateMethodParseFS",
 }
 
 func init() {
@@ -31,6 +56,9 @@ func init() {
 	for name, value := range templateTypes {
 		packageTypes["template."+name] = value
 	}
+	for name, helper := range templateMethods {
+		shimValueMethods[name] = helper
+	}
 	supportedStdlibPackages["texttemplate"] = supported
 }
 
@@ -41,8 +69,14 @@ function go2jsTemplate(name) {
   var t = { __go2js_template:true, name:name==null?"":String(name), tree:null, funcs:{}, defs:{} };
   t.Parse = function(text){ return [t, go2jsTemplateParse(t,text)]; };
   t.Execute = function(w,d){ return go2jsTemplateExecute(t,w,d); };
-  t.ExecuteTemplate = function(n,w,d){ return go2jsTemplateExecuteTemplate(t,n,w,d); };
+  t.ExecuteTemplate = function(w,n,d){ return go2jsTemplateExecuteTemplate(t,n,w,d); };
   t.Funcs = function(f){ if (f!==null&&f!==undefined){ var unwrap=function(x){ return typeof go2jsInterfaceValue==="function"?go2jsInterfaceValue(x):x; }; if (f instanceof go2jsNativeMap){ f.forEach(function(v,k){ t.funcs[String(k)]=unwrap(v); }); } else { for (var k of Object.keys(f)) t.funcs[k]=unwrap(f[k]); } } return t; };
+  t.Name = function(){ return t.name; };
+  t.New = function(name){ var child=go2jsTemplate(name); child.funcs=t.funcs; child.root=t; t.defs[String(name)]=child; return child; };
+  t.Lookup = function(name){ return go2jsTemplateFindTemplate(t,String(name)); };
+  t.ParseFiles = function(){ return go2jsTemplateMethodParseFiles(t,Array.prototype.slice.call(arguments)); };
+  t.ParseGlob = function(pattern){ return go2jsTemplateMethodParseGlob(t,pattern); };
+  t.ParseFS = function(){ return go2jsTemplateMethodParseFS(t,Array.prototype.slice.call(arguments)); };
   return t;
 }
 function go2jsTemplateNew(name){ return go2jsTemplate(name); }
@@ -52,7 +86,15 @@ function go2jsTemplateLineCol(src,off){ if (off<0) off=0; if (off>src.length) of
 function go2jsTemplateParseFail(msg,off){ throw {go2jsTemplateParseMsg:msg, go2jsTemplateParseOffset:typeof off==='number'?off:0}; }
 function go2jsTemplateExecFail(msg,kind,off,token){ return {msg:msg,kind:kind||'',offset:off==null?null:off,token:token||''}; }
 function go2jsTemplateParse(template,text){ var src=String(text); try{ var p=go2jsTemplateParseNodes(src,null,0); template.tree=p.nodes; template.defs={}; template.src=src; go2jsTemplateRegisterDefs(template.tree,template); return null; }catch(e){ if (e&&e.go2jsTemplateParseMsg){ var line=go2jsTemplateLineOf(src,e.go2jsTemplateParseOffset||0); return new Error('template: '+(template.name||'')+':'+line+': '+e.go2jsTemplateParseMsg); } return e; } }
-function go2jsTemplateRegisterDefs(nodes,t){ if (!nodes) return; for (var n of nodes){ if (n.t==='define'){ var nm=go2jsTemplateGetDefineName(n); if (nm){ t.defs=t.defs||{}; t.defs[nm]={name:nm,tree:n.body,funcs:t.funcs,defs:t.defs}; } } } }
+function go2jsTemplateDefinition(name,tree,root){
+  var def=go2jsTemplate(name);
+  def.tree=tree||[];
+  def.funcs=root.funcs;
+  def.defs=root.defs;
+  def.root=root;
+  return def;
+}
+function go2jsTemplateRegisterDefs(nodes,t){ if (!nodes) return; t.defs=t.defs||{}; for (var n of nodes){ var nm=n.t==='define'?go2jsTemplateGetDefineName(n):(n.t==='block'?go2jsTemplateGetTemplateName(n.action):''); if (nm){ t.defs[nm]=go2jsTemplateDefinition(nm,n.body||n.tree,t); } } }
 function go2jsTemplateWrite(w,t){ if (!w) return; var ws=go2jsWriterMethod(w,'WriteString'); if (ws!==null){ ws(t); return; } var wr=go2jsWriterMethod(w,'Write'); if (wr===null){ throw new TypeError('template: writer does not implement io.Writer'); } wr(go2jsStringToBytes(t)); }
 
 function go2jsTemplateCheckKw(body, ctxWord) {
@@ -180,11 +222,32 @@ function go2jsTemplateExecute(template, writer, data) {
     return go2jsTemplateExecError(err, ctx);
   }
 }
+function go2jsTemplateExecuteTemplate(template,name,writer,data){
+  var wanted=String(name===null||name===undefined?"":name);
+  var target=go2jsTemplateFindTemplate(template,wanted);
+  if (target===null){
+    return new Error('template: no template "'+wanted+'" associated with template "'+((template&&template.name)?template.name:"")+'"');
+  }
+  var ctx={name:target.name||wanted,rootName:template&&template.name?template.name:(target.name||wanted),source:target.src!==undefined?target.src:(template&&template.src?template.src:""),defs:{},node:null,stage:null,out:""};
+  try {
+    template.defs=template.defs||{};
+    go2jsTemplateRegisterDefs(template.tree||[],template);
+    ctx.defs=template.defs;
+    ctx.root=template;
+    var vars={$:data};
+    var result=go2jsTemplateRenderNodes(target.tree||[],data,template,template.funcs||{},vars,ctx);
+    go2jsTemplateWrite(writer,ctx.out+(result||""));
+    return null;
+  } catch (err) {
+    go2jsTemplateWrite(writer,ctx.out);
+    return go2jsTemplateExecError(err,ctx);
+  }
+}
 function go2jsTemplateExecError(err, ctx) {
   if (err === null || err === undefined) return null;
-  if (typeof err === 'string') return new Error(err);
-  if (err instanceof Error) return err;
-  if (typeof err !== 'object') return new Error(String(err));
+  if (typeof err === 'string') return go2jsTemplateExecErrorValue(ctx && ctx.name ? ctx.name : '', new Error(err));
+  if (err instanceof Error) return go2jsTemplateExecErrorValue(ctx && ctx.name ? ctx.name : '', err);
+  if (typeof err !== 'object') return go2jsTemplateExecErrorValue(ctx && ctx.name ? ctx.name : '', new Error(String(err)));
   var kind = err.kind || '';
   var ctxName = (ctx && ctx.name) ? ctx.name : '';
   var rootName = (ctx && ctx.rootName !== undefined) ? ctx.rootName : ctxName;
@@ -194,23 +257,23 @@ function go2jsTemplateExecError(err, ctx) {
     var off = typeof err.offset === 'number' ? err.offset : (typeof err.tokenAbs === 'number' ? err.tokenAbs : 0);
     var line = go2jsTemplateLineOf(src, off); var col = go2jsTemplateLineCol(src, off);
     var display = err.token || (ctx && ctx.stage && ctx.stage.head) || '';
-    return new Error('template: ' + rootName + ':' + line + ':' + col + ': executing "' + ctxName + '" at <' + display + '>: ' + msg);
+    return go2jsTemplateExecErrorValue(ctxName, new Error('template: ' + rootName + ':' + line + ':' + col + ': executing "' + ctxName + '" at <' + display + '>: ' + msg));
   }
   if (kind === 'token' || kind === 'call') {
     var off = typeof err.offset === 'number' ? err.offset : ((ctx && ctx.stage && ctx.stage.headAbs !== undefined) ? ctx.stage.headAbs : 0);
     var line = go2jsTemplateLineOf(src, off); var col = go2jsTemplateLineCol(src, off);
     var display = err.display !== undefined ? err.display : ((ctx && ctx.stage && ctx.stage.text) ? ctx.stage.text : ((ctx && ctx.stage && ctx.stage.head) || ''));
-    return new Error('template: ' + rootName + ':' + line + ':' + col + ': executing "' + ctxName + '" at <' + display + '>: ' + msg);
+    return go2jsTemplateExecErrorValue(ctxName, new Error('template: ' + rootName + ':' + line + ':' + col + ': executing "' + ctxName + '" at <' + display + '>: ' + msg));
   }
   if (kind === 'node' || kind === 'action') {
     var node = ctx && ctx.node ? ctx.node : null;
     var off = node && typeof node.pos === 'number' ? node.pos : 0;
     var line = go2jsTemplateLineOf(src, off); var col = go2jsTemplateLineCol(src, off);
     var disp = (node && node.actionDisp) ? node.actionDisp : ((node && node.action) ? ('{{' + node.action + '}}') : '');
-    return new Error('template: ' + rootName + ':' + line + ':' + col + ': executing "' + ctxName + '" at <' + disp + '>: ' + msg);
+    return go2jsTemplateExecErrorValue(ctxName, new Error('template: ' + rootName + ':' + line + ':' + col + ': executing "' + ctxName + '" at <' + disp + '>: ' + msg));
   }
   var line = go2jsTemplateLineOf(src, 0);
-  return new Error('template: ' + ctxName + ':' + line + ': ' + msg);
+  return go2jsTemplateExecErrorValue(ctxName, new Error('template: ' + ctxName + ':' + line + ': ' + msg));
 }
 function go2jsTemplateParseRangeFull(action) {
   var a = action.trim();
@@ -559,6 +622,45 @@ function go2jsTemplateResolve(token, args, dot, root, funcs, vars, ctx) {
 function go2jsTemplateCall(fn, args){ if (typeof fn !== "function") return fn; return go2jsCallNow(fn,null,args); }
 
 function go2jsMapIndex(m,k){ return go2jsMapGet(m,k,null); }
+function go2jsTemplateExecErrorValue(name,err){
+  var value=new Error(err===null||err===undefined?"":go2jsErrorMessage(err));
+  value.__go2js_type="template.ExecError";
+  value.__go2js_error_name="template.ExecError";
+  value.Name=name===undefined||name===null?"":String(name);
+  value.Err=err===undefined?null:err;
+  value.Error=function(){ return go2jsTemplateExecErrorValueError(this); };
+  value.Unwrap=function(){ return go2jsTemplateExecErrorValueUnwrap(this); };
+  return value;
+}
+function go2jsTemplateExecErrorValueError(err){
+  var target=go2jsUnwrap(err);
+  return target.Err===null||target.Err===undefined?"":go2jsErrorMessage(target.Err);
+}
+function go2jsTemplateExecErrorValueUnwrap(err){
+  var target=go2jsUnwrap(err);
+  return target.Err===undefined?null:target.Err;
+}
+go2jsRegisterTypeName(go2jsTemplateExecErrorValue,"template.ExecError",["Error","Unwrap"],["Name","Err"],"struct");
+go2jsTypeNames["text/template.ExecError"]=go2jsTemplateExecErrorValue;
+go2jsTypeNamesByConstructor.set(go2jsTemplateExecErrorValue,"text/template.ExecError");
+go2jsMethodSets["text/template.ExecError"]=["Error","Unwrap"];
+go2jsStructFields["text/template.ExecError"]=[{Name:"Name",Tag:"",PkgPath:"",Type:"string",Kind:"string"},{Name:"Err",Tag:"",PkgPath:"",Type:"error",Kind:"interface"}];
+go2jsTypeKinds["text/template.ExecError"]="struct";
+go2jsRegisterMethod("ExecError.Error",go2jsTemplateExecErrorValueError);
+go2jsRegisterMethod("ExecError.Unwrap",go2jsTemplateExecErrorValueUnwrap);
+go2jsRegisterMethod("template.ExecError.Error",go2jsTemplateExecErrorValueError);
+go2jsRegisterMethod("template.ExecError.Unwrap",go2jsTemplateExecErrorValueUnwrap);
+go2jsRegisterMethod("text/template.ExecError.Error",go2jsTemplateExecErrorValueError);
+go2jsRegisterMethod("text/template.ExecError.Unwrap",go2jsTemplateExecErrorValueUnwrap);
+function go2jsTemplateEvalArgs(args){
+  var values=Array.prototype.slice.call(args).map(function(v){
+    var value=typeof go2jsUnwrap==="function"?go2jsUnwrap(v):v;
+    if (typeof go2jsUntyped==="function") value=go2jsUntyped(value);
+    return value===null||value===undefined?"<no value>":value;
+  });
+  if (values.length===1 && typeof values[0]==="string") return values[0];
+  return go2jsSprint.apply(null,values);
+}
 function go2jsTemplatePrintValue(v) {
   if (typeof go2jsInterfaceValue === "function") v = go2jsInterfaceValue(v);
   if (v === null || v === undefined) return "<nil>";
@@ -569,21 +671,35 @@ function go2jsTemplatePrintValue(v) {
   return go2jsFormat(v);
 }
 function go2jsTemplateHTMLEscape(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&#34;").replace(/'/g, "&#39;");
+  var escaped = {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&#34;","'":"&#39;","\0":"\uFFFD"};
+  return String(s).replace(/[&<>"'\0]/g,function(c){ return escaped[c]; });
+}
+function go2jsTemplateJSPrintable(code){
+  if (code===0x20) return true;
+  if (code<0x20 || code===0x7f) return false;
+  return !/[\p{C}\p{Z}]/u.test(String.fromCodePoint(code));
 }
 function go2jsTemplateJSEscape(s) {
   var str = String(s);
   var out = "";
-  for (var i = 0; i < str.length; i++) {
-    var c = str[i];
-    if (c === "\\") out += "\\\\";
-    else if (c === "'") out += "\\'";
-    else if (c === '"') out += '\\"';
-    else if (c === "<") out += "\\u003C";
-    else if (c === ">") out += "\\u003E";
-    else if (c === "&") out += "\\u0026";
-    else if (c === "=") out += "\\u003D";
-    else out += c;
+  var hex = "0123456789ABCDEF";
+  for (var i = 0; i < str.length;) {
+    var code = str.codePointAt(i);
+    var width = code>0xffff?2:1;
+    switch(code){
+      case 0x5c: out += "\\\\"; break;
+      case 0x27: out += "\\'"; break;
+      case 0x22: out += '\\"'; break;
+      case 0x3c: out += "\\u003C"; break;
+      case 0x3e: out += "\\u003E"; break;
+      case 0x26: out += "\\u0026"; break;
+      case 0x3d: out += "\\u003D"; break;
+      default:
+        if (code<0x20) out += "\\u00"+hex[(code>>4)&15]+hex[code&15];
+        else if (code>=0x80 && !go2jsTemplateJSPrintable(code)) out += "\\u"+code.toString(16).toUpperCase().padStart(4,"0");
+        else out += String.fromCodePoint(code);
+    }
+    i += width;
   }
   return out;
 }
@@ -649,17 +765,26 @@ function go2jsTemplateField(word, base, args, dot, ctx, token){
   }
   return v;
 }
-function go2jsTemplateTruth(v){
-  if (typeof go2jsInterfaceValue === "function") v = go2jsInterfaceValue(v);
-  if (v===null||v===undefined||v===false) return false;
-  if (v===true) return true;
-  if (typeof v==="number") return v!==0;
-  if (typeof v==="string") return v.length>0;
-  if (Array.isArray(v)) return v.length>0;
-  if (v instanceof go2jsNativeMap) return v.size>0;
-  if (typeof v==="object") return Object.keys(v).length>0;
-  return true;
+function go2jsTemplateIsTrue(value){
+  var v=typeof go2jsUnwrap==="function"?go2jsUnwrap(value):value;
+  if (typeof go2jsUntyped==="function") v=go2jsUntyped(v);
+  if (v===null||v===undefined||v.__go2js_nil===true||v.__go2js_typed_nil===true) return [false,true];
+  if (v.__go2js_unsafe===true) return [true,false];
+  if (typeof v==="bigint") return [v!==0n,true];
+  if (typeof v==="boolean") return [v,true];
+  if (typeof v==="number") return [v!==0,true];
+  if (typeof v==="string") return [v.length>0,true];
+  if (typeof v==="function") return [true,true];
+  if (Array.isArray(v)) return [v.length>0,true];
+  if (v instanceof go2jsNativeMap) return [v.size>0,true];
+  if (typeof v==="object"){
+    var kind=typeof go2jsGoTypeName==="function"?go2jsTypeKinds[go2jsGoTypeName(v)]:undefined;
+    if (kind==="struct"||Array.isArray(v.__go2js_struct_fields)) return [true,true];
+    return [Object.keys(v).length>0,true];
+  }
+  return [true,true];
 }
+function go2jsTemplateTruth(v){ return go2jsTemplateIsTrue(v)[0]; }
 function go2jsTemplateBuiltin(word, funcs, vars){
   switch(word){
     case "and":
@@ -754,5 +879,83 @@ function go2jsTemplateResolveForPipe(token, args, dot, root, funcs, vars, ctx) {
   }
   throw go2jsTemplateExecFail('function "' + word + '" not defined', "token", token.o);
 }
+function go2jsTemplateHTMLEscapeWriter(w,b){ go2jsTemplateWrite(w,go2jsTemplateHTMLEscape(go2jsBytesToString(b))); }
+function go2jsTemplateHTMLEscapeString(s){ return go2jsTemplateHTMLEscape(go2jsRawText(s)); }
+function go2jsTemplateHTMLEscaper(){ return go2jsTemplateHTMLEscape(go2jsTemplateEvalArgs(arguments)); }
+function go2jsTemplateJSEscapeWriter(w,b){ go2jsTemplateWrite(w,go2jsTemplateJSEscape(go2jsBytesToString(b))); }
+function go2jsTemplateJSEscapeString(s){ return go2jsTemplateJSEscape(go2jsRawText(s)); }
+function go2jsTemplateJSEscaper(){ return go2jsTemplateJSEscape(go2jsTemplateEvalArgs(arguments)); }
+function go2jsTemplateURLQueryEscaper(){ return go2jsTemplateURLQueryEscape(go2jsTemplateEvalArgs(arguments)); }
+function go2jsTemplateQuotePattern(pattern){
+  var text=String(pattern);
+  var tick=String.fromCharCode(96);
+  if (text.indexOf(tick)===-1 && !/[\r\n\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return tick+text+tick;
+  return JSON.stringify(text);
+}
+function go2jsTemplateNoFiles(pattern){ return new Error("template: pattern matches no files: "+go2jsTemplateQuotePattern(pattern)); }
+function go2jsTemplateAddFile(t,name,src,fresh,index){
+  var child=go2jsTemplate(name);
+  child.funcs=t.funcs;
+  child.root=t;
+  var problem=go2jsTemplateParse(child,src);
+  if (problem!==null&&problem!==undefined) return problem;
+  go2jsTemplateRegisterDefs(child.tree,t);
+  t.defs[name]=child;
+  if (fresh&&index===0){ t.name=name; t.tree=child.tree; t.src=src; }
+  else if (t.name===name){ t.tree=child.tree; t.src=src; }
+  child.tree=child.tree||[];
+  return null;
+}
+function go2jsTemplateParseFilesInto(t,filenames){
+  var names=Array.prototype.slice.call(filenames).map(function(v){ return typeof go2jsRawText==="function"?go2jsRawText(v):String(v); });
+  if (names.length===0) return [null,new Error("template: no files named in call to ParseFiles")];
+  var fresh=t===null||t===undefined;
+  if (fresh) t=go2jsTemplate("");
+  t.funcs=t.funcs||{};
+  t.defs=t.defs||{};
+  for (var index=0;index<names.length;index++){
+    var file=names[index];
+    var result=go2jsOSReadFile(file);
+    if (result[1]!==null&&result[1]!==undefined) return [null,result[1]];
+    var problem=go2jsTemplateAddFile(t,go2jsPathBase(file),go2jsBytesToString(result[0]),fresh,index);
+    if (problem!==null&&problem!==undefined) return [null,problem];
+  }
+  return [t,null];
+}
+function go2jsTemplateParseFiles(){ return go2jsTemplateParseFilesInto(null,arguments); }
+function go2jsTemplateMethodParseFiles(t){ return go2jsTemplateParseFilesInto(t,Array.prototype.slice.call(arguments,1)); }
+function go2jsTemplateParseGlobInto(t,pattern){
+  var listed=go2jsFilepathGlob(typeof go2jsRawText==="function"?go2jsRawText(pattern):String(pattern));
+  if (listed[1]!==null&&listed[1]!==undefined) return [null,listed[1]];
+  if (listed[0].length===0) return [null,go2jsTemplateNoFiles(pattern)];
+  return go2jsTemplateParseFilesInto(t,listed[0]);
+}
+function go2jsTemplateParseGlob(pattern){ return go2jsTemplateParseGlobInto(null,pattern); }
+function go2jsTemplateMethodParseGlob(t,pattern){ return go2jsTemplateParseGlobInto(t,pattern); }
+function* go2jsTemplateParseFSInto(t,fsys,patterns){
+  var names=[];
+  var list=Array.prototype.slice.call(patterns);
+  for (var index=0;index<list.length;index++){
+    var pattern=typeof go2jsRawText==="function"?go2jsRawText(list[index]):String(list[index]);
+    var found=yield* go2jsFSGlob(fsys,pattern);
+    if (found[1]!==null&&found[1]!==undefined) return [null,found[1]];
+    if (found[0].length===0) return [null,go2jsTemplateNoFiles(list[index])];
+    names=names.concat(found[0]);
+  }
+  var fresh=t===null||t===undefined;
+  if (fresh) t=go2jsTemplate("");
+  t.funcs=t.funcs||{};
+  t.defs=t.defs||{};
+  for (var i=0;i<names.length;i++){
+    var file=typeof go2jsRawText==="function"?go2jsRawText(names[i]):String(names[i]);
+    var result=yield* go2jsFSReadFile(fsys,file);
+    if (result[1]!==null&&result[1]!==undefined) return [null,result[1]];
+    var problem=go2jsTemplateAddFile(t,go2jsPathBase(file),go2jsBytesToString(result[0]),fresh,i);
+    if (problem!==null&&problem!==undefined) return [null,problem];
+  }
+  return [t,null];
+}
+function* go2jsTemplateParseFS(fsys){ return yield* go2jsTemplateParseFSInto(null,fsys,Array.prototype.slice.call(arguments,1)); }
+function* go2jsTemplateMethodParseFS(t,fsys){ return yield* go2jsTemplateParseFSInto(t,fsys,Array.prototype.slice.call(arguments,2)); }
 `
 }
