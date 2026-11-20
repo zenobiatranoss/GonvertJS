@@ -58,7 +58,7 @@ covered column is not by itself a promise that it compiles.
 | math         | 90      | 97    | 92   % | J0, J1, Jn, Lgamma, Y0, Y1, Yn |
 | math/big     | 1       | 25    | 4    % | Above, Accuracy, AwayFromZero, Below, ErrNaN, Exact, Float, Int, Jacobi, MaxBase, MaxExp, MaxPrec, … |
 | math/bits    | 50      | 50    | 100  % | none |
-| math/rand    | 12      | 23    | 52   % | ExpFloat64, Int31, Int31n, Int63n, NewZipf, NormFloat64, Rand, Read, Source, Source64, Zipf |
+| math/rand    | 23      | 23    | 100  % | none |
 | net          | 11      | 102   | 10   % | Addr, AddrError, Buffers, Conn, DNSConfigError, DNSError, DefaultResolver, Dial, DialIP, DialTCP, DialTimeout, DialUDP, … |
 | net/http/httptest | 4       | 9     | 44   % | DefaultRemoteAddr, NewServer, NewTLSServer, NewUnstartedServer, Server |
 | os           | 58      | 118   | 49   % | Chdir, Chown, Clearenv, CopyFS, DirEntry, DirFS, ErrInvalid, ErrNoDeadline, ErrProcessDone, Executable, Exit, Expand, … |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1613 of 4241 package-level exported names (38%) covered across 76 packages.**
+**Total: 1624 of 4241 package-level exported names (38%) covered across 76 packages.**

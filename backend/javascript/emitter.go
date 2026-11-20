@@ -1164,6 +1164,7 @@ func runtimeSourceParts() []string {
 		pathRuntimeSource(),
 		bufioRuntimeSource(),
 		randRuntimeSource(),
+		randZigguratRuntimeSource(),
 		cmpRuntimeSource(),
 		errorsRuntimeSource(),
 		extendedRuntimeSource(),
