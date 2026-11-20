@@ -51,7 +51,7 @@ covered column is not by itself a promise that it compiles.
 | http (`net/http`) | 109     | 184   | 59   % | AllowQuerySemicolons, CanonicalHeaderKey, CloseNotifier, ConnState, CookieJar, DefaultTransport, DetectContentType, Dir, ErrAbortHandler, ErrBodyNotAllowed, ErrBodyReadAfterClose, ErrContentLength, … |
 | io           | 52      | 52    | 100  % | none |
 | io/fs        | 17      | 45    | 37   % | DirEntry, ErrClosed, ErrExist, ErrInvalid, ErrNotExist, ErrPermission, FS, File, FileInfo, FileInfoToDirEntry, FileMode, FormatDirEntry, … |
-| json (`encoding/json`) | 9       | 25    | 36   % | Decoder, Delim, Encoder, InvalidUTF8Error, InvalidUnmarshalError, Marshaler, MarshalerError, Number, RawMessage, SyntaxError, Token, UnmarshalFieldError, … |
+| json (`encoding/json`) | 25      | 25    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
 | log/slog     | 57      | 72    | 79   % | Attr, DiscardHandler, Handler, HandlerOptions, JSONHandler, Kind, Level, LevelVar, Leveler, LogValuer, Logger, Record, … |
 | maps         | 10      | 10    | 100  % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1571 of 4241 package-level exported names (37%) covered across 76 packages.**
+**Total: 1587 of 4241 package-level exported names (37%) covered across 76 packages.**
