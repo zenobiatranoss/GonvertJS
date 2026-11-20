@@ -318,6 +318,22 @@ func SupportedStdlibSymbols() map[string][]string {
 // They are counted as covered in the support report even though a zero value of
 // them has no constructor of its own to be built from.
 var reportOnlyTypes = map[string]string{
+	"json.Decoder":                      "",
+	"json.Delim":                        "",
+	"json.Encoder":                      "",
+	"json.InvalidUTF8Error":             "",
+	"json.InvalidUnmarshalError":        "",
+	"json.Marshaler":                    "",
+	"json.MarshalerError":               "",
+	"json.Number":                       "",
+	"json.RawMessage":                   "",
+	"json.SyntaxError":                  "",
+	"json.Token":                        "",
+	"json.UnmarshalFieldError":          "",
+	"json.UnmarshalTypeError":           "",
+	"json.Unmarshaler":                  "",
+	"json.UnsupportedTypeError":         "",
+	"json.UnsupportedValueError":        "",
 	"bufio.ReadWriter":                  "",
 	"bufio.Reader":                      "",
 	"bufio.Scanner":                     "",
