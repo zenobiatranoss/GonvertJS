@@ -384,6 +384,41 @@ function* go2jsCall(fn, self, args) {
 	return result;
 }
 
+// go2jsCallMethodGen calls a method on a value the runtime was handed without
+// assuming the method is a property of the value. An interface holds its value
+// behind a wrapper, and a method reached through one is resolved by the
+// interface call, while a plain value can be called directly. Both forms return
+// a generator when the method waits, so the caller hands the turn over with
+// yield* whichever form it took.
+function* go2jsCallMethodGen(target, method, ...args) {
+	if (target === null || target === undefined) {
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+	}
+
+	if (target.__go2js_interface === true) {
+		return yield* go2jsInterfaceCall(target, method, ...args);
+	}
+
+	const fn = target[method];
+
+	if (typeof fn === "function") {
+		return yield* go2jsCall(fn, target, args);
+	}
+
+	const typeName = target.__go2js_type_name;
+
+	if (typeof typeName === "string") {
+		const registered = go2jsMethodTable[typeName + "." + method] ||
+			(typeName.startsWith("*") ? go2jsMethodTable[typeName.slice(1) + "." + method] : undefined);
+
+		if (typeof registered === "function") {
+			return yield* go2jsCall(registered, null, [target, ...args]);
+		}
+	}
+
+	throw new TypeError("method " + method + " is not implemented");
+}
+
 // go2jsCallNow calls a value the runtime was handed as a callback. The
 // callback runs to its end here, and if it waits on something then the
 // goroutines that can be run are run until it is through, which is what a
