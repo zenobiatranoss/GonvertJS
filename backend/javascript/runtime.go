@@ -551,36 +551,69 @@ function go2jsUnwrap(value) {
 	return value;
 }
 
-function go2jsIOReadAll(reader) {
+function go2jsIOReadAllChunks(result, buffer, chunks) {
+	const read = Number(result[0]) || 0;
+
+	if (read > 0) {
+		chunks.push(...buffer.slice(0, read));
+	}
+
+	if (result[1] !== null && result[1] !== undefined) {
+		// The end of a text is not a failure of reading it, whether it was
+		// reported as the end itself or as an error that ends in it.
+		if (result[1] === go2jsIOEOF() || go2jsErrorsIs(result[1], go2jsIOEOF())) {
+			return [chunks, null];
+		}
+
+		return [null, result[1]];
+	}
+
+	if (read <= 0) {
+		return [chunks, null];
+	}
+
+	return null;
+}
+
+// go2jsIOReadAllPlain is the form helpers use when the reader they were handed
+// cannot wait for another goroutine. The package call uses the generator form
+// below, so a pipe end can hand the turn over while it waits for its peer.
+function go2jsIOReadAllPlain(reader) {
 	reader = go2jsUnwrap(reader);
 
 	const chunks = [];
-    const buffer = new Array(4096);
+	const buffer = new Array(4096);
 
-    while (true) {
-        const result = go2jsCallNow(reader.Read, reader, [buffer]);
-        const read = Number(result[0]) || 0;
+	for (;;) {
+		const result = go2jsIOReadAllChunks(
+			go2jsCallNow(reader.Read, reader, [buffer]),
+			buffer,
+			chunks
+		);
 
-        if (read > 0) {
-            chunks.push(...buffer.slice(0, read));
-        }
+		if (result !== null) {
+			return result;
+		}
+	}
+}
 
-        if (result[1] !== null && result[1] !== undefined) {
-            // The end of a text is not a failure of reading it, whether it was
-            // reported as the end itself or as an error that ends in it.
-            if (result[1] === go2jsIOEOF() || go2jsErrorsIs(result[1], go2jsIOEOF())) {
-                break;
-            }
+function* go2jsIOReadAll(reader) {
+	reader = go2jsUnwrap(reader);
 
-            return [null, result[1]];
-        }
+	const chunks = [];
+	const buffer = new Array(4096);
 
-        if (read <= 0) {
-            break;
-        }
-    }
+	for (;;) {
+		const result = go2jsIOReadAllChunks(
+			yield* go2jsCallMethodGen(reader, "Read", buffer),
+			buffer,
+			chunks
+		);
 
-    return [chunks, null];
+		if (result !== null) {
+			return result;
+		}
+	}
 }
 
 function go2jsTimeDate(year, month, day, hour, minute, second, nanosecond, location) {
@@ -6788,7 +6821,7 @@ go2jsBytesBuffer.prototype.WriteTo = function(target) {
 };
 
 go2jsBytesBuffer.prototype.ReadFrom = function(source) {
-	const result = go2jsIOReadAll(source);
+	const result = go2jsIOReadAllPlain(source);
 
 	if (result[0] === null || result[0] === undefined) {
 		return [0, result[1]];
@@ -9424,7 +9457,7 @@ function go2jsBinaryDecode(buffer, order, target, kind) {
 }
 
 function go2jsBinaryRead(reader, order, target, kind) {
-	const contents = go2jsIOReadAll(reader);
+	const contents = go2jsIOReadAllPlain(reader);
 	const err = contents[1];
 
 	if (err !== null && err !== undefined) {
