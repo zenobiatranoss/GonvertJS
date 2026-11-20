@@ -67,7 +67,7 @@ covered column is not by itself a promise that it compiles.
 | path         | 9       | 9     | 100  % | none |
 | reflect      | 75      | 75    | 100  % | none |
 | regexp       | 9       | 9     | 100  % | none |
-| runtime      | 29      | 50    | 58   % | AddCleanup, BlockProfile, BlockProfileRecord, CPUProfile, Cleanup, Error, GoroutineProfile, MemProfile, MemProfileRate, MemProfileRecord, MemStats, MutexProfile, … |
+| runtime      | 50      | 50    | 100  % | none |
 | sha512       | 0       | 0     | 0    % | none |
 | slices       | 40      | 40    | 100  % | none |
 | sort         | 22      | 22    | 100  % | none |
@@ -87,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1749 of 4241 package-level exported names (41%) covered across 75 packages.**
+**Total: 1770 of 4241 package-level exported names (41%) covered across 75 packages.**
