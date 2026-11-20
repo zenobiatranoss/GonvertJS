@@ -659,16 +659,20 @@ var encodingFuncs = map[string]string{
 }
 
 var fmtFuncs = map[string]string{
-	"Append":   "go2jsAppendFormat",
-	"Appendf":  "go2jsAppendFormatf",
-	"Appendln": "go2jsAppendFormatln",
-	"Sprintf":  "go2jsSprintf",
-	"Errorf":   "go2jsErrorf",
-	"Sprint":   "go2jsSprint",
-	"Sprintln": "go2jsSprintln",
-	"Fprint":   "go2jsFprint",
-	"Fprintf":  "go2jsFprintf",
-	"Fprintln": "go2jsFprintln",
+	"FormatString": "go2jsFormatString",
+	"Print":        "go2jsPrint",
+	"Printf":       "go2jsPrintf",
+	"Println":      "go2jsPrintln",
+	"Append":       "go2jsAppendFormat",
+	"Appendf":      "go2jsAppendFormatf",
+	"Appendln":     "go2jsAppendFormatln",
+	"Sprintf":      "go2jsSprintf",
+	"Errorf":       "go2jsErrorf",
+	"Sprint":       "go2jsSprint",
+	"Sprintln":     "go2jsSprintln",
+	"Fprint":       "go2jsFprint",
+	"Fprintf":      "go2jsFprintf",
+	"Fprintln":     "go2jsFprintln",
 }
 
 var multiReturnStdlibFuncs = map[string]bool{
