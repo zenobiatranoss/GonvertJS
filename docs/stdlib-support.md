@@ -12,7 +12,7 @@ covered column is not by itself a promise that it compiles.
 | package      | covered | total | %      | missing (first few) |
 | ------------ | ------- | ----- | ------ | ------------------- |
 | adler32      | 0       | 0     | 0    % | none |
-| atomic (`sync/atomic`) | 7       | 47    | 14   % | AddInt32, AddInt64, AddUint32, AddUint64, AddUintptr, AndInt32, AndInt64, AndUint32, AndUint64, AndUintptr, CompareAndSwapInt32, CompareAndSwapInt64, … |
+| atomic (`sync/atomic`) | 47      | 47    | 100  % | none |
 | base64 (`encoding/base64`) | 11      | 11    | 100  % | none |
 | big          | 0       | 0     | 0    % | none |
 | binary (`encoding/binary`) | 22      | 22    | 100  % | none |
@@ -87,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1687 of 4241 package-level exported names (39%) covered across 75 packages.**
+**Total: 1727 of 4241 package-level exported names (40%) covered across 75 packages.**

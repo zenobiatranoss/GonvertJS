@@ -235,7 +235,8 @@ var packageTypes = map[string]string{
 	"atomic.Int64":            "go2jsAtomicInt64Type",
 	"atomic.Uint32":           "go2jsAtomicUint32Type",
 	"atomic.Uint64":           "go2jsAtomicUint64Type",
-	"atomic.Uintptr":          "go2jsAtomicUint64Type",
+	"atomic.Uintptr":          "go2jsAtomicUintptrType",
+	"atomic.Pointer":          "go2jsAtomicPointerType",
 	"atomic.Bool":             "go2jsAtomicBoolType",
 	"atomic.Value":            "go2jsAtomicValueType",
 	"bytes.Buffer":            "go2jsBytesBuffer",
@@ -373,35 +374,45 @@ func (e *emitter) emitPackageValue(selector *ast.SelectorExpr) (bool, error) {
 }
 
 var atomicFunctions = map[string]string{
+	"AddInt32":              "go2jsAtomicAddInt32",
+	"AddInt64":              "go2jsAtomicAdd",
+	"AddUint32":             "go2jsAtomicAddUint32",
+	"AddUint64":             "go2jsAtomicAddUint64",
+	"AddUintptr":            "go2jsAtomicAddUintptr",
+	"AndInt32":              "go2jsAtomicAndInt32",
+	"AndInt64":              "go2jsAtomicAndInt64",
+	"AndUint32":             "go2jsAtomicAndUint32",
+	"AndUint64":             "go2jsAtomicAndUint64",
+	"AndUintptr":            "go2jsAtomicAndUintptr",
+	"CompareAndSwapInt32":   "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapInt64":   "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapPointer": "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapUint32":  "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapUint64":  "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapUintptr": "go2jsAtomicCompareAndSwapUintptr",
 	"LoadInt32":             "go2jsAtomicLoad",
 	"LoadInt64":             "go2jsAtomicLoad",
+	"LoadPointer":           "go2jsAtomicLoad",
 	"LoadUint32":            "go2jsAtomicLoad",
 	"LoadUint64":            "go2jsAtomicLoad",
 	"LoadUintptr":           "go2jsAtomicLoad",
-	"LoadPointer":           "go2jsAtomicLoad",
+	"OrInt32":               "go2jsAtomicOrInt32",
+	"OrInt64":               "go2jsAtomicOrInt64",
+	"OrUint32":              "go2jsAtomicOrUint32",
+	"OrUint64":              "go2jsAtomicOrUint64",
+	"OrUintptr":             "go2jsAtomicOrUintptr",
 	"StoreInt32":            "go2jsAtomicStore",
 	"StoreInt64":            "go2jsAtomicStore",
+	"StorePointer":          "go2jsAtomicStore",
 	"StoreUint32":           "go2jsAtomicStore",
 	"StoreUint64":           "go2jsAtomicStore",
 	"StoreUintptr":          "go2jsAtomicStore",
-	"StorePointer":          "go2jsAtomicStore",
-	"AddInt32":              "go2jsAtomicAdd",
-	"AddInt64":              "go2jsAtomicAdd",
-	"AddUint32":             "go2jsAtomicAdd",
-	"AddUint64":             "go2jsAtomicAdd",
-	"AddUintptr":            "go2jsAtomicAdd",
 	"SwapInt32":             "go2jsAtomicSwap",
 	"SwapInt64":             "go2jsAtomicSwap",
+	"SwapPointer":           "go2jsAtomicSwap",
 	"SwapUint32":            "go2jsAtomicSwap",
 	"SwapUint64":            "go2jsAtomicSwap",
-	"SwapUintptr":           "go2jsAtomicSwap",
-	"SwapPointer":           "go2jsAtomicSwap",
-	"CompareAndSwapInt32":   "go2jsAtomicCompareAndSwap",
-	"CompareAndSwapInt64":   "go2jsAtomicCompareAndSwap",
-	"CompareAndSwapUint32":  "go2jsAtomicCompareAndSwap",
-	"CompareAndSwapUint64":  "go2jsAtomicCompareAndSwap",
-	"CompareAndSwapUintptr": "go2jsAtomicCompareAndSwap",
-	"CompareAndSwapPointer": "go2jsAtomicCompareAndSwap",
+	"SwapUintptr":           "go2jsAtomicSwapUintptr",
 }
 
 func (e *emitter) emitAtomicCellArg(arg ast.Expr) error {
@@ -444,7 +455,12 @@ func (e *emitter) emitAtomicCall(call *ast.CallExpr, selector *ast.SelectorExpr)
 	}
 
 	pkg, ok := selector.X.(*ast.Ident)
-	if !ok || pkg.Name != "atomic" {
+	if !ok {
+		return false, nil
+	}
+
+	key := e.stdlibKeyForIdent(pkg)
+	if key != "atomic" && key != "sync/atomic" {
 		return false, nil
 	}
 
@@ -453,49 +469,26 @@ func (e *emitter) emitAtomicCall(call *ast.CallExpr, selector *ast.SelectorExpr)
 		return false, nil
 	}
 
-	switch helper {
-	case "go2jsAtomicLoad", "go2jsAtomicStore", "go2jsAtomicSwap", "go2jsAtomicCompareAndSwap":
-		if len(call.Args) == 0 {
-			return false, nil
-		}
-		e.write(helper)
-		e.write("(")
-
-		if err := e.emitAtomicCellArg(call.Args[0]); err != nil {
-			return true, err
-		}
-
-		for _, arg := range call.Args[1:] {
-			e.write(", ")
-			if err := e.emitExpr(arg); err != nil {
-				return true, err
-			}
-		}
-		e.write(")")
-		return true, nil
-
-	case "go2jsAtomicAdd":
-		if len(call.Args) < 2 {
-			return false, nil
-		}
-		e.write(helper)
-		e.write("(")
-
-		if err := e.emitAtomicCellArg(call.Args[0]); err != nil {
-			return true, err
-		}
-
-		e.write(", ")
-
-		if err := e.emitExpr(call.Args[1]); err != nil {
-			return true, err
-		}
-
-		e.write(")")
-		return true, nil
+	if len(call.Args) == 0 {
+		return false, nil
 	}
 
-	return false, nil
+	e.write(helper)
+	e.write("(")
+
+	if err := e.emitAtomicCellArg(call.Args[0]); err != nil {
+		return true, err
+	}
+
+	for _, arg := range call.Args[1:] {
+		e.write(", ")
+		if err := e.emitExpr(arg); err != nil {
+			return true, err
+		}
+	}
+
+	e.write(")")
+	return true, nil
 }
 
 var syncMethodHelpers = map[string]map[string]string{
@@ -573,6 +566,12 @@ var syncMethodHelpers = map[string]map[string]string{
 		"Store":          "go2jsAtomicValueTypeStore",
 		"Swap":           "go2jsAtomicValueTypeSwap",
 		"CompareAndSwap": "go2jsAtomicValueTypeCompareAndSwap",
+	},
+	"atomic.Pointer": {
+		"Load":           "go2jsAtomicPointerTypeLoad",
+		"Store":          "go2jsAtomicPointerTypeStore",
+		"Swap":           "go2jsAtomicPointerTypeSwap",
+		"CompareAndSwap": "go2jsAtomicPointerTypeCompareAndSwap",
 	},
 }
 
@@ -711,10 +710,9 @@ func (e *emitter) emitPackageCall(call *ast.CallExpr, selector *ast.SelectorExpr
 		return false, nil
 	}
 
-	if pkg.Name == "sync" {
-		if handled, err := e.emitAtomicCall(call, selector); handled {
-			return handled, err
-		}
+	atomicKey := e.stdlibKeyForIdent(pkg)
+	if atomicKey == "atomic" || atomicKey == "sync/atomic" {
+		return e.emitAtomicCall(call, selector)
 	}
 
 	if pkg.Name == "unsafe" {
@@ -732,8 +730,6 @@ func (e *emitter) emitPackageCall(call *ast.CallExpr, selector *ast.SelectorExpr
 		if handled, err := e.emitJSONCall(call, selector); handled {
 			return handled, err
 		}
-	case "atomic":
-		return e.emitAtomicCall(call, selector)
 	case "binary":
 		if handled, err := e.emitBinaryDataCall(call, selector); handled {
 			return handled, err
