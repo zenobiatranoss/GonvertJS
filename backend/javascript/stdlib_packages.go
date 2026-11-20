@@ -14,13 +14,53 @@ var contextFuncs = map[string]string{
 }
 
 var atomicFuncs = map[string]string{
-	"Int32":   "go2jsAtomicInt32Type",
-	"Int64":   "go2jsAtomicInt64Type",
-	"Uint32":  "go2jsAtomicUint32Type",
-	"Uint64":  "go2jsAtomicUint64Type",
-	"Uintptr": "go2jsAtomicUint64Type",
-	"Bool":    "go2jsAtomicBoolType",
-	"Value":   "go2jsAtomicValueType",
+	"AddInt32":              "go2jsAtomicAddInt32",
+	"AddInt64":              "go2jsAtomicAdd",
+	"AddUint32":             "go2jsAtomicAddUint32",
+	"AddUint64":             "go2jsAtomicAddUint64",
+	"AddUintptr":            "go2jsAtomicAddUintptr",
+	"AndInt32":              "go2jsAtomicAndInt32",
+	"AndInt64":              "go2jsAtomicAndInt64",
+	"AndUint32":             "go2jsAtomicAndUint32",
+	"AndUint64":             "go2jsAtomicAndUint64",
+	"AndUintptr":            "go2jsAtomicAndUintptr",
+	"CompareAndSwapInt32":   "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapInt64":   "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapPointer": "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapUint32":  "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapUint64":  "go2jsAtomicCompareAndSwap",
+	"CompareAndSwapUintptr": "go2jsAtomicCompareAndSwapUintptr",
+	"LoadInt32":             "go2jsAtomicLoad",
+	"LoadInt64":             "go2jsAtomicLoad",
+	"LoadPointer":           "go2jsAtomicLoad",
+	"LoadUint32":            "go2jsAtomicLoad",
+	"LoadUint64":            "go2jsAtomicLoad",
+	"LoadUintptr":           "go2jsAtomicLoad",
+	"OrInt32":               "go2jsAtomicOrInt32",
+	"OrInt64":               "go2jsAtomicOrInt64",
+	"OrUint32":              "go2jsAtomicOrUint32",
+	"OrUint64":              "go2jsAtomicOrUint64",
+	"OrUintptr":             "go2jsAtomicOrUintptr",
+	"StoreInt32":            "go2jsAtomicStore",
+	"StoreInt64":            "go2jsAtomicStore",
+	"StorePointer":          "go2jsAtomicStore",
+	"StoreUint32":           "go2jsAtomicStore",
+	"StoreUint64":           "go2jsAtomicStore",
+	"StoreUintptr":          "go2jsAtomicStore",
+	"SwapInt32":             "go2jsAtomicSwap",
+	"SwapInt64":             "go2jsAtomicSwap",
+	"SwapPointer":           "go2jsAtomicSwap",
+	"SwapUint32":            "go2jsAtomicSwap",
+	"SwapUint64":            "go2jsAtomicSwap",
+	"SwapUintptr":           "go2jsAtomicSwapUintptr",
+	"Bool":                  "go2jsAtomicBoolType",
+	"Int32":                 "go2jsAtomicInt32Type",
+	"Int64":                 "go2jsAtomicInt64Type",
+	"Pointer":               "go2jsAtomicPointerType",
+	"Uint32":                "go2jsAtomicUint32Type",
+	"Uint64":                "go2jsAtomicUint64Type",
+	"Uintptr":               "go2jsAtomicUintptrType",
+	"Value":                 "go2jsAtomicValueType",
 }
 
 var flagFuncs = map[string]string{
@@ -1521,8 +1561,16 @@ function go2jsAtomicUint64Type() {
 	return go2jsAtomicTyped(0, true);
 }
 
+function go2jsAtomicUintptrType() {
+	return go2jsAtomicTyped(0, true);
+}
+
 function go2jsAtomicUint32Type() {
 	return go2jsAtomicTyped(0, true);
+}
+
+function go2jsAtomicPointerType() {
+	return go2jsAtomicTyped(null, false);
 }
 
 function go2jsAtomicBoolType() {
@@ -1531,6 +1579,115 @@ function go2jsAtomicBoolType() {
 
 function go2jsAtomicValueType() {
 	return go2jsAtomicTyped(null, false);
+}
+
+function go2jsAtomicNumber(value) {
+	return Number(typeof go2jsUnwrap === "function" ? go2jsUnwrap(value) : value);
+}
+
+function go2jsAtomicInt32Value(value) {
+	return go2jsAtomicNumber(value) | 0;
+}
+
+function go2jsAtomicUint32Value(value) {
+	return go2jsAtomicNumber(value) >>> 0;
+}
+
+function go2jsAtomicInt64Value(value) {
+	return Number(BigInt.asIntN(64, BigInt(Math.trunc(go2jsAtomicNumber(value)))));
+}
+
+function go2jsAtomicUint64Value(value) {
+	return Number(BigInt.asUintN(64, BigInt(Math.trunc(go2jsAtomicNumber(value)))));
+}
+
+function go2jsAtomicAddInt32(cell, delta) {
+	const next = go2jsAtomicInt32Value(go2jsAtomicInt32Value(cell.value) + go2jsAtomicNumber(delta));
+	cell.value = next;
+	return next;
+}
+
+function go2jsAtomicAddUint32(cell, delta) {
+	const next = go2jsAtomicUint32Value(go2jsAtomicUint32Value(cell.value) + go2jsAtomicNumber(delta));
+	cell.value = next;
+	return next;
+}
+
+function go2jsAtomicAddUint64(cell, delta) {
+	const next = go2jsAtomicUint64Value(go2jsAtomicUint64Value(cell.value) + go2jsAtomicNumber(delta));
+	cell.value = next;
+	return next;
+}
+
+function go2jsAtomicAddUintptr(cell, delta) {
+	return go2jsAtomicAddUint64(cell, delta);
+}
+
+function go2jsAtomicAndInt32(cell, mask) {
+	const previous = go2jsAtomicInt32Value(cell.value);
+	cell.value = (previous & go2jsAtomicInt32Value(mask)) | 0;
+	return previous;
+}
+
+function go2jsAtomicAndUint32(cell, mask) {
+	const previous = go2jsAtomicUint32Value(cell.value);
+	cell.value = (previous & go2jsAtomicUint32Value(mask)) >>> 0;
+	return previous;
+}
+
+function go2jsAtomicAndInt64(cell, mask) {
+	const previous = go2jsAtomicInt64Value(cell.value);
+	cell.value = Number(BigInt.asIntN(64, BigInt(previous) & BigInt(Math.trunc(go2jsAtomicNumber(mask)))));
+	return previous;
+}
+
+function go2jsAtomicAndUint64(cell, mask) {
+	const previous = go2jsAtomicUint64Value(cell.value);
+	cell.value = Number(BigInt.asUintN(64, BigInt(previous) & BigInt(Math.trunc(go2jsAtomicNumber(mask)))));
+	return previous;
+}
+
+function go2jsAtomicAndUintptr(cell, mask) {
+	return go2jsAtomicAndUint64(cell, mask);
+}
+
+function go2jsAtomicOrInt32(cell, mask) {
+	const previous = go2jsAtomicInt32Value(cell.value);
+	cell.value = (previous | go2jsAtomicInt32Value(mask)) | 0;
+	return previous;
+}
+
+function go2jsAtomicOrUint32(cell, mask) {
+	const previous = go2jsAtomicUint32Value(cell.value);
+	cell.value = (previous | go2jsAtomicUint32Value(mask)) >>> 0;
+	return previous;
+}
+
+function go2jsAtomicOrInt64(cell, mask) {
+	const previous = go2jsAtomicInt64Value(cell.value);
+	cell.value = Number(BigInt.asIntN(64, BigInt(previous) | BigInt(Math.trunc(go2jsAtomicNumber(mask)))));
+	return previous;
+}
+
+function go2jsAtomicOrUint64(cell, mask) {
+	const previous = go2jsAtomicUint64Value(cell.value);
+	cell.value = Number(BigInt.asUintN(64, BigInt(previous) | BigInt(Math.trunc(go2jsAtomicNumber(mask)))));
+	return previous;
+}
+
+function go2jsAtomicOrUintptr(cell, mask) {
+	return go2jsAtomicOrUint64(cell, mask);
+}
+
+function go2jsAtomicSwapUintptr(cell, value) {
+	const held = typeof go2jsUnwrap === "function" ? go2jsUnwrap(value) : value;
+	return go2jsAtomicSwap(cell, go2jsAtomicUint64Value(held));
+}
+
+function go2jsAtomicCompareAndSwapUintptr(cell, oldValue, newValue) {
+	const oldHeld = typeof go2jsUnwrap === "function" ? go2jsUnwrap(oldValue) : oldValue;
+	const newHeld = typeof go2jsUnwrap === "function" ? go2jsUnwrap(newValue) : newValue;
+	return go2jsAtomicCompareAndSwap(cell, go2jsAtomicUint64Value(oldHeld), go2jsAtomicUint64Value(newHeld));
 }
 
 function go2jsAtomicTypeAdd(cell, delta) {
@@ -1604,6 +1761,30 @@ function go2jsAtomicValueTypeCompareAndSwap(cell, oldValue, newValue) {
 	}
 
 	cell.value = newValue;
+	return true;
+}
+
+function go2jsAtomicPointerTypeLoad(cell) {
+	return cell.value;
+}
+
+function go2jsAtomicPointerTypeStore(cell, value) {
+	cell.value = typeof go2jsUnwrap === "function" ? go2jsUnwrap(value) : value;
+}
+
+function go2jsAtomicPointerTypeSwap(cell, value) {
+	const previous = cell.value;
+	go2jsAtomicPointerTypeStore(cell, value);
+	return previous;
+}
+
+function go2jsAtomicPointerTypeCompareAndSwap(cell, oldValue, newValue) {
+	const wanted = typeof go2jsUnwrap === "function" ? go2jsUnwrap(oldValue) : oldValue;
+	if (cell.value !== wanted) {
+		return false;
+	}
+
+	go2jsAtomicPointerTypeStore(cell, newValue);
 	return true;
 }
 
