@@ -139,7 +139,7 @@ func runtimeBundleSources() []string {
 	return runtimeSourceParts()
 }
 
-var runtimeFunctionPattern = regexp.MustCompile(`(?m)^function ([A-Za-z0-9_$]+)\(`)
+var runtimeFunctionPattern = regexp.MustCompile(`(?m)^function\*? ([A-Za-z0-9_$]+)\(`)
 
 func TestRuntimeSourcesHaveNoDuplicateFunctions(t *testing.T) {
 	units := runtimeBundleSources()
