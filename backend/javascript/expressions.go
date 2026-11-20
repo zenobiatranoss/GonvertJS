@@ -1966,7 +1966,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 			if mapType != nil {
 				e.write("go2jsMapTyped(")
-				e.write(strconv.Quote(mapType.String()))
+				e.write(strconv.Quote(goTypeName(mapType)))
 				e.write(", ")
 			}
 
