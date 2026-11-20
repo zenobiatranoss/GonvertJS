@@ -3347,6 +3347,28 @@ function go2jsJSONRawMessage(value) {
     return value;
 }
 
+// A raw message is written as the text it holds, and a nil one is the text
+// null, which is what Go writes for the zero value of the type.
+function go2jsJSONRawMessageMarshalJSON(value) {
+    if (value === null || value === undefined) {
+        return [go2jsStringToBytes("null"), null];
+    }
+
+    return [go2jsToArray(go2jsUnwrap(value)), null];
+}
+
+// Reading into a raw message keeps a copy of the text that was read, so later
+// reads of the source do not change what this message holds.
+function go2jsJSONRawMessageUnmarshalJSON(target, data) {
+    if (target === null || target === undefined) {
+        throw new TypeError(go2jsRuntimeErrorPrefix + "json: Unmarshal(nil *json.RawMessage)");
+    }
+
+    go2jsStorePtr(target, go2jsToArray(go2jsUnwrap(data)));
+
+    return null;
+}
+
 // go2jsJSONMarshalAsText writes out a value that is itself text rather than a
 // value JSON describes: a json.RawMessage, which is the text of a value that
 // has not been read yet, and a json.Number, which is the text of a number. The
@@ -3500,7 +3522,20 @@ function go2jsJSONMarshalAnswer(fn, self, receiver, prefix, indent) {
 		throw written[1];
 	}
 
-	return go2jsJSONTextValue(go2jsBytesToString(written[0]), "json.RawMessage", prefix, indent);
+	const text = go2jsBytesToString(written[0]);
+	const scanError = go2jsJSONScanErrorOf(text);
+
+	if (scanError !== "") {
+		let typeName = go2jsGoTypeName(receiver);
+
+		if (typeName !== "" && typeName.indexOf(".") === -1) {
+			typeName = go2jsPackageName + "." + typeName;
+		}
+
+		throw new Error("json: error calling MarshalJSON for type " + typeName + ": " + scanError);
+	}
+
+	return go2jsJSONTextValue(text, "json.RawMessage", prefix, indent);
 }
 
 // go2jsJSONMapKey writes a map key the way encoding/json does. An integer key
@@ -4029,6 +4064,33 @@ function go2jsJSONEmpty(value) {
     return false;
 }
 
+// go2jsJSONUnmarshalSelf asks a value that reads itself to read the text that
+// was given. The value behind an interface is the one that has the method, and
+// the text is handed over as bytes, which is what UnmarshalJSON takes.
+function go2jsJSONUnmarshalSelf(target, text) {
+    const receiver = go2jsUnwrap(target);
+
+    if (receiver === null || receiver === undefined) {
+        return [false, null];
+    }
+
+    let fn = receiver.UnmarshalJSON;
+    let self = receiver;
+
+    if (typeof fn !== "function") {
+        fn = go2jsRegisteredMethod(go2jsGoTypeName(receiver), "UnmarshalJSON");
+    }
+
+    if (typeof fn !== "function") {
+        return [false, null];
+    }
+
+    const answer = go2jsCallNow(fn, self, [go2jsStringToBytes(text)]);
+    const written = Array.isArray(answer) ? answer : [answer, null];
+
+    return [true, written.length > 1 ? written[1] : null];
+}
+
 function go2jsJSONUnmarshal(data, target, fields, destination, stringFields, fieldTypes) {
     go2jsJSONFirstError = null;
 
@@ -4042,6 +4104,14 @@ function go2jsJSONUnmarshal(data, target, fields, destination, stringFields, fie
 
         if (scanError !== "") {
             return go2jsJSONError(scanError);
+        }
+
+        if (destination !== null && destination !== undefined && destination.kind === "any") {
+            const self = go2jsJSONUnmarshalSelf(target, text);
+
+            if (self[0]) {
+                return self[1];
+            }
         }
 
         const value = JSON.parse(text);
@@ -5967,7 +6037,10 @@ function go2jsJSONDecoderMore(decoder) {
 // go2jsJSONDecoderBuffered is the text the decoder has read but not yet handed
 // out, which is what a program writes to the start of what follows.
 function go2jsJSONDecoderBuffered(decoder) {
-    return go2jsJSONCoerceString(decoder.buffer.slice(decoder.position));
+    const remaining = go2jsStringToBytes(decoder.buffer.slice(decoder.position));
+    const reader = go2jsNewByteReader(remaining, "slice");
+
+    return go2jsInterface(reader, "*Reader", "*bytes.Reader");
 }
 
 // go2jsJSONDecoderToken hands back one piece of the document at a time.
