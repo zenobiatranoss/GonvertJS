@@ -319,6 +319,7 @@ var reportOnlyTypes = map[string]string{
 	"sort.Float64Slice":                 "",
 	"sort.Interface":                    "",
 	"container/heap.Interface":          "",
+	"binary.ByteOrder":                  "",
 	"filepath.WalkFunc":                 "",
 	"sync.Locker":                       "",
 	"time.Duration":                     "",
