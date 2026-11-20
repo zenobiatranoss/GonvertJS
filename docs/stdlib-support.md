@@ -15,7 +15,7 @@ covered column is not by itself a promise that it compiles.
 | atomic (`sync/atomic`) | 7       | 47    | 14   % | AddInt32, AddInt64, AddUint32, AddUint64, AddUintptr, AndInt32, AndInt64, AndUint32, AndUint64, AndUintptr, CompareAndSwapInt32, CompareAndSwapInt64, … |
 | base64 (`encoding/base64`) | 11      | 11    | 100  % | none |
 | big          | 0       | 0     | 0    % | none |
-| binary (`encoding/binary`) | 6       | 22    | 27   % | Append, AppendByteOrder, AppendUvarint, AppendVarint, ByteOrder, Decode, Encode, MaxVarintLen16, MaxVarintLen32, MaxVarintLen64, NativeEndian, Read, … |
+| binary (`encoding/binary`) | 8       | 22    | 36   % | Append, AppendByteOrder, AppendUvarint, AppendVarint, Decode, Encode, MaxVarintLen16, MaxVarintLen32, MaxVarintLen64, Read, ReadUvarint, ReadVarint, … |
 | bits         | 0       | 0     | 0    % | none |
 | bufio        | 14      | 25    | 56   % | ErrAdvanceTooFar, ErrBadReadCount, ErrFinalToken, ErrNegativeAdvance, ErrTooLong, NewReadWriter, ReadWriter, Reader, Scanner, SplitFunc, Writer |
 | bytes        | 61      | 64    | 95   % | ToLowerSpecial, ToTitleSpecial, ToUpperSpecial |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1509 of 4241 package-level exported names (35%) covered across 76 packages.**
+**Total: 1511 of 4241 package-level exported names (35%) covered across 76 packages.**
