@@ -2251,6 +2251,7 @@ func extendedStdlibFuncs() {
 	})
 
 	extend(osFuncs, map[string]string{
+		"DirFS":        "go2jsOSDirFS",
 		"ReadFile":     "go2jsOSReadFile",
 		"WriteFile":    "go2jsOSWriteFile",
 		"Open":         "go2jsOSOpen",
@@ -4547,7 +4548,7 @@ function go2jsOSReadDir(path) {
 
 		return [entries, null];
 	} catch (err) {
-		return [null, go2jsOSHostError(err, "readdirent", target)];
+		return [null, go2jsOSHostError(err, "open", target)];
 	}
 }
 
