@@ -5401,12 +5401,12 @@ function go2jsIOTeeReader(reader, writer) {
 	}, "io.Reader");
 }
 
-function go2jsIOCopy(destination, source) {
+function* go2jsIOCopy(destination, source) {
 	const buffer = new Array(32 * 1024).fill(0);
 	let total = 0;
 
 	for (;;) {
-		const result = go2jsCallMethod(source, "Read", buffer);
+		const result = yield* go2jsCallMethodGen(source, "Read", buffer);
 
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
@@ -5414,7 +5414,7 @@ function go2jsIOCopy(destination, source) {
 			break;
 		}
 
-		go2jsCallMethod(destination, "Write", buffer.slice(0, read));
+		yield* go2jsCallMethodGen(destination, "Write", buffer.slice(0, read));
 		total += read;
 	}
 
@@ -5544,13 +5544,13 @@ function go2jsIODiscard() {
 	return writer;
 }
 
-function go2jsIOReadFull(reader, buffer) {
+function* go2jsIOReadFull(reader, buffer) {
 	let total = 0;
 	const length = go2jsLen(buffer);
 
 	while (total < length) {
 		const chunk = go2jsSliceFrom(buffer, total);
-		const result = go2jsCallMethod(reader, "Read", chunk);
+		const result = yield* go2jsCallMethodGen(reader, "Read", chunk);
 
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
@@ -5575,6 +5575,142 @@ function go2jsSliceFrom(value, start) {
 
 function go2jsIOUnexpectedEOFErorror() {
 	return go2jsSentinelError("unexpected EOF")();
+}
+
+function go2jsIOClosedPipeError() {
+	return go2jsSentinelError("io: read/write on closed pipe")();
+}
+
+// go2jsIOPipe makes the two ends of an in-memory pipe. The write end puts bytes
+// where the read end can take them, and closing either end says why the other
+// end has stopped: a writer that closes makes the reader see the end of the
+// input, and a reader that closes makes the writer see a closed pipe.
+function go2jsIOPipe() {
+	const data = go2jsChannel(1 << 20);
+	const writeDone = go2jsChannel(0);
+	const state = {
+		readerClosed: false,
+		writerClosed: false,
+		readerErr: null,
+		writerErr: null,
+		pending: null,
+		pendingAt: 0
+	};
+
+	function closeReader(err) {
+		if (state.readerClosed) {
+			return null;
+		}
+
+		state.readerClosed = true;
+		state.readerErr = err === null || err === undefined ? go2jsIOClosedPipeError() : err;
+
+		return null;
+	}
+
+	function closeWriter(err) {
+		if (state.writerClosed) {
+			return null;
+		}
+
+		state.writerClosed = true;
+		state.writerErr = err === null || err === undefined ? go2jsIOEOF() : err;
+		go2jsChannelClose(writeDone);
+
+		return null;
+	}
+
+	const reader = {
+		__go2js_shared: true,
+		__go2js_type_name: "*io.PipeReader",
+		*Read(target) {
+			const slot = go2jsBytesReadSlot(target);
+			const size = slot === null ? 0 : slot.length;
+			let copied = 0;
+
+			while (copied < size) {
+				if (state.pending !== null && state.pendingAt < state.pending.length) {
+					const count = Math.min(size - copied, state.pending.length - state.pendingAt);
+
+					for (let index = 0; index < count; index++) {
+						go2jsBytesStoreByte(target, copied + index, state.pending[state.pendingAt + index]);
+					}
+
+					state.pendingAt += count;
+					copied += count;
+
+					if (state.pendingAt >= state.pending.length) {
+						state.pending = null;
+						state.pendingAt = 0;
+					}
+
+					return [copied, null];
+				}
+
+				state.pending = null;
+				state.pendingAt = 0;
+
+				const received = go2jsChanTryRecv(data, null);
+
+				if (received !== null && received[1]) {
+					state.pending = received[0];
+					continue;
+				}
+
+				if (state.readerClosed) {
+					return [copied, state.readerErr];
+				}
+
+				if (state.writerClosed) {
+					return [copied, copied > 0 ? null : state.writerErr];
+				}
+
+				yield* go2jsSelectWait([], [data, writeDone]);
+			}
+
+			return [copied, null];
+		},
+		Close() {
+			return closeReader(null);
+		},
+		CloseWithError(err) {
+			return closeReader(err);
+		}
+	};
+
+	const writer = {
+		__go2js_shared: true,
+		__go2js_type_name: "*io.PipeWriter",
+		Write(target) {
+			if (state.writerClosed) {
+				return [0, state.writerErr];
+			}
+
+			if (state.readerClosed) {
+				return [0, state.readerErr];
+			}
+
+			const bytes = go2jsToArray(target);
+
+			if (bytes.length === 0) {
+				return [0, null];
+			}
+
+			if (!go2jsChanTrySend(data, bytes)) {
+				return [0, go2jsSentinelError("short write")()];
+			}
+
+			return [bytes.length, null];
+		},
+		Close() {
+			return closeWriter(null);
+		},
+		CloseWithError(err) {
+			return closeWriter(err);
+		}
+	};
+
+	return [reader, writer];
 }
 
 // go2jsNameError records the Go type an error value really has, because a
@@ -6979,7 +7115,7 @@ function go2jsRegexpMatch(pattern, value) {
 // pattern about it. A fault in the pattern or in the read is handed back as the
 // second result, as it is in Go.
 function go2jsRegexpMatchReader(pattern, reader) {
-	const contents = go2jsIOReadAll(reader);
+	const contents = go2jsIOReadAllPlain(reader);
 	const err = contents[1];
 
 	if (err !== null && err !== undefined) {
