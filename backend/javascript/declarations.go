@@ -66,7 +66,7 @@ func (e *emitter) constLiteral(name *ast.Ident) (string, error) {
 			return fmt.Sprintf("{re: %s, im: %s}", constant.Real(value).ExactString(), constant.Imag(value).ExactString()), nil
 		}
 
-		if basic.Kind() == gotypesstd.String {
+		if basic.Info()&gotypesstd.IsString != 0 {
 			return javaScriptStringLiteral(constant.StringVal(value)), nil
 		}
 
