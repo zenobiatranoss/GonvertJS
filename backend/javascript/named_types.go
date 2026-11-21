@@ -542,7 +542,9 @@ func (e *emitter) emitScalarNamedMethodCall(call *ast.CallExpr, selector *ast.Se
 	e.write(scalarNamedMethodName(typeName, method.Name()))
 	e.write("(")
 
-	if err := e.emitExpr(selector.X); err != nil {
+	signature, _ := method.Type().(*gotypesstd.Signature)
+
+	if err := e.emitMethodValueOperand(selector, signature); err != nil {
 		return true, err
 	}
 
@@ -689,8 +691,18 @@ func (e *emitter) emitScalarNamedMethodValue(selector *ast.SelectorExpr) (bool, 
 		return false, nil
 	}
 
+	pointerMethod := false
+
+	if signature, ok := method.Type().(*gotypesstd.Signature); ok && signature.Recv() != nil {
+		_, pointerMethod = gotypesstd.Unalias(signature.Recv().Type()).(*gotypesstd.Pointer)
+	}
+
+	_, pointerOperand := gotypesstd.Unalias(e.analyzedType(selector.X)).(*gotypesstd.Pointer)
+
 	// The value the method is taken from is the one it is worked on, so it is
-	// settled when the method is taken and not when it is called.
+	// settled when the method is taken and not when it is called. A pointer
+	// method asked of a value borrows its address, while a value method asked of
+	// a pointer reads the value the pointer holds.
 	e.write("((receiver) => function* (...args) { return yield* ")
 	e.write(scalarNamedMethodName(typeName, method.Name()))
 	e.write("(receiver")
@@ -707,7 +719,21 @@ func (e *emitter) emitScalarNamedMethodValue(selector *ast.SelectorExpr) (bool, 
 
 	e.write("); })(")
 
-	if err := e.emitExpr(selector.X); err != nil {
+	if pointerMethod && !pointerOperand {
+		address := &ast.UnaryExpr{Op: token.AND, X: selector.X}
+
+		if err := e.emitExpr(address); err != nil {
+			return true, err
+		}
+	} else if !pointerMethod && pointerOperand {
+		e.write("go2jsDeref(")
+
+		if err := e.emitExpr(selector.X); err != nil {
+			return true, err
+		}
+
+		e.write(")")
+	} else if err := e.emitExpr(selector.X); err != nil {
 		return true, err
 	}
 
@@ -806,7 +832,13 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 	}
 
 	e.needsRuntime = true
-	e.write("go2jsRegisterMethod(")
+
+	if _, pointer := receiver.Type.(*ast.StarExpr); pointer {
+		e.write("go2jsRegisterPointerMethod(")
+	} else {
+		e.write("go2jsRegisterMethod(")
+	}
+
 	e.write(strconv.Quote(typeName + "." + fn.Name.Name))
 	e.write(", ")
 	e.write(scalarNamedMethodName(typeName, fn.Name.Name))
@@ -1381,7 +1413,12 @@ func (e *emitter) emitNamedAggregateFuncDecl(fn *ast.FuncDecl) (bool, error) {
 		return true, err
 	}
 
-	e.write("go2jsRegisterMethod(")
+	if _, pointer := receiver.Type.(*ast.StarExpr); pointer {
+		e.write("go2jsRegisterPointerMethod(")
+	} else {
+		e.write("go2jsRegisterMethod(")
+	}
+
 	e.write(strconv.Quote(typeName + "." + fn.Name.Name))
 	e.write(", ")
 	e.write(namedAggregateMethodName(typeName, fn.Name.Name))
