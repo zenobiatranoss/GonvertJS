@@ -158,6 +158,19 @@ func (e *emitter) emitSprintfCall(call *ast.CallExpr) error {
 func (e *emitter) emitSprintfArgs(call *ast.CallExpr) error {
 	args := call.Args
 
+	// Go lets one call that answers with several values stand for the whole
+	// argument list of a call that takes as many parameters.
+	if len(args) == 1 && !call.Ellipsis.IsValid() && e.isMultiValueCall(args[0]) {
+		e.write("...(")
+
+		if err := e.emitExpr(args[0]); err != nil {
+			return err
+		}
+
+		e.write(")")
+		return nil
+	}
+
 	// A trailing ... passes the slice through as separate operands, which is
 	// what lets "%v %v" consume the elements one after the other.
 	spread := call.Ellipsis.IsValid()
