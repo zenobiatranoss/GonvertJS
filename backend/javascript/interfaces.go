@@ -513,6 +513,10 @@ func (e *emitter) callSignature(call *ast.CallExpr) *gotypes.Signature {
 	var object gotypes.Object
 
 	switch fn := call.Fun.(type) {
+	case *ast.FuncLit:
+		if signature, ok := e.analysis.TypeOf(fn).(*gotypes.Signature); ok {
+			return signature
+		}
 	case *ast.Ident:
 		object = e.analysis.Uses[fn]
 		if object == nil {
@@ -554,6 +558,13 @@ func (e *emitter) isMultiValueCall(expr ast.Expr) bool {
 	call, ok := expr.(*ast.CallExpr)
 	if !ok {
 		return false
+	}
+
+	// A function written where it is called has no object in the analysis to
+	// look its signature up under, but its own result list says how many values
+	// it answers with.
+	if literal, ok := unparen(call.Fun).(*ast.FuncLit); ok {
+		return funcTypeResultCount(literal.Type) > 1
 	}
 
 	signature := e.callSignature(call)
