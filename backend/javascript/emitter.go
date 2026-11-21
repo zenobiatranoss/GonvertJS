@@ -4242,6 +4242,40 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 		}
 	}
 
+	// A channel keeps the same value when its direction is narrowed.
+	if _, ok := gotypesstd.Unalias(target).Underlying().(*gotypesstd.Chan); ok {
+		if source := e.analyzedType(call.Args[0]); source != nil {
+			if _, ok := gotypesstd.Unalias(source).Underlying().(*gotypesstd.Chan); ok {
+				return e.emitExpr(call.Args[0])
+			}
+		}
+	}
+
+	// Go 1.20 lets a slice be converted to an array or a pointer to an array of
+	// the same element type. The pointer keeps a view onto the slice's storage,
+	// while the array value takes its own copy of the elements.
+	if array, pointer, ok := sliceToArrayTarget(target); ok {
+		if source := e.analyzedType(call.Args[0]); source != nil {
+			if slice, ok := gotypesstd.Unalias(source).Underlying().(*gotypesstd.Slice); ok && gotypesstd.Identical(slice.Elem(), array.Elem()) {
+				helper := "go2jsSliceToArray"
+				if pointer {
+					helper = "go2jsSliceToArrayPointer"
+				}
+
+				e.needsRuntime = true
+				e.write(helper)
+				e.write("(")
+				if err := e.emitExpr(call.Args[0]); err != nil {
+					return err
+				}
+				e.write(", ")
+				e.write(strconv.FormatInt(array.Len(), 10))
+				e.write(")")
+				return nil
+			}
+		}
+	}
+
 	// A named type and the type it is built on are the same shape, so a
 	// conversion between them, and between slices, maps and arrays that agree,
 	// is the value it was given. A thirty two bit number gets no such courtesy:
