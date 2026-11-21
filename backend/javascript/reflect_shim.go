@@ -306,6 +306,71 @@ function go2jsUnsafeRunOffset(value) {
 	return box === null ? 0 : box.offset;
 }
 
+function go2jsUnsafeTarget(value) {
+	const box = go2jsUnsafeBox(value);
+
+	if (box !== null) {
+		return box.pointer;
+	}
+
+	if (value !== null && value !== undefined && go2jsPointerAccessor(value, go2jsPointerGet)) {
+		return value[go2jsPointerGet]();
+	}
+
+	return value;
+}
+
+function go2jsUnsafeRunBytes(value) {
+	const run = go2jsUnsafeRun(value);
+
+	if (run === null || run === undefined) {
+		return null;
+	}
+
+	const bytes = typeof run === "string" ? go2jsStringToBytes(run) : go2jsToArray(run);
+
+	return bytes.slice(go2jsUnsafeRunOffset(value));
+}
+
+function go2jsUnsafeSlice(pointer, length) {
+	const count = Math.max(0, Math.trunc(Number(length)));
+	const run = go2jsUnsafeRunBytes(pointer);
+
+	if (run !== null) {
+		return run.slice(0, count);
+	}
+
+	const target = go2jsUnsafeTarget(pointer);
+	const out = [];
+
+	for (let index = 0; index < count; index++) {
+		out.push(target);
+	}
+
+	return out;
+}
+
+function go2jsUnsafeString(pointer, length) {
+	return go2jsBytesToString(go2jsUnsafeSlice(pointer, length));
+}
+
+function go2jsUnsafeSliceData(value) {
+	const run = go2jsToArray(value);
+
+	if (run.length === 0) {
+		return null;
+	}
+
+	return go2jsUnsafePointer(go2jsPtr(
+		() => run[0],
+		next => { run[0] = next; }
+	), () => run, 0);
+}
+
+function go2jsUnsafeStringData(value) {
+	return go2jsUnsafeSliceData(go2jsStringToBytes(go2jsRawText(value)));
+}
+
 // go2jsReflectHeaderFromUnsafe builds one of the two reflect header structs
 // from the address of a slice or a string. The address token lets a program
 // hand the data field back to unsafe.Pointer and recover the same run.
