@@ -1076,6 +1076,18 @@ function go2jsStructCopy(value) {
 		});
 	}
 
+	// An anonymous struct keeps the types of its embedded fields here, since
+	// it has no constructor to carry them. A copy loses its promoted methods
+	// without them, so they travel with the copy.
+	if (Array.isArray(value.__go2js_struct_fields)) {
+		Object.defineProperty(copy, "__go2js_struct_fields", {
+			value: value.__go2js_struct_fields,
+			writable: true,
+			configurable: true,
+			enumerable: false
+		});
+	}
+
 	if (Array.isArray(value.__go2js_type_args)) {
 		Object.defineProperty(copy, "__go2js_type_args", {
 			value: value.__go2js_type_args,
