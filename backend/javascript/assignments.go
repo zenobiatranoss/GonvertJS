@@ -401,15 +401,19 @@ func (e *emitter) isAllBlank(lhs []ast.Expr) bool {
 	return true
 }
 
+func hasComplexAssignmentTarget(targets []ast.Expr) bool {
+	for _, target := range targets {
+		if _, ok := ast.Unparen(target).(*ast.Ident); !ok {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (e *emitter) emitParallelAssignment(stmt *ast.AssignStmt) (bool, error) {
 	if stmt == nil || len(stmt.Lhs) < 2 || len(stmt.Rhs) != len(stmt.Lhs) {
 		return false, nil
-	}
-
-	for _, lhs := range stmt.Lhs {
-		if index, ok := lhs.(*ast.IndexExpr); ok && e.isMapExpr(index.X) {
-			return false, nil
-		}
 	}
 
 	if e.hasBlankTarget(stmt.Lhs) {
@@ -419,7 +423,7 @@ func (e *emitter) emitParallelAssignment(stmt *ast.AssignStmt) (bool, error) {
 		return true, nil
 	}
 
-	if e.parallelAssignReusesTargets(stmt) || hasPointerTarget(stmt.Lhs) || e.targetUsesEarlierTarget(stmt) {
+	if e.parallelAssignReusesTargets(stmt) || hasComplexAssignmentTarget(stmt.Lhs) || hasPointerTarget(stmt.Lhs) || e.targetUsesEarlierTarget(stmt) {
 		e.statementContext = true
 
 		defer func() { e.statementContext = false }()
@@ -771,6 +775,32 @@ func (e *emitter) emitParallelAssignmentWithTemps(stmt *ast.AssignStmt) error {
 			continue
 		}
 
+		if index, isIndex := unparen(lhs).(*ast.IndexExpr); isIndex && e.isMapExpr(index.X) {
+			e.needsRuntime = true
+			e.write("go2jsMapSet(")
+
+			if err := e.emitExpr(index.X); err != nil {
+				return err
+			}
+
+			e.write(", ")
+			if err := e.emitMapKey(index.X, index.Index); err != nil {
+				return err
+			}
+
+			e.write(", ")
+			e.write(prefix)
+			e.write(strconv.Itoa(i))
+			e.write(");")
+			e.newline()
+
+			continue
+		}
+
+		if err := e.emitTargetIndexChecks([]ast.Expr{lhs}); err != nil {
+			return err
+		}
+
 		if fresh {
 			e.declare(ident.Name)
 			e.write(e.emitDeclarationKeyword())
@@ -881,24 +911,13 @@ func (e *emitter) splitTupleAssignment(stmt *ast.AssignStmt) *ast.BlockStmt {
 	temps := make([]ast.Expr, len(stmt.Lhs))
 	assignments := make([]ast.Stmt, 0, len(stmt.Lhs))
 	hoists := []ast.Stmt{}
-	assigned := map[string]bool{}
+	targets := make([]ast.Expr, len(stmt.Lhs))
 
 	for i, target := range stmt.Lhs {
-		if ident, ok := ast.Unparen(target).(*ast.Ident); ok {
-			assigned[ident.Name] = true
-		} else if star, ok := ast.Unparen(target).(*ast.StarExpr); ok && mentionsAny(star.X, assigned) {
-			name := e.nextTemp("ptr")
-			hoists = append(hoists, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(name)}, TokPos: star.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{star.X}})
+		targets[i] = e.hoistTupleTargetOperands(target, &hoists)
+	}
 
-			if e.exprOverride == nil {
-				e.exprOverride = map[ast.Expr]string{}
-			}
-
-			wrapper := &ast.ParenExpr{Lparen: star.X.Pos(), X: star.X, Rparen: star.X.End()}
-			e.exprOverride[wrapper] = name
-			target = &ast.StarExpr{Star: star.Star, X: wrapper}
-		}
-
+	for i, target := range targets {
 		if isBlankIdent(target) {
 			temps[i] = ast.NewIdent(blankIdentifier)
 			continue
@@ -928,6 +947,68 @@ func (e *emitter) splitTupleAssignment(stmt *ast.AssignStmt) *ast.BlockStmt {
 	return &ast.BlockStmt{Lbrace: stmt.Pos(), List: append(append(hoists, first), assignments...), Rbrace: stmt.End()}
 }
 
+// hoistTupleTargetOperands gives the operands that Go evaluates before the
+// right-hand side a name of their own. The assignments that follow then reuse
+// those names instead of running a call or a receive a second time.
+func (e *emitter) hoistTupleTargetOperands(target ast.Expr, hoists *[]ast.Stmt) ast.Expr {
+	switch place := target.(type) {
+	case *ast.ParenExpr:
+		copy := *place
+		copy.X = e.hoistTupleTargetOperands(place.X, hoists)
+		return &copy
+
+	case *ast.IndexExpr:
+		copy := *place
+		copy.X = e.hoistAssignmentOperand(place.X, hoists)
+		copy.Index = e.hoistAssignmentOperand(place.Index, hoists)
+		return &copy
+
+	case *ast.StarExpr:
+		copy := *place
+		copy.X = e.hoistAssignmentOperand(place.X, hoists)
+		return &copy
+
+	case *ast.SelectorExpr:
+		copy := *place
+		base := e.hoistTupleTargetOperands(place.X, hoists)
+
+		if e.isPointerOperand(place.X) || targetRunsSomething(place.X) {
+			base = e.hoistAssignmentOperand(base, hoists)
+		}
+
+		copy.X = base
+		return &copy
+	}
+
+	return target
+}
+
+func (e *emitter) hoistAssignmentOperand(expr ast.Expr, hoists *[]ast.Stmt) ast.Expr {
+	name := e.nextTemp("lhs")
+	temp := ast.NewIdent(name)
+
+	*hoists = append(*hoists, &ast.AssignStmt{
+		Lhs:    []ast.Expr{temp},
+		TokPos: expr.Pos(),
+		Tok:    token.DEFINE,
+		Rhs:    []ast.Expr{expr},
+	})
+
+	if e.analysis != nil {
+		if info, ok := e.analysis.Types[expr]; ok {
+			e.analysis.Types[temp] = info
+		}
+	}
+
+	if e.exprOverride == nil {
+		e.exprOverride = map[ast.Expr]string{}
+	}
+
+	e.exprOverride[temp] = name
+
+	return temp
+}
+
 func mentionsAny(expr ast.Expr, names map[string]bool) bool {
 	found := false
 
@@ -940,6 +1021,41 @@ func mentionsAny(expr ast.Expr, names map[string]bool) bool {
 	})
 
 	return found
+}
+
+func (e *emitter) isPointerOperand(expr ast.Expr) bool {
+	t := e.analyzedType(expr)
+	if t == nil {
+		return false
+	}
+
+	_, ok := gotypesstd.Unalias(t).Underlying().(*gotypesstd.Pointer)
+
+	return ok
+}
+
+// assignmentTargetOperands lists the operands Go evaluates before the values
+// are written: an index and its base, the pointer of a dereference, and the
+// base of a selector that reaches through a pointer.
+func (e *emitter) assignmentTargetOperands(target ast.Expr) []ast.Expr {
+	switch place := unparen(target).(type) {
+	case *ast.IndexExpr:
+		return []ast.Expr{place.X, place.Index}
+
+	case *ast.StarExpr:
+		return []ast.Expr{place.X}
+
+	case *ast.SelectorExpr:
+		operands := e.assignmentTargetOperands(place.X)
+
+		if e.isPointerOperand(place.X) || targetRunsSomething(place.X) {
+			operands = append(operands, place.X)
+		}
+
+		return operands
+	}
+
+	return nil
 }
 
 func (e *emitter) targetUsesEarlierTarget(stmt *ast.AssignStmt) bool {
@@ -955,14 +1071,14 @@ func (e *emitter) targetUsesEarlierTarget(stmt *ast.AssignStmt) bool {
 			continue
 		}
 
-		index, ok := lhs.(*ast.IndexExpr)
-		if !ok {
+		operands := e.assignmentTargetOperands(lhs)
+		if len(operands) == 0 {
 			continue
 		}
 
 		used := false
 
-		for _, part := range []ast.Expr{index.X, index.Index} {
+		for _, part := range operands {
 			ast.Inspect(part, func(n ast.Node) bool {
 				if ident, ok := n.(*ast.Ident); ok && assigned[ident.Name] {
 					used = true
@@ -992,12 +1108,7 @@ func (e *emitter) hoistTargetOperands(stmt *ast.AssignStmt, prefix string) ([]as
 	var hoisted []ast.Expr
 
 	for i, lhs := range stmt.Lhs {
-		index, ok := lhs.(*ast.IndexExpr)
-		if !ok {
-			continue
-		}
-
-		for j, part := range []ast.Expr{index.X, index.Index} {
+		for j, part := range e.assignmentTargetOperands(lhs) {
 			name := prefix + "t" + strconv.Itoa(i) + "_" + strconv.Itoa(j)
 
 			e.writeIndent()
