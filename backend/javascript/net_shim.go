@@ -27,6 +27,13 @@ var netPlainTypes = []string{
 var netConstants = map[string]string{
 	"IPv4len": "4",
 	"IPv6len": "16",
+
+	"FlagUp":           "go2jsNetFlags(1)",
+	"FlagBroadcast":    "go2jsNetFlags(2)",
+	"FlagLoopback":     "go2jsNetFlags(4)",
+	"FlagPointToPoint": "go2jsNetFlags(8)",
+	"FlagMulticast":    "go2jsNetFlags(16)",
+	"FlagRunning":      "go2jsNetFlags(32)",
 }
 
 var shimValueMethods = map[string]string{
@@ -38,6 +45,7 @@ var shimValueMethods = map[string]string{
 	"net.IP.IsLoopback":    "go2jsNetIPIsLoopback",
 	"net.IP.IsPrivate":     "go2jsNetIPIsPrivate",
 	"net.IPMask.String":    "go2jsNetIPMaskString",
+	"net.Flags.String":     "go2jsNetFlagsString",
 	"net.IPNet.String":     "go2jsNetIPNetString",
 	"net.IPNet.Contains":   "go2jsNetIPNetContains",
 	"net.IPAddr.String":    "go2jsNetIPAddrString",
@@ -333,7 +341,7 @@ function go2jsNetCIDRMask(ones, bits) {
 		return go2jsNetIPMask(wide);
 	}
 
-	return go2jsNetIPMask(go2jsNetParseCIDRMask(String(ones)));
+	return go2jsNetBytes(go2jsNetParseCIDRMask(String(ones)), 4);
 }
 
 function go2jsNetIPv4(a, b, c, d) {
@@ -528,6 +536,41 @@ function go2jsNetParseCIDR(text) {
 
 	return [go2jsNetIP(address), {ip: wide, mask: wideMask}, null];
 }
+
+function go2jsNetFlagsValue(value) {
+	if (value !== null && typeof value === "object" && typeof value.valueOf === "function") {
+		return Number(value.valueOf());
+	}
+
+	return Number(value);
+}
+
+function go2jsNetFlagsString(value) {
+	const number = go2jsNetFlagsValue(value);
+	const names = ["up", "broadcast", "loopback", "pointtopoint", "multicast", "running"];
+	const found = [];
+
+	for (let index = 0; index < names.length; index++) {
+		if ((number & (1 << index)) !== 0) {
+			found.push(names[index]);
+		}
+	}
+
+	return found.length === 0 ? "0" : found.join("|");
+}
+
+function go2jsNetFlags(value) {
+	return {
+		flags: Number(value),
+		__go2js_type_name: "net.Flags",
+		valueOf() {
+			return this.flags;
+		},
+		String() {
+			return go2jsNetFlagsString(this);
+		}
+	};
+}
 `
 }
 
@@ -553,8 +596,23 @@ func init() {
 		functions[name] = ""
 	}
 
-	stdlibFuncMaps["net"] = functions
-	supportedStdlibPackages["net"] = funcSet(functions)
+	if stdlibFuncMaps["net"] == nil {
+		stdlibFuncMaps["net"] = map[string]string{}
+	}
+
+	for name, helper := range functions {
+		if _, found := stdlibFuncMaps["net"][name]; !found {
+			stdlibFuncMaps["net"][name] = helper
+		}
+	}
+
+	if supportedStdlibPackages["net"] == nil {
+		supportedStdlibPackages["net"] = map[string]bool{}
+	}
+
+	for name := range stdlibFuncMaps["net"] {
+		supportedStdlibPackages["net"][name] = true
+	}
 
 	for name, value := range netTypes {
 		packageTypes["net."+name] = value
