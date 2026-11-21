@@ -25,6 +25,8 @@ func (e *emitter) emitAnonymousPromotedCall(call *ast.CallExpr, selector *ast.Se
 		return false, nil
 	}
 
+	_, pointerOperand := gotypes.Unalias(current).(*gotypes.Pointer)
+
 	if pointer, ok := gotypes.Unalias(current).(*gotypes.Pointer); ok {
 		current = pointer.Elem()
 	}
@@ -35,6 +37,7 @@ func (e *emitter) emitAnonymousPromotedCall(call *ast.CallExpr, selector *ast.Se
 
 	path := ""
 	index := selection.Index()
+	pointerPath := false
 
 	for _, step := range index[:len(index)-1] {
 		if pointer, ok := gotypes.Unalias(current).(*gotypes.Pointer); ok {
@@ -49,6 +52,17 @@ func (e *emitter) emitAnonymousPromotedCall(call *ast.CallExpr, selector *ast.Se
 		field := structure.Field(step)
 		path += "." + field.Name()
 		current = field.Type()
+
+		if _, ok := gotypes.Unalias(current).(*gotypes.Pointer); ok {
+			pointerPath = true
+		}
+	}
+
+	// A field reached through a pointer may be nil, and Go still takes the
+	// method from the type named there. Walking the field path would instead
+	// reach into nothing, so promotion is left to the runtime's type lookup.
+	if pointerPath {
+		return false, nil
 	}
 
 	saved := e.buf
@@ -70,7 +84,19 @@ func (e *emitter) emitAnonymousPromotedCall(call *ast.CallExpr, selector *ast.Se
 		e.promotionRewritten = map[*ast.SelectorExpr]bool{}
 	}
 
-	e.exprOverride[selector.X] = text + path
+	receiver := text + path
+
+	// A value method reached through a pointer reads its receiver out of a
+	// pointer. A named scalar field is already a plain JavaScript value, so it
+	// has to be boxed for that read the way an addressable Go field is.
+	_, scalarReceiver := gotypes.Unalias(current).Underlying().(*gotypes.Basic)
+
+	if pointerOperand && scalarReceiver {
+		e.needsRuntime = true
+		receiver = "go2jsPtr(() => " + receiver + ", value => " + receiver + " = value)"
+	}
+
+	e.exprOverride[selector.X] = receiver
 	e.promotionRewritten[selector] = true
 
 	err = e.emitExpr(call)
