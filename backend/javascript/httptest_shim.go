@@ -279,6 +279,12 @@ func init() {
 	stdlibPkgAliases["net/http/httptest"] = []string{"httptest"}
 	supportedStdlibPackages["net/http/httptest"] = funcSet(httptestFuncs)
 
+	// Constants are looked up by the name the program imports the package under,
+	// so the short name has to name the same address as the full import path.
+	if _, found := packageConstants["httptest.DefaultRemoteAddr"]; !found {
+		packageConstants["httptest.DefaultRemoteAddr"] = `"1.2.3.4"`
+	}
+
 	for name := range httptestTypes {
 		packageTypes["net/http/httptest."+name] = httptestTypes[name]
 	}
