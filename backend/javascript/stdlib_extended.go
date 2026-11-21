@@ -6678,7 +6678,7 @@ function go2jsTimeParseExtraError(layout, value, extra) {
 // itself what it says and whether it is the condition a sentinel names, which
 // is what an error of a path carrying one is unwrapped to and matched against.
 function ErrnoError(value) {
-	return go2jsErrorMessage(value);
+	return go2jsErrnoText(value);
 }
 
 function ErrnoIs(value, target) {

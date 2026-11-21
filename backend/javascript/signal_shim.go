@@ -8,6 +8,14 @@ import "strconv"
 // A program that waits on such a channel has to stay alive until then, so a
 // registered channel keeps the event loop of the host from running dry.
 
+var namedPackageConversions = map[string]string{
+	"syscall.Signal": "go2jsSignalValue",
+}
+
+var namedPackageScalarValues = map[string]string{
+	"syscall.Signal": "go2jsSignalNumberOf",
+}
+
 var signalFuncs = map[string]string{
 	"Notify":        "go2jsSignalNotify",
 	"Stop":          "go2jsSignalStop",
@@ -44,11 +52,17 @@ func init() {
 		functions[name] = value
 	}
 
-	stdlibFuncMaps["syscall"] = map[string]string{
-		"Kill":   "go2jsSyscallKill",
-		"Getpid": "go2jsSyscallGetpid",
+	if stdlibFuncMaps["syscall"] == nil {
+		stdlibFuncMaps["syscall"] = map[string]string{}
 	}
-	supportedStdlibPackages["syscall"] = funcSet(stdlibFuncMaps["syscall"])
+	stdlibFuncMaps["syscall"]["Kill"] = "go2jsSyscallKill"
+	stdlibFuncMaps["syscall"]["Getpid"] = "go2jsSyscallGetpid"
+
+	if supportedStdlibPackages["syscall"] == nil {
+		supportedStdlibPackages["syscall"] = map[string]bool{}
+	}
+	supportedStdlibPackages["syscall"]["Kill"] = true
+	supportedStdlibPackages["syscall"]["Getpid"] = true
 
 	stdlibFuncMaps["os/signal"] = functions
 	supportedStdlibPackages["os/signal"] = funcSet(functions)

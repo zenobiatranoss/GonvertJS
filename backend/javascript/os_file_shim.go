@@ -179,6 +179,54 @@ const go2jsErrnoMessages = new Map([
 	["ENOTTY", "inappropriate ioctl for device"]
 ]);
 
+const go2jsErrnoNumberMessages = new Map([
+	[1, "operation not permitted"],
+	[2, "no such file or directory"],
+	[3, "no such process"],
+	[4, "interrupted system call"],
+	[5, "input/output error"],
+	[6, "no such device or address"],
+	[7, "argument list too long"],
+	[8, "exec format error"],
+	[9, "bad file descriptor"],
+	[10, "no child processes"],
+	[11, "resource temporarily unavailable"],
+	[12, "cannot allocate memory"],
+	[13, "permission denied"],
+	[14, "bad address"],
+	[16, "device or resource busy"],
+	[17, "file exists"],
+	[18, "invalid cross-device link"],
+	[19, "no such device"],
+	[20, "not a directory"],
+	[21, "is a directory"],
+	[22, "invalid argument"],
+	[23, "too many open files in system"],
+	[24, "too many open files"],
+	[25, "inappropriate ioctl for device"],
+	[27, "file too large"],
+	[28, "no space left on device"],
+	[30, "read-only file system"],
+	[31, "too many links"],
+	[32, "broken pipe"],
+	[36, "file name too long"],
+	[39, "directory not empty"],
+	[40, "too many levels of symbolic links"]
+]);
+
+function go2jsErrnoText(value) {
+	const inner = go2jsUnwrap(value);
+
+	if (inner instanceof Error) {
+		return inner.message;
+	}
+
+	const number = Number(inner);
+	const named = go2jsErrnoNumberMessages.get(number);
+
+	return named === undefined ? "errno " + String(number) : named;
+}
+
 // An error the host reports is written as an error of a path: what was being
 // done, which path, and the condition that ended it, which is what a Go program
 // reading one is given. An error of a link is told of two names rather than one,
