@@ -572,10 +572,10 @@ What the 30 that fail are, grouped by cause:
 | Stack liveness and stack objects | 3 | No — there is no Go stack |
 | Linker tests (`linkobj`, `linkx_run`, ...) | 3 | No — they need the Go toolchain's object files |
 | Too slow — 64-bit integer arithmetic goes through `BigInt` | 4 | Partly (performance work) |
-| Real gaps (nil embedded pointers, methods promoted through anonymous structs, invalid UTF-8 string literals, and `reflect.MakeFunc`) | 15 | Yes |
+| Real gaps (nil embedded pointers, methods promoted through anonymous structs, and `reflect.MakeFunc`) | 14 | Yes |
 
 So **11 of the 30 failures are things a JavaScript target cannot do by design**,
-and the other 19 are within reach. Read that way: of the 127 programs a
+and the other 18 are within reach. Read that way: of the 127 programs a
 transpiler can in principle run, go2js runs about **85%**.
 
 What this number is **not**: it is not "78% of Go programs work". These tests
