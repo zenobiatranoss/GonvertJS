@@ -18,7 +18,7 @@ covered column is not by itself a promise that it compiles.
 | binary (`encoding/binary`) | 22      | 22    | 100  % | none |
 | bits         | 0       | 0     | 0    % | none |
 | bufio        | 25      | 25    | 100  % | none |
-| bytes        | 61      | 64    | 95   % | ToLowerSpecial, ToTitleSpecial, ToUpperSpecial |
+| bytes        | 64      | 64    | 100  % | none |
 | cmp          | 4       | 4     | 100  % | none |
 | color        | 0       | 0     | 0    % | none |
 | container/heap | 6       | 6     | 100  % | none |
@@ -71,7 +71,7 @@ covered column is not by itself a promise that it compiles.
 | slices       | 40      | 40    | 100  % | none |
 | sort         | 22      | 22    | 100  % | none |
 | strconv      | 38      | 38    | 100  % | none |
-| strings      | 57      | 60    | 95   % | ToLowerSpecial, ToTitleSpecial, ToUpperSpecial |
+| strings      | 60      | 60    | 100  % | none |
 | sync         | 12      | 12    | 100  % | none |
 | syscall      | 2186    | 2186  | 100  % | none |
 | tabwriter    | 0       | 0     | 0    % | none |
@@ -86,4 +86,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4226 of 4241 package-level exported names (99%) covered across 74 packages.**
+**Total: 4232 of 4241 package-level exported names (99%) covered across 74 packages.**
