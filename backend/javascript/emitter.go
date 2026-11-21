@@ -3920,6 +3920,22 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 				return nil
 			}
 
+			if fields := unsafeStructFieldsExpression(pointer.Elem()); fields != "" {
+				e.needsRuntime = true
+				e.write("go2jsReinterpretStruct(")
+				e.write(strconv.Quote(goTypeName(pointer.Elem())))
+				e.write(", ")
+				e.write(fields)
+				e.write(", go2jsUnsafePointerTarget(")
+
+				if err := e.emitUnsafePointerExpression(call.Args[0]); err != nil {
+					return err
+				}
+
+				e.write("))")
+				return nil
+			}
+
 			e.needsRuntime = true
 			e.write("go2jsUnsafePointerTarget(")
 
