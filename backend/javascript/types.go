@@ -6,6 +6,30 @@ import (
 	"go/types"
 )
 
+// goTypeIsZeroSized reports whether a type occupies no storage. Go lets every
+// value of such a type share one address, and the runtime answers for that with
+// a canonical pointer rather than a fresh allocation.
+func goTypeIsZeroSized(t types.Type) (zero bool) {
+	if t == nil {
+		return false
+	}
+
+	// Go's size model refuses a type parameter before it is instantiated, and
+	// that is not a question about zero-sized storage, so it is answered no.
+	defer func() {
+		if recover() != nil {
+			zero = false
+		}
+	}()
+
+	sizes := types.SizesFor("gc", "amd64")
+	if sizes == nil {
+		return false
+	}
+
+	return sizes.Sizeof(types.Unalias(t)) == 0
+}
+
 func isIntegerType(t types.Type) bool {
 	if t == nil {
 		return false
