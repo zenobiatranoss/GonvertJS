@@ -11433,6 +11433,22 @@ function go2jsZeroValue(type) {
 	}
 }
 
+function go2jsNilMethodReceiver(receiver) {
+	if (receiver === null || receiver === undefined) {
+		return true;
+	}
+
+	if (receiver.__go2js_typed_nil === true) {
+		return true;
+	}
+
+	return receiver.__go2js_pointer === true && receiver[go2jsPointerGet]() === null;
+}
+
+function go2jsNilValueMethodFault(qualified, short, method) {
+	throw go2jsRuntimeFault("value method " + qualified + "." + method + " called using nil *" + short + " pointer");
+}
+
 function go2jsPanic(value) {
 	const error = value instanceof Error ? value : new Error(go2jsStringify(value));
 

@@ -61,6 +61,44 @@ func (e *emitter) emitMethodSignature(key string, fn *ast.FuncDecl) {
 	e.newline()
 }
 
+// methodReceiverNames gives the name Go uses for a method's receiver in a
+// diagnostic, both qualified by its package and on its own.
+func (e *emitter) methodReceiverNames(fn *ast.FuncDecl, fallback string) (string, string) {
+	if e.analysis == nil || fn == nil || fn.Name == nil {
+		return fallback, fallback
+	}
+
+	method, ok := e.analysis.Defs[fn.Name].(*gotypesstd.Func)
+	if !ok {
+		return fallback, fallback
+	}
+
+	signature, ok := method.Type().(*gotypesstd.Signature)
+	if !ok || signature.Recv() == nil {
+		return fallback, fallback
+	}
+
+	t := gotypesstd.Unalias(signature.Recv().Type())
+
+	if pointer, ok := t.(*gotypesstd.Pointer); ok {
+		t = pointer.Elem()
+	}
+
+	named, ok := gotypesstd.Unalias(t).(*gotypesstd.Named)
+	if !ok || named.Obj() == nil {
+		return fallback, fallback
+	}
+
+	short := named.Obj().Name()
+	qualified := short
+
+	if pkg := named.Obj().Pkg(); pkg != nil && pkg.Name() != "" {
+		qualified = pkg.Name() + "." + short
+	}
+
+	return qualified, short
+}
+
 type interfaceMethodSignature struct {
 	name      string
 	signature string
