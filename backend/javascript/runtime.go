@@ -7062,7 +7062,50 @@ function go2jsRegisteredMethod(typeName, method) {
 	return null;
 }
 
-function go2jsMethodValue(receiver, method, copyReceiver) {
+// go2jsRegisteredMethodBinding finds the table entry for a method and says
+// whether it wants a pointer as its receiver. A type held through an interface
+// may be named with a pointer even when the method itself belongs to the value,
+// so the pointer is only looked through when the method asks for it.
+function go2jsRegisteredMethodBinding(typeName, method) {
+	const names = go2jsTypeNameCandidates(typeName);
+
+	if (typeof typeName === "string" && typeName.startsWith("*")) {
+		for (const bare of go2jsTypeNameCandidates(typeName.slice(1))) {
+			if (names.indexOf(bare) < 0) {
+				names.push(bare);
+			}
+		}
+	}
+
+	for (const candidate of names) {
+		const key = candidate + "." + method;
+
+		if (go2jsPointerMethods.has(key) && typeof go2jsMethodTable[key] === "function") {
+			return {fn: go2jsMethodTable[key], pointer: true};
+		}
+	}
+
+	for (const candidate of names) {
+		const key = candidate + "." + method;
+		const fn = go2jsMethodTable[key];
+
+		if (typeof fn === "function") {
+			return {fn: fn, pointer: false};
+		}
+	}
+
+	return null;
+}
+
+function go2jsMethodValue(receiver, method, copyReceiver, declaredType) {
+	const nilBinding = receiver === null || receiver === undefined
+		? go2jsRegisteredMethodBinding(declaredType, method)
+		: null;
+
+	if (nilBinding !== null && nilBinding.pointer) {
+		return (...args) => go2jsCallNow(nilBinding.fn, null, [receiver, ...args]);
+	}
+
 	if (receiver === null || receiver === undefined) {
 		throw new TypeError("method value on nil receiver");
 	}
@@ -7078,6 +7121,31 @@ function go2jsMethodValue(receiver, method, copyReceiver) {
 			}
 
 			throw new TypeError("method value on nil interface");
+		}
+
+		const interfaceType = typeof receiver.type === "string" && receiver.type !== ""
+			? receiver.type
+			: declaredType;
+		const binding = go2jsRegisteredMethodBinding(interfaceType, method);
+
+		if (binding !== null) {
+			let bound = target;
+
+			if (!binding.pointer) {
+				if (bound.__go2js_pointer === true) {
+					bound = go2jsDeref(bound);
+
+					if (bound === null || bound === undefined) {
+						throw new TypeError("method value on nil pointer");
+					}
+				}
+
+				if (copyReceiver) {
+					bound = go2jsCloneValue(bound);
+				}
+			}
+
+			return (...args) => go2jsCallNow(binding.fn, null, [bound, ...args]);
 		}
 
 		if (target.__go2js_pointer === true) {
@@ -7096,6 +7164,28 @@ function go2jsMethodValue(receiver, method, copyReceiver) {
 		}
 
 		return (...args) => go2jsCallNow(fn, captured, args);
+	}
+
+	const binding = go2jsRegisteredMethodBinding(declaredType, method);
+
+	if (binding !== null) {
+		let bound = receiver;
+
+		if (!binding.pointer) {
+			if (bound.__go2js_pointer === true) {
+				bound = go2jsDeref(bound);
+
+				if (bound === null || bound === undefined) {
+					throw new TypeError("method value on nil pointer");
+				}
+			}
+
+			if (copyReceiver) {
+				bound = go2jsCloneValue(bound);
+			}
+		}
+
+		return (...args) => go2jsCallNow(binding.fn, null, [bound, ...args]);
 	}
 
 	let target = receiver;
@@ -7609,6 +7699,12 @@ function go2jsRunSync(body) {
 const go2jsMethodTable = Object.create(null);
 const go2jsMethodResults = Object.create(null);
 
+// go2jsPointerMethods holds the table entries whose receiver is a pointer, so a
+// method reached through an interface is handed the pointer rather than the
+// value it points at. A named type and the pointer to it both register under
+// the name of the type, and only this set tells their receivers apart.
+const go2jsPointerMethods = new Set();
+
 // A set of query values is a map, so what it holds is read and written as one,
 // and what the language asks of it is answered from there.
 go2jsRegisterMethod("Values.Get", go2jsURLValuesGet);
@@ -8029,6 +8125,11 @@ function go2jsRegisterMethod(name, fn, results) {
 	if (typeof results === "number") {
 		go2jsMethodResults[name] = results;
 	}
+}
+
+function go2jsRegisterPointerMethod(name, fn, results) {
+	go2jsRegisterMethod(name, fn, results);
+	go2jsPointerMethods.add(name);
 }
 
 function go2jsRegisterStructFormat(name, fields) {
@@ -8557,16 +8658,21 @@ function* go2jsInterfaceCall(value, method, ...args) {
 		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 	}
 
-	if (typeof value.type === "string" && target.__go2js_pointer === true) {
-		const key = value.type.startsWith("*")
-			? value.type.slice(1) + "." + method
-			: value.type + "." + method;
-		const registered = go2jsMethodTable[key];
+	if (typeof value.type === "string") {
+		const binding = go2jsRegisteredMethodBinding(value.type, method);
 
 		// A method reached through the table is a wrapper that takes the value
-		// it works on as its first argument, so that is how it is called here.
-		if (typeof registered === "function") {
-			return yield* go2jsCall(registered, null, [target, ...args]);
+		// it works on as its first argument. A pointer method wants the pointer
+		// itself, while a value method reached through a pointer reads through
+		// it first.
+		if (binding !== null) {
+			let receiver = target;
+
+			if (!binding.pointer && receiver.__go2js_pointer === true) {
+				receiver = go2jsDeref(receiver);
+			}
+
+			return yield* go2jsCall(binding.fn, null, [receiver, ...args]);
 		}
 	}
 
