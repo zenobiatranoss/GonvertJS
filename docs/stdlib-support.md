@@ -28,14 +28,14 @@ covered column is not by itself a promise that it compiles.
 | crc64        | 0       | 0     | 0    % | none |
 | crypto/hmac  | 2       | 2     | 100  % | none |
 | crypto/md5   | 4       | 4     | 100  % | none |
-| crypto/rand  | 2       | 5     | 40   % | Int, Prime, Text |
+| crypto/rand  | 5       | 5     | 100  % | none |
 | crypto/sha1  | 4       | 4     | 100  % | none |
 | crypto/sha256 | 7       | 7     | 100  % | none |
 | crypto/sha512 | 13      | 13    | 100  % | none |
 | csv (`encoding/csv`) | 9       | 9     | 100  % | none |
 | debug (`runtime/debug`) | 19      | 19    | 100  % | none |
 | ebiten       | 0       | 0     | 0    % | none |
-| encoding     | 0       | 6     | 0    % | BinaryAppender, BinaryMarshaler, BinaryUnmarshaler, TextAppender, TextMarshaler, TextUnmarshaler |
+| encoding     | 6       | 6     | 100  % | none |
 | encoding/hex | 14      | 14    | 100  % | none |
 | errors       | 6       | 6     | 100  % | none |
 | exec         | 0       | 0     | 0    % | none |
@@ -79,11 +79,11 @@ covered column is not by itself a promise that it compiles.
 | testing      | 27      | 27    | 100  % | none |
 | text/tabwriter | 9       | 9     | 100  % | none |
 | text/template | 16      | 16    | 100  % | none |
-| time         | 72      | 73    | 98   % | LoadLocationFromTZData |
+| time         | 73      | 73    | 100  % | none |
 | unicode      | 291     | 291   | 100  % | none |
 | unicode/utf16 | 7       | 7     | 100  % | none |
 | unsafe       | 5       | 9     | 55   % | Slice, SliceData, String, StringData |
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4216 of 4241 package-level exported names (99%) covered across 74 packages.**
+**Total: 4226 of 4241 package-level exported names (99%) covered across 74 packages.**
