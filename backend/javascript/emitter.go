@@ -1180,6 +1180,7 @@ func runtimeSourceParts() []string {
 		debugRuntimeSource(),
 		mathBitsRuntimeSource(),
 		mathBigRuntimeSource(),
+		mathBigGeneratedRuntimeSource(),
 		slogRuntimeSource(),
 		slogHandlerRuntimeSource(),
 		slogLoggerRuntimeSource(),
