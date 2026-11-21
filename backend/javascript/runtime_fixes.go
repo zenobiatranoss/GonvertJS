@@ -121,16 +121,20 @@ function* go2jsInterfaceCall(value, method, ...args) {
 		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 	}
 
-	if (typeof value.type === "string" && target.__go2js_pointer === true) {
-		const key = value.type.startsWith("*")
-			? value.type.slice(1) + "." + method
-			: value.type + "." + method;
-		const registered = go2jsMethodTable[key];
+	if (typeof value.type === "string") {
+		const binding = go2jsRegisteredMethodBinding(value.type, method);
 
-		// A method reached through the table is a wrapper that takes the value
-		// it works on as its first argument, so that is how it is called here.
-		if (typeof registered === "function") {
-			return yield* go2jsCall(registered, null, [target, ...args]);
+		// A method reached through the table takes its receiver as the first
+		// argument. A pointer method wants the pointer, while a value method
+		// reached through one reads the value it points at.
+		if (binding !== null) {
+			let receiver = target;
+
+			if (!binding.pointer && receiver.__go2js_pointer === true) {
+				receiver = go2jsDeref(receiver);
+			}
+
+			return yield* go2jsCall(binding.fn, null, [receiver, ...args]);
 		}
 	}
 
