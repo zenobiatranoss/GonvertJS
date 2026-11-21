@@ -85,9 +85,39 @@ func (e *emitter) scalarNamedMethodAnswers(fn *gotypesstd.Func, typeName, method
 	return runtimeHelperNames()[scalarNamedMethodName(typeName, method)]
 }
 
+func namedPackageConversion(named *gotypesstd.Named) string {
+	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return ""
+	}
+
+	return namedPackageConversions[named.Obj().Pkg().Name()+"."+named.Obj().Name()]
+}
+
+func namedPackageScalarValueConversion(value gotypesstd.Type) string {
+	named, ok := gotypesstd.Unalias(value).(*gotypesstd.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return ""
+	}
+
+	return namedPackageScalarValues[named.Obj().Pkg().Name()+"."+named.Obj().Name()]
+}
+
 func (e *emitter) emitNamedConversion(call *ast.CallExpr, named *gotypesstd.Named, typeName *gotypesstd.TypeName) error {
 	if call == nil || len(call.Args) == 0 {
 		return fmt.Errorf("unsupported conversion")
+	}
+
+	if helper := namedPackageConversion(named); helper != "" {
+		e.needsRuntime = true
+		e.write(helper)
+		e.write("(")
+
+		if err := e.emitExpr(call.Args[0]); err != nil {
+			return err
+		}
+
+		e.write(")")
+		return nil
 	}
 
 	if signature, ok := namedFuncType(named); ok {
