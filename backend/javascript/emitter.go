@@ -1187,6 +1187,7 @@ func runtimeSourceParts() []string {
 		slogHandlerRuntimeSource(),
 		slogLoggerRuntimeSource(),
 		httptestRuntimeSource(),
+		httptestGeneratedRuntimeSource(),
 		netRuntimeSource(),
 		netGeneratedRuntimeSource(),
 		templateRuntimeSource(),
