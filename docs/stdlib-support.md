@@ -59,7 +59,7 @@ covered column is not by itself a promise that it compiles.
 | math/big     | 1       | 25    | 4    % | Above, Accuracy, AwayFromZero, Below, ErrNaN, Exact, Float, Int, Jacobi, MaxBase, MaxExp, MaxPrec, … |
 | math/bits    | 50      | 50    | 100  % | none |
 | math/rand    | 23      | 23    | 100  % | none |
-| net          | 11      | 102   | 10   % | Addr, AddrError, Buffers, Conn, DNSConfigError, DNSError, DefaultResolver, Dial, DialIP, DialTCP, DialTimeout, DialUDP, … |
+| net          | 102     | 102   | 100  % | none |
 | net/http/httptest | 4       | 9     | 44   % | DefaultRemoteAddr, NewServer, NewTLSServer, NewUnstartedServer, Server |
 | os           | 118     | 118   | 100  % | none |
 | os/exec      | 9       | 9     | 100  % | none |
@@ -87,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 3997 of 4241 package-level exported names (94%) covered across 75 packages.**
+**Total: 4088 of 4241 package-level exported names (96%) covered across 75 packages.**
