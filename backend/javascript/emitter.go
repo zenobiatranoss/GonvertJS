@@ -3083,6 +3083,13 @@ func (e *emitter) emitTopLevelVarDecl(decl *ast.GenDecl) error {
 			e.write(";")
 			e.newline()
 
+			// One expression may stand for all the names at once, in which case
+			// the deferred initializer below writes every name together.
+			if e.multiValueSpec(valueSpec) {
+				initialized = true
+				continue
+			}
+
 			// A variable declared without a value is not left empty: it holds
 			// the zero value of its type, which is what Go gives it.
 			if i >= len(valueSpec.Values) {
@@ -3115,6 +3122,32 @@ func (e *emitter) emitTopLevelVarDecl(decl *ast.GenDecl) error {
 	for _, spec := range decl.Specs {
 		valueSpec, ok := spec.(*ast.ValueSpec)
 		if !ok {
+			continue
+		}
+
+		if e.multiValueSpec(valueSpec) {
+			e.writeIndent()
+			e.write("go2jsDeferInit(function* () {")
+			e.newline()
+			e.indent++
+			e.writeIndent()
+			e.write(e.blankDestructuringPattern(valueSpecTargets(valueSpec)))
+			e.write(" = ")
+
+			if err := e.emitMultiReturnExpr(valueSpec.Values[0]); err != nil {
+				e.indent--
+				return err
+			}
+
+			e.write(";")
+			e.newline()
+			e.indent--
+			e.writeIndent()
+			e.write("}, ")
+			e.write(strconv.Itoa(e.initializerRank(valueSpec.Names[0])))
+			e.write(");")
+			e.newline()
+
 			continue
 		}
 
@@ -3185,6 +3218,27 @@ func (e *emitter) emitValueDecl(decl *ast.GenDecl) error {
 
 	if e.topLevelVars() {
 		return e.emitTopLevelVarDecl(decl)
+	}
+
+	// One expression standing for several names declares them together, the
+	// same way a short declaration from a multi-value call does.
+	if len(decl.Specs) == 1 {
+		if valueSpec, ok := decl.Specs[0].(*ast.ValueSpec); ok && e.multiValueSpec(valueSpec) {
+			targets := valueSpecTargets(valueSpec)
+			e.writeIndent()
+			e.write(e.emitDeclarationKeyword())
+			e.declareNonBlank(targets)
+			e.write(e.blankDestructuringPattern(targets))
+			e.write(" = ")
+
+			if err := e.emitMultiReturnExpr(valueSpec.Values[0]); err != nil {
+				return err
+			}
+
+			e.write(";")
+			e.newline()
+			return nil
+		}
 	}
 
 	e.writeIndent()
