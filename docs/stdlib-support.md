@@ -83,8 +83,8 @@ covered column is not by itself a promise that it compiles.
 | time         | 73      | 73    | 100  % | none |
 | unicode      | 291     | 291   | 100  % | none |
 | unicode/utf16 | 7       | 7     | 100  % | none |
-| unsafe       | 5       | 9     | 55   % | Slice, SliceData, String, StringData |
+| unsafe       | 9       | 9     | 100  % | none |
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4237 of 4241 package-level exported names (99%) covered across 75 packages.**
+**Total: 4241 of 4241 package-level exported names (100%) covered across 75 packages.**
