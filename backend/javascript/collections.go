@@ -699,6 +699,43 @@ function go2jsSliceView(data, offset, length, capacity) {
 	return proxy;
 }
 
+function go2jsSliceArrayState(value, length) {
+	const state = typeof go2jsSliceState === "function" ? go2jsSliceState(value) : null;
+	const have = state === null ? 0 : state.length;
+	const want = Math.trunc(Number(length));
+
+	if (have < want) {
+		go2jsPanic(go2jsWrapError("runtime error: cannot convert slice with length %d to array or pointer to array with length %d", have, want));
+	}
+
+	return state;
+}
+
+function go2jsSliceToArrayPointer(value, length) {
+	const want = Math.trunc(Number(length));
+	const state = go2jsSliceArrayState(value, want);
+
+	if (go2jsIsNil(value)) {
+		return null;
+	}
+
+	const view = state === null ? null : go2jsSliceView(state.data, state.offset, want, want);
+
+	return go2jsPtr(() => view);
+}
+
+function go2jsSliceToArray(value, length) {
+	const want = Math.trunc(Number(length));
+	const state = go2jsSliceArrayState(value, want);
+	const out = [];
+
+	for (let index = 0; index < want; index++) {
+		out.push(go2jsStructFieldCopy(state === null ? undefined : state.data[state.offset + index]));
+	}
+
+	return go2jsMarkArray(out);
+}
+
 function go2jsSliceState(value) {
 	if (value === null || value === undefined) {
 		return null;
