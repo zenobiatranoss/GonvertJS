@@ -48,7 +48,7 @@ covered column is not by itself a promise that it compiles.
 | hash/crc64   | 8       | 8     | 100  % | none |
 | hash/fnv     | 6       | 6     | 100  % | none |
 | html         | 2       | 2     | 100  % | none |
-| http (`net/http`) | 109     | 184   | 59   % | AllowQuerySemicolons, CanonicalHeaderKey, CloseNotifier, ConnState, CookieJar, DefaultTransport, DetectContentType, Dir, ErrAbortHandler, ErrBodyNotAllowed, ErrBodyReadAfterClose, ErrContentLength, … |
+| http (`net/http`) | 184     | 184   | 100  % | none |
 | io           | 52      | 52    | 100  % | none |
 | io/fs        | 45      | 45    | 100  % | none |
 | json (`encoding/json`) | 25      | 25    | 100  % | none |
@@ -87,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4088 of 4241 package-level exported names (96%) covered across 75 packages.**
+**Total: 4163 of 4241 package-level exported names (98%) covered across 75 packages.**
