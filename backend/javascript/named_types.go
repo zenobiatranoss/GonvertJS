@@ -864,14 +864,27 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 
 	if _, pointer := receiver.Type.(*ast.StarExpr); pointer {
 		e.write("go2jsRegisterPointerMethod(")
+		e.write(strconv.Quote(typeName + "." + fn.Name.Name))
+		e.write(", ")
+		e.write(scalarNamedMethodName(typeName, fn.Name.Name))
+		e.write(");")
 	} else {
-		e.write("go2jsRegisterMethod(")
-	}
+		qualified, short := e.methodReceiverNames(fn, typeName)
 
-	e.write(strconv.Quote(typeName + "." + fn.Name.Name))
-	e.write(", ")
-	e.write(scalarNamedMethodName(typeName, fn.Name.Name))
-	e.write(");")
+		e.write("go2jsRegisterMethod(")
+		e.write(strconv.Quote(typeName + "." + fn.Name.Name))
+		e.write(", function*(receiver, ...args) { if (go2jsNilMethodReceiver(receiver)) { go2jsNilValueMethodFault(")
+		e.write(strconv.Quote(qualified))
+		e.write(", ")
+		e.write(strconv.Quote(short))
+		e.write(", ")
+		e.write(strconv.Quote(fn.Name.Name))
+		e.write("); } return yield* ")
+		e.write(scalarNamedMethodName(typeName, fn.Name.Name))
+		e.write("(receiver, ...args); }, ")
+		e.write(strconv.Itoa(methodResultCount(fn)))
+		e.write(");")
+	}
 	e.newline()
 	e.emitMethodSignature(typeName+"."+fn.Name.Name, fn)
 
@@ -1444,14 +1457,27 @@ func (e *emitter) emitNamedAggregateFuncDecl(fn *ast.FuncDecl) (bool, error) {
 
 	if _, pointer := receiver.Type.(*ast.StarExpr); pointer {
 		e.write("go2jsRegisterPointerMethod(")
+		e.write(strconv.Quote(typeName + "." + fn.Name.Name))
+		e.write(", ")
+		e.write(namedAggregateMethodName(typeName, fn.Name.Name))
+		e.write(");")
 	} else {
-		e.write("go2jsRegisterMethod(")
-	}
+		qualified, short := e.methodReceiverNames(fn, typeName)
 
-	e.write(strconv.Quote(typeName + "." + fn.Name.Name))
-	e.write(", ")
-	e.write(namedAggregateMethodName(typeName, fn.Name.Name))
-	e.write(");")
+		e.write("go2jsRegisterMethod(")
+		e.write(strconv.Quote(typeName + "." + fn.Name.Name))
+		e.write(", function*(receiver, ...args) { if (go2jsNilMethodReceiver(receiver)) { go2jsNilValueMethodFault(")
+		e.write(strconv.Quote(qualified))
+		e.write(", ")
+		e.write(strconv.Quote(short))
+		e.write(", ")
+		e.write(strconv.Quote(fn.Name.Name))
+		e.write("); } return yield* ")
+		e.write(namedAggregateMethodName(typeName, fn.Name.Name))
+		e.write("(receiver, ...args); }, ")
+		e.write(strconv.Itoa(methodResultCount(fn)))
+		e.write(");")
+	}
 	e.newline()
 	e.emitMethodSignature(typeName+"."+fn.Name.Name, fn)
 
