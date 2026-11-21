@@ -273,6 +273,11 @@ func init() {
 		packageVarTypes["unicode."+table.name] = "*unicode.RangeTable"
 	}
 
+	for _, name := range []string{"AzeriCase", "TurkishCase"} {
+		packageVarValues["unicode."+name] = "go2jsUnicodeTurkishCase"
+		packageVarTypes["unicode."+name] = "unicode.SpecialCase"
+	}
+
 	supportedStdlibPackages["unicode"] = funcSet(unicodeFuncs)
 }
 
@@ -421,6 +426,99 @@ function go2jsUnicodeSimpleFold(value) {
 	}
 
 	return go2jsUnicodeFoldNext.has(r) ? go2jsUnicodeFoldNext.get(r) : r;
+}
+
+function go2jsUnicodeSpecialCaseRanges(value) {
+	if (Array.isArray(value)) {
+		return value;
+	}
+
+	if (value !== null && typeof value === "object" && Array.isArray(value.ranges)) {
+		return value.ranges;
+	}
+
+	return null;
+}
+
+function go2jsUnicodeSpecialMap(special, r, mode) {
+	const ranges = go2jsUnicodeSpecialCaseRanges(special);
+	const index = mode === "lower" ? 1 : mode === "title" ? 2 : 0;
+
+	if (ranges !== null) {
+		for (const entry of ranges) {
+			const lo = entry.Lo === undefined ? entry.lo : entry.Lo;
+			const hi = entry.Hi === undefined ? entry.hi : entry.Hi;
+			const delta = entry.Delta === undefined ? entry.delta : entry.Delta;
+
+			if (delta === undefined || r < lo || r > hi) {
+				continue;
+			}
+
+			if (delta[index] > 0x10ffff) {
+				return lo + ((r - lo) & ~1 | (index & 1));
+			}
+
+			return r + delta[index];
+		}
+	}
+
+	return go2jsUnicodeMapCase(r, mode);
+}
+
+function go2jsUnicodeTurkishCase() {
+	const upper = 0x49;
+	const lower = 0x69;
+	const dotted = 0x130;
+	const dotless = 0x131;
+
+	return [
+		{Lo: upper, Hi: upper, Delta: [0, dotless - upper, 0]},
+		{Lo: lower, Hi: lower, Delta: [dotted - lower, 0, dotted - lower]},
+		{Lo: dotted, Hi: dotted, Delta: [0, lower - dotted, 0]},
+		{Lo: dotless, Hi: dotless, Delta: [upper - dotless, 0, upper - dotless]},
+	];
+}
+
+function go2jsStringsToLowerSpecial(special, value) {
+	let out = "";
+
+	for (const part of go2jsStringRuneParts(value)) {
+		out += String.fromCodePoint(go2jsUnicodeSpecialMap(special, part.rune, "lower"));
+	}
+
+	return out;
+}
+
+function go2jsStringsToTitleSpecial(special, value) {
+	let out = "";
+
+	for (const part of go2jsStringRuneParts(value)) {
+		out += String.fromCodePoint(go2jsUnicodeSpecialMap(special, part.rune, "title"));
+	}
+
+	return out;
+}
+
+function go2jsStringsToUpperSpecial(special, value) {
+	let out = "";
+
+	for (const part of go2jsStringRuneParts(value)) {
+		out += String.fromCodePoint(go2jsUnicodeSpecialMap(special, part.rune, "upper"));
+	}
+
+	return out;
+}
+
+function go2jsBytesToLowerSpecial(special, value) {
+	return go2jsStringToBytes(go2jsStringsToLowerSpecial(special, go2jsRawText(value)));
+}
+
+function go2jsBytesToTitleSpecial(special, value) {
+	return go2jsStringToBytes(go2jsStringsToTitleSpecial(special, go2jsRawText(value)));
+}
+
+function go2jsBytesToUpperSpecial(special, value) {
+	return go2jsStringToBytes(go2jsStringsToUpperSpecial(special, go2jsRawText(value)));
 }
 `)
 
