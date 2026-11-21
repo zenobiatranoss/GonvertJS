@@ -21,24 +21,34 @@ import (
 // to the standard library path they stand for. The keys are exactly the
 // inventory names that export data cannot be loaded for.
 var identPath = map[string]string{
+	"adler32":      "hash/adler32",
 	"atomic":       "sync/atomic",
 	"base64":       "encoding/base64",
 	"big":          "math/big",
 	"binary":       "encoding/binary",
+	"bits":         "math/bits",
+	"crc32":        "hash/crc32",
+	"crc64":        "hash/crc64",
 	"csv":          "encoding/csv",
 	"debug":        "runtime/debug",
+	"exec":         "os/exec",
 	"filepath":     "path/filepath",
+	"fs":           "io/fs",
 	"heap":         "container/heap",
 	"hex":          "encoding/hex",
 	"hmac":         "crypto/hmac",
 	"http":         "net/http",
+	"httptest":     "net/http/httptest",
 	"json":         "encoding/json",
 	"list":         "container/list",
 	"md5":          "crypto/md5",
 	"rand":         "math/rand",
 	"sha1":         "crypto/sha1",
 	"sha256":       "crypto/sha256",
+	"sha512":       "crypto/sha512",
 	"slog":         "log/slog",
+	"tabwriter":    "text/tabwriter",
+	"template":     "text/template",
 	"texttemplate": "text/template",
 	"url":          "net/url",
 	"utf16":        "unicode/utf16",
@@ -119,6 +129,13 @@ func main() {
 	for _, path := range paths {
 		exported := exportedNames(path)
 		symbols := pathSymbols[path]
+
+		// A registry identifier with symbols but no export data is a helper
+		// namespace, not a package a Go program imports. The real import path
+		// gets its own row when the runtime answers for it.
+		if len(exported) == 0 && len(symbols) > 0 {
+			continue
+		}
 
 		covered := intersect(exported, symbols)
 		missing := subtract(exported, symbols)
