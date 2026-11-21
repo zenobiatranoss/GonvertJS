@@ -11,21 +11,20 @@ covered column is not by itself a promise that it compiles.
 
 | package      | covered | total | %      | missing (first few) |
 | ------------ | ------- | ----- | ------ | ------------------- |
-| adler32      | 0       | 0     | 0    % | none |
+| adler32 (`hash/adler32`) | 3       | 3     | 100  % | none |
 | atomic (`sync/atomic`) | 47      | 47    | 100  % | none |
 | base64 (`encoding/base64`) | 11      | 11    | 100  % | none |
 | big (`math/big`) | 25      | 25    | 100  % | none |
 | binary (`encoding/binary`) | 22      | 22    | 100  % | none |
-| bits         | 0       | 0     | 0    % | none |
+| bits (`math/bits`) | 50      | 50    | 100  % | none |
 | bufio        | 25      | 25    | 100  % | none |
 | bytes        | 64      | 64    | 100  % | none |
 | cmp          | 4       | 4     | 100  % | none |
-| color        | 0       | 0     | 0    % | none |
 | container/heap | 6       | 6     | 100  % | none |
 | container/list | 3       | 3     | 100  % | none |
 | context      | 17      | 17    | 100  % | none |
-| crc32        | 0       | 0     | 0    % | none |
-| crc64        | 0       | 0     | 0    % | none |
+| crc32 (`hash/crc32`) | 12      | 12    | 100  % | none |
+| crc64 (`hash/crc64`) | 8       | 8     | 100  % | none |
 | crypto/hmac  | 2       | 2     | 100  % | none |
 | crypto/md5   | 4       | 4     | 100  % | none |
 | crypto/rand  | 5       | 5     | 100  % | none |
@@ -34,52 +33,41 @@ covered column is not by itself a promise that it compiles.
 | crypto/sha512 | 13      | 13    | 100  % | none |
 | csv (`encoding/csv`) | 9       | 9     | 100  % | none |
 | debug (`runtime/debug`) | 19      | 19    | 100  % | none |
-| ebiten       | 0       | 0     | 0    % | none |
 | encoding     | 6       | 6     | 100  % | none |
 | encoding/hex | 14      | 14    | 100  % | none |
 | errors       | 6       | 6     | 100  % | none |
-| exec         | 0       | 0     | 0    % | none |
+| exec (`os/exec`) | 9       | 9     | 100  % | none |
 | filepath (`path/filepath`) | 27      | 27    | 100  % | none |
 | flag         | 44      | 44    | 100  % | none |
 | fmt          | 29      | 29    | 100  % | none |
-| fs           | 0       | 0     | 0    % | none |
-| hash/adler32 | 3       | 3     | 100  % | none |
-| hash/crc32   | 12      | 12    | 100  % | none |
-| hash/crc64   | 8       | 8     | 100  % | none |
+| fs (`io/fs`) | 45      | 45    | 100  % | none |
 | hash/fnv     | 6       | 6     | 100  % | none |
 | html         | 2       | 2     | 100  % | none |
 | http (`net/http`) | 184     | 184   | 100  % | none |
-| httptest     | 0       | 0     | 0    % | none |
+| httptest (`net/http/httptest`) | 9       | 9     | 100  % | none |
 | io           | 52      | 52    | 100  % | none |
-| io/fs        | 45      | 45    | 100  % | none |
 | json (`encoding/json`) | 25      | 25    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
 | log/slog     | 72      | 72    | 100  % | none |
 | maps         | 10      | 10    | 100  % | none |
 | math         | 97      | 97    | 100  % | none |
-| math/bits    | 50      | 50    | 100  % | none |
 | math/rand    | 23      | 23    | 100  % | none |
 | net          | 102     | 102   | 100  % | none |
-| net/http/httptest | 9       | 9     | 100  % | none |
 | os           | 118     | 118   | 100  % | none |
-| os/exec      | 9       | 9     | 100  % | none |
 | os/signal    | 6       | 6     | 100  % | none |
 | path         | 9       | 9     | 100  % | none |
 | reflect      | 75      | 75    | 100  % | none |
 | regexp       | 9       | 9     | 100  % | none |
 | runtime      | 50      | 50    | 100  % | none |
-| sha512       | 0       | 0     | 0    % | none |
 | slices       | 40      | 40    | 100  % | none |
 | sort         | 22      | 22    | 100  % | none |
 | strconv      | 38      | 38    | 100  % | none |
 | strings      | 60      | 60    | 100  % | none |
 | sync         | 12      | 12    | 100  % | none |
 | syscall      | 2186    | 2186  | 100  % | none |
-| tabwriter    | 0       | 0     | 0    % | none |
-| template     | 0       | 0     | 0    % | none |
+| tabwriter (`text/tabwriter`) | 9       | 9     | 100  % | none |
+| template (`text/template`) | 16      | 16    | 100  % | none |
 | testing      | 27      | 27    | 100  % | none |
-| text/tabwriter | 9       | 9     | 100  % | none |
-| text/template | 16      | 16    | 100  % | none |
 | time         | 73      | 73    | 100  % | none |
 | unicode      | 291     | 291   | 100  % | none |
 | unicode/utf16 | 7       | 7     | 100  % | none |
@@ -87,4 +75,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4241 of 4241 package-level exported names (100%) covered across 75 packages.**
+**Total: 4241 of 4241 package-level exported names (100%) covered across 63 packages.**
