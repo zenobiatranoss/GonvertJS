@@ -1685,13 +1685,23 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			switch kind {
 			case gotypes.MethodVal:
 				e.write("go2jsMethodValue(")
-				if err := e.emitExpr(x.X); err != nil {
+
+				if err := e.emitMethodValueOperand(x, signature); err != nil {
 					return err
 				}
 				e.write(", ")
 				e.write(strconv.Quote(method.Name()))
 				e.write(", ")
 				e.write(strconv.FormatBool(e.methodValueCopiesReceiver(signature)))
+				e.write(", ")
+
+				declaredType := ""
+
+				if operandType := e.analyzedType(x.X); operandType != nil {
+					declaredType = goTypeName(operandType)
+				}
+
+				e.write(strconv.Quote(declaredType))
 				e.write(")")
 				return nil
 
