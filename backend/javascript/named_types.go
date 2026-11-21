@@ -72,6 +72,24 @@ func scalarNamedMethodName(typeName, method string) string {
 	return typeJavaScriptName(typeName) + method
 }
 
+// isPromotedNamedStructMethod reports whether a method is reached through one
+// or more embedded fields of a struct that has a name of its own.
+func (e *emitter) isPromotedNamedStructMethod(selector *ast.SelectorExpr) bool {
+	selection := e.selectionOf(selector)
+
+	if selection == nil || selection.Kind() != gotypesstd.MethodVal || len(selection.Index()) < 2 {
+		return false
+	}
+
+	named, ok := derefNamed(selection.Recv())
+	if !ok || named.Obj() == nil {
+		return false
+	}
+
+	_, ok = gotypesstd.Unalias(named.Underlying()).Underlying().(*gotypesstd.Struct)
+	return ok
+}
+
 // scalarNamedMethodAnswers reports whether a method of a named type is answered
 // under that name. A method of a type the program declares is written out
 // alongside the type, so it is answered whatever it is called, and a method
@@ -512,6 +530,10 @@ func (e *emitter) scalarNamedPointerReceiver(selector *ast.SelectorExpr) bool {
 }
 
 func (e *emitter) emitScalarNamedMethodCall(call *ast.CallExpr, selector *ast.SelectorExpr) (bool, error) {
+	if e.isPromotedNamedStructMethod(selector) {
+		return false, nil
+	}
+
 	typeName, ok := e.scalarNamedReceiverType(selector)
 	if !ok {
 		return false, nil
@@ -677,6 +699,13 @@ func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.S
 }
 
 func (e *emitter) emitScalarNamedMethodValue(selector *ast.SelectorExpr) (bool, error) {
+	// A method promoted from an embedded field of a named struct is answered
+	// through the struct's promotion proxy, which knows which field it came
+	// from and when a nil pointer makes a value receiver invalid.
+	if e.isPromotedNamedStructMethod(selector) {
+		return false, nil
+	}
+
 	typeName, ok := e.scalarNamedReceiverType(selector)
 	if !ok {
 		return false, nil
