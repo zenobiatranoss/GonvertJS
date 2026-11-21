@@ -922,7 +922,9 @@ func (e *emitter) emitTypeAssert(x *ast.TypeAssertExpr) error {
 	e.write(e.typeAssertName(x.Type))
 	e.write(`", "`)
 	e.write(normalizeGoTypeName(e.analyzedType(x.X)))
-	e.write(`")`)
+	e.write(`", `)
+	e.writeInterfaceMethodSignatures(x.Type)
+	e.write(")")
 
 	return nil
 }

@@ -186,23 +186,31 @@ function* go2jsInterfaceCall(value, method, ...args) {
 	return yield* go2jsCall(fn, target, args);
 }
 
-function go2jsMissingMethodName(value, typeName) {
-	const methods = go2jsInterfaceMethods(typeName);
+function go2jsMissingMethodName(value, typeName, required) {
+	const methods = Array.isArray(required) ? required : go2jsInterfaceMethods(typeName);
 
 	if (methods === undefined || value === null || value === undefined) {
 		return "";
 	}
 
-	for (const method of Array.from(methods).sort()) {
-		if (go2jsLookupMember(value, method) === undefined) {
-			return method;
+	for (const method of Array.from(methods).sort((a, b) => {
+		const left = go2jsInterfaceMethodName(a);
+		const right = go2jsInterfaceMethodName(b);
+
+		return left < right ? -1 : left > right ? 1 : 0;
+	})) {
+		const name = go2jsInterfaceMethodName(method);
+
+		if (go2jsLookupMember(value, name) === undefined ||
+			!go2jsMethodSignatureMatches(value, name, go2jsInterfaceMethodWanted(method))) {
+			return name;
 		}
 	}
 
 	return "";
 }
 
-function go2jsAssert(value, typeName, interfaceName) {
+function go2jsAssert(value, typeName, interfaceName, required) {
 	const boxed = value !== null && value !== undefined && value.__go2js_interface === true;
 	const actual = boxed ? value.type : go2jsTypeOf(value);
 
@@ -214,12 +222,12 @@ function go2jsAssert(value, typeName, interfaceName) {
 		return value;
 	}
 
-	if (go2jsSatisfiesInterface(value, typeName)) {
+	if (go2jsSatisfiesInterface(value, typeName, required)) {
 		return value;
 	}
 
 	// An interface asked for and not satisfied is told by the method it lacks.
-	const missing = go2jsMissingMethodName(boxed ? value.value : value, typeName);
+	const missing = go2jsMissingMethodName(value, typeName, required);
 
 	if (missing !== "") {
 		const qualified = typeName.indexOf(".") === -1 ? "main." + typeName : typeName;

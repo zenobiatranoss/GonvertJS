@@ -102,7 +102,9 @@ func (e *emitter) emitMultiReturnExpr(expr ast.Expr) error {
 
 		e.write(`, "`)
 		e.write(e.typeAssertName(assert.Type))
-		e.write(`")`)
+		e.write(`", `)
+		e.writeInterfaceMethodSignatures(assert.Type)
+		e.write(")")
 		return nil
 	}
 
