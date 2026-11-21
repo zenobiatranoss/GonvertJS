@@ -127,6 +127,20 @@ func (e *emitter) isMapExprType(expr ast.Expr) bool {
 	return isMapType(e.analyzedType(expr))
 }
 
+// sliceToArrayTarget reports an array a slice can be converted to, whether the
+// conversion asks for a pointer to that array, and the array length Go checks.
+func sliceToArrayTarget(t types.Type) (*types.Array, bool, bool) {
+	t = types.Unalias(t)
+
+	if pointer, ok := t.Underlying().(*types.Pointer); ok {
+		array, ok := types.Unalias(pointer.Elem()).Underlying().(*types.Array)
+		return array, true, ok
+	}
+
+	array, ok := t.Underlying().(*types.Array)
+	return array, false, ok
+}
+
 func conversionName(t types.Type) string {
 	switch typeName(t) {
 	case "int", "int8", "int16", "int32", "int64",
