@@ -342,7 +342,8 @@ func (e *emitter) packageKeyFor(sel *ast.SelectorExpr) string {
 }
 
 var stdlibTypeConversions = map[string]string{
-	"time.Duration": "go2jsDuration",
+	"syscall.Signal": "go2jsSignalValue",
+	"time.Duration":  "go2jsDuration",
 }
 
 func isComplexType(t types.Type) bool {
