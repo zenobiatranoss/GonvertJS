@@ -7,11 +7,11 @@ import (
 	"github.com/zenobiatranoss/GonvertJS/compiler"
 )
 
-// A name the runtime does not answer has to stop the build with a plain
-// message, not turn into a quiet wrong answer. These check that a missing
-// standard library function and a missing package both say so. A name the
-// registry now answers is checked separately, so it no longer belongs here.
-func TestUnsupportedStdlibFunctionFailsClearly(t *testing.T) {
+// A name the runtime deliberately refuses has to stop the build with a plain
+// message, not turn into a quiet wrong answer. These check that a refused
+// package and a refused unsafe operation both say so. Names the registry now
+// answers are checked separately, so they no longer belong here.
+func TestMathLgammaIsAvailable(t *testing.T) {
 	source := `package main
 
 import "math"
@@ -20,13 +20,8 @@ func main() {
 	println(math.Lgamma(1))
 }`
 
-	_, err := compiler.CompileFile(writeSource(t, source))
-	if err == nil {
-		t.Fatal("compiling an unsupported function succeeded; it should fail loudly")
-	}
-
-	if !strings.Contains(err.Error(), "math.Lgamma") || !strings.Contains(err.Error(), "not available") {
-		t.Fatalf("error does not name the missing function plainly: %v", err)
+	if _, err := compiler.CompileFile(writeSource(t, source)); err != nil {
+		t.Fatalf("compiling math.Lgamma failed: %v", err)
 	}
 }
 
