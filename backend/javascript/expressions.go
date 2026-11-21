@@ -1055,6 +1055,17 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		case token.AND:
 			e.needsRuntime = true
 
+			if goTypeIsZeroSized(e.analyzedType(x.X)) {
+				e.write("go2jsZeroBase(")
+
+				if err := e.emitExpr(x.X); err != nil {
+					return err
+				}
+
+				e.write(", " + strconv.Quote(concreteTypeName(e.analyzedType(x.X))) + ")")
+				return nil
+			}
+
 			if lit, ok := x.X.(*ast.CompositeLit); ok {
 				e.write("go2jsNew(")
 				if err := e.emitExpr(lit); err != nil {
@@ -1229,6 +1240,14 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 
 			e.needsRuntime = true
+
+			if goTypeIsZeroSized(t) {
+				e.write("go2jsZeroBase(")
+				e.write(e.collectionZeroValue(t))
+				e.write("," + strconv.Quote(concreteTypeName(t)) + ")")
+				return nil
+			}
+
 			e.write("go2jsNew(")
 			e.write(e.collectionZeroValue(t))
 			e.write("," + strconv.Quote(concreteTypeName(t)) + ")")
