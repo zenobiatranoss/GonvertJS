@@ -9250,19 +9250,96 @@ function go2jsInterfaceMethods(name) {
 	return methods !== undefined ? methods : go2jsBuiltinInterfaces[key];
 }
 
-function go2jsSatisfiesInterface(value, name) {
+// go2jsInterfaceMethodName and go2jsInterfaceMethodWanted read one method out
+// of the signature list the compiler writes for an interface assertion.
+function go2jsInterfaceMethodName(method) {
+	if (typeof method === "string") {
+		return method;
+	}
+
+	return Array.isArray(method) ? method[0] : method.name;
+}
+
+function go2jsInterfaceMethodWanted(method) {
+	if (typeof method === "string" || method === null || method === undefined) {
+		return undefined;
+	}
+
+	return Array.isArray(method) ? method[1] : method.signature;
+}
+
+// go2jsMethodSignatureKeys lists the names a method of a value can be recorded
+// under. A pointer carries both its own methods and those of the type it points
+// at; a plain value carries only the latter.
+function go2jsMethodSignatureKeys(value, name) {
+	let typeName = "";
+	let target = value;
+
+	if (value !== null && value !== undefined && typeof value === "object") {
+		if (value.__go2js_interface === true) {
+			typeName = typeof value.type === "string" ? value.type : "";
+			target = value.value;
+		} else if (value.__go2js_typed_nil === true) {
+			typeName = typeof value.__go2js_type_name === "string" ? value.__go2js_type_name : "";
+		}
+	}
+
+	if (typeName === "") {
+		typeName = go2jsTypeOf(target);
+	}
+
+	if (typeof typeName !== "string" || typeName === "") {
+		return [];
+	}
+
+	if (typeName.startsWith("*")) {
+		return [typeName + "." + name, typeName.slice(1) + "." + name];
+	}
+
+	return [typeName + "." + name];
+}
+
+function go2jsMethodSignatureOf(value, name) {
+	for (const key of go2jsMethodSignatureKeys(value, name)) {
+		const entry = go2jsMethodSignatures[key];
+
+		if (Array.isArray(entry) && typeof entry[0] === "string") {
+			return entry[0];
+		}
+	}
+
+	return undefined;
+}
+
+function go2jsMethodSignatureMatches(value, name, wanted) {
+	if (typeof wanted !== "string") {
+		return true;
+	}
+
+	const actual = go2jsMethodSignatureOf(value, name);
+
+	return typeof actual !== "string" || actual === wanted;
+}
+
+function go2jsSatisfiesInterface(value, name, required) {
 	if (value === null || value === undefined) {
 		return false;
 	}
 
-	const methods = go2jsInterfaceMethods(name);
+	const methods = Array.isArray(required) ? required : go2jsInterfaceMethods(name);
 
 	if (methods === undefined) {
 		return false;
 	}
 
 	for (const method of methods) {
-		if (go2jsLookupMember(value, method) === undefined) {
+		const methodName = go2jsInterfaceMethodName(method);
+
+		if (go2jsLookupMember(value, methodName) === undefined) {
+			return false;
+		}
+
+		if (!go2jsMethodSignatureMatches(value, methodName, go2jsInterfaceMethodWanted(method))) {
 			return false;
 		}
 	}
@@ -9270,14 +9347,14 @@ function go2jsSatisfiesInterface(value, name) {
 	return true;
 }
 
-function go2jsAssert(value, typeName, interfaceName) {
+function go2jsAssert(value, typeName, interfaceName, required) {
 	if (value !== null && value !== undefined &&
 		value.__go2js_interface === true) {
 		if (go2jsSameTypeName(value.type, typeName)) {
 			return value.value;
 		}
 
-		if (go2jsSatisfiesInterface(value, typeName)) {
+		if (go2jsSatisfiesInterface(value, typeName, required)) {
 			return value;
 		}
 
@@ -9295,7 +9372,7 @@ function go2jsAssert(value, typeName, interfaceName) {
 		return value;
 	}
 
-	if (go2jsSatisfiesInterface(value, typeName)) {
+	if (go2jsSatisfiesInterface(value, typeName, required)) {
 		return value;
 	}
 
@@ -9304,7 +9381,7 @@ function go2jsAssert(value, typeName, interfaceName) {
 	);
 }
 
-function go2jsAssertOK(value, typeName) {
+function go2jsAssertOK(value, typeName, required) {
     if (value !== null && value !== undefined &&
         value.__go2js_interface === true &&
         go2jsSameTypeName(value.type, typeName)) {
@@ -9315,7 +9392,7 @@ function go2jsAssertOK(value, typeName) {
         return [value, true];
     }
 
-    if (go2jsSatisfiesInterface(value, typeName)) {
+    if (go2jsSatisfiesInterface(value, typeName, required)) {
 		return [value, true];
 	}
 

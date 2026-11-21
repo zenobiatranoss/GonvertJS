@@ -173,7 +173,9 @@ func (e *emitter) emitTypeAssertAssignInline(stmt *ast.AssignStmt, assert *ast.T
 
 	e.write(`, "`)
 	e.write(e.typeAssertName(assert.Type))
-	e.write(`")`)
+	e.write(`", `)
+	e.writeInterfaceMethodSignatures(assert.Type)
+	e.write(")")
 
 	if assignOnly {
 		e.write(")")
