@@ -167,14 +167,10 @@ func (e *emitter) emitTypeAssertAssignInline(stmt *ast.AssignStmt, assert *ast.T
 	e.write(e.blankDestructuringPattern(stmt.Lhs))
 	e.write(" = go2jsAssertOK(")
 
-	if err := e.emitExpr(assert.X); err != nil {
+	if err := e.emitAssertOKArguments(assert); err != nil {
 		return err
 	}
 
-	e.write(`, "`)
-	e.write(e.typeAssertName(assert.Type))
-	e.write(`", `)
-	e.writeInterfaceMethodSignatures(assert.Type)
 	e.write(")")
 
 	if assignOnly {

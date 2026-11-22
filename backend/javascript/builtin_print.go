@@ -29,7 +29,10 @@ function go2jsBuiltinOperand(kind, value) {
 }
 
 func (e *emitter) builtinPrintOperandKind(arg ast.Expr) string {
-	t := e.analyzedType(arg)
+	return e.builtinPrintKind(e.analyzedType(arg))
+}
+
+func (e *emitter) builtinPrintKind(t gotypesstd.Type) string {
 	if t == nil {
 		return ""
 	}
@@ -53,6 +56,20 @@ func (e *emitter) builtinPrintOperandKind(arg ast.Expr) string {
 	}
 
 	return ""
+}
+
+func (e *emitter) builtinPrintTupleKinds(arg ast.Expr) []string {
+	tuple, ok := e.analyzedType(arg).(*gotypesstd.Tuple)
+	if !ok {
+		return nil
+	}
+
+	kinds := make([]string, tuple.Len())
+	for i := range kinds {
+		kinds[i] = e.builtinPrintKind(tuple.At(i).Type())
+	}
+
+	return kinds
 }
 
 func (e *emitter) wrapBuiltinPrintOperands(call *ast.CallExpr) ([]ast.Expr, error) {
