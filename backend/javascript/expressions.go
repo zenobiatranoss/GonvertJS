@@ -451,10 +451,31 @@ func isInt32MulType(t gotypes.Type) bool {
 	}
 }
 
+func (e *emitter) emitCallFunction(fun ast.Expr) error {
+	previous := e.inCallFunction
+	e.inCallFunction = true
+	defer func() { e.inCallFunction = previous }()
+
+	if _, ok := e.genericInstance(fun); ok {
+		switch x := fun.(type) {
+		case *ast.IndexExpr:
+			return e.emitExpr(x.X)
+		case *ast.IndexListExpr:
+			return e.emitExpr(x.X)
+		}
+	}
+
+	return e.emitExpr(fun)
+}
+
 func (e *emitter) emitExpr(expr ast.Expr) error {
 	if name, ok := e.exprOverride[expr]; ok {
 		e.write(name)
 		return nil
+	}
+
+	if handled, err := e.emitInferredGenericFunctionValue(expr); handled || err != nil {
+		return err
 	}
 
 	// The flags of a file are the numbers of the file shim, whichever machine
@@ -1055,6 +1076,63 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		case token.AND:
 			e.needsRuntime = true
 
+			if e.selectionOfFieldThroughPointer(x.X) {
+				binding := ""
+
+				if target, ok := e.addressTargetOf(x.X); ok {
+					binding = e.addressBinding(target)
+				}
+
+				if binding != "" {
+					e.write("(")
+					e.write(binding)
+					e.write(" = ")
+				}
+
+				e.write("go2jsFieldPtr(")
+
+				if err := e.emitExpr(x.X.(*ast.SelectorExpr).X); err != nil {
+					return err
+				}
+
+				e.write(", () => ")
+
+				if err := e.emitExpr(x.X); err != nil {
+					return err
+				}
+
+				e.write(", value => ")
+
+				if err := e.emitExpr(x.X); err != nil {
+					return err
+				}
+
+				e.write(" = value")
+				typeName := e.pointeeTypeNameArgument(x.X)
+
+				if typeName == "" {
+					e.write(", undefined")
+				} else {
+					e.write(typeName)
+				}
+
+				e.write(", ")
+
+				if binding != "" {
+					e.write(binding)
+				} else {
+					e.write("undefined")
+				}
+
+				e.write(")")
+
+				if binding != "" {
+					e.write(")")
+				}
+
+				return nil
+			}
+
 			if goTypeIsZeroSized(e.analyzedType(x.X)) {
 				e.write("go2jsZeroBase(")
 
@@ -1552,25 +1630,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				e.write("(yield* go2jsCall(")
 			}
 
-			if _, ok := e.genericInstance(x.Fun); ok {
-				switch fun := x.Fun.(type) {
-				case *ast.IndexExpr:
-					if err := e.emitExpr(fun.X); err != nil {
-						return err
-					}
-				case *ast.IndexListExpr:
-					if err := e.emitExpr(fun.X); err != nil {
-						return err
-					}
-				default:
-					if err := e.emitExpr(x.Fun); err != nil {
-						return err
-					}
-				}
-			} else {
-				if err := e.emitExpr(x.Fun); err != nil {
-					return err
-				}
+			if err := e.emitCallFunction(x.Fun); err != nil {
+				return err
 			}
 
 			if callForm == callPlainProgram {
