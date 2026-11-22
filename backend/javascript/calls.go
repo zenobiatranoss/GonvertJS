@@ -267,6 +267,25 @@ func (e *emitter) packageSelector(selector *ast.SelectorExpr) bool {
 	return ok
 }
 
+// selectionOfFieldThroughPointer reports a field selection whose base is a
+// pointer. Taking its address has to check the pointer before building the
+// accessor, since Go panics at the address expression rather than at a later
+// read of it.
+func (e *emitter) selectionOfFieldThroughPointer(expr ast.Expr) bool {
+	selector, ok := expr.(*ast.SelectorExpr)
+	if !ok || e.analysis == nil {
+		return false
+	}
+
+	selection := e.analysis.Selections[selector]
+	if selection == nil || selection.Kind() != gotypesstd.FieldVal {
+		return false
+	}
+
+	_, ok = gotypesstd.Unalias(e.analyzedType(selector.X)).(*gotypesstd.Pointer)
+	return ok
+}
+
 func (e *emitter) selectionOf(selector *ast.SelectorExpr) *gotypesstd.Selection {
 	if e.analysis != nil {
 		if selection, ok := e.analysis.Selections[selector]; ok {
