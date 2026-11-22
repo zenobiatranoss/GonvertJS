@@ -99,6 +99,7 @@ type emitter struct {
 	reflectUsed        bool
 	selectingSend      bool
 	inlineMode         bool
+	inCallFunction     bool
 	selfPackagePath    string
 	qualifiers         map[string]string
 }
