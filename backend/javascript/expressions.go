@@ -1623,6 +1623,28 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			// Go forwards a multi-value call used as the sole argument of a
 			// call whose parameters match those results.
 			if len(x.Args) == 1 && (e.spreadsMultiValueCall(x, arg) || e.builtinSpreadsMultiValueCall(x, arg)) {
+				if name, ok := e.builtinName(x); ok && (name == "go2jsBuiltinPrint" || name == "go2jsBuiltinPrintln" || name == "go2jsPrint" || name == "go2jsPrintln") {
+					e.needsRuntime = true
+					e.write("...go2jsBuiltinPrintTuple(")
+
+					if err := e.emitExpr(arg); err != nil {
+						return err
+					}
+
+					e.write(", [")
+					kinds := e.builtinPrintTupleKinds(arg)
+
+					for i, kind := range kinds {
+						if i > 0 {
+							e.write(", ")
+						}
+						e.write(javaScriptStringLiteral(kind))
+					}
+
+					e.write("])")
+					continue
+				}
+
 				e.write("...(")
 
 				if err := e.emitExpr(arg); err != nil {

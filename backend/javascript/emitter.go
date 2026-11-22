@@ -1691,14 +1691,10 @@ func (e *emitter) emitTypeAssertAssignment(stmt *ast.AssignStmt) (bool, error) {
 	}
 	e.write("] = go2jsAssertOK(")
 
-	if err := e.emitExpr(assert.X); err != nil {
+	if err := e.emitAssertOKArguments(assert); err != nil {
 		return true, err
 	}
 
-	e.write(`, "`)
-	e.write(e.typeAssertName(assert.Type))
-	e.write(`", `)
-	e.writeInterfaceMethodSignatures(assert.Type)
 	e.write(")")
 
 	if assignOnly {
@@ -2801,14 +2797,10 @@ func (e *emitter) emitInlineMultiReturn(stmt *ast.AssignStmt) error {
 		e.needsRuntime = true
 		e.write("go2jsAssertOK(")
 
-		if err := e.emitExpr(assert.X); err != nil {
+		if err := e.emitAssertOKArguments(assert); err != nil {
 			return err
 		}
 
-		e.write(`, "`)
-		e.write(e.typeAssertName(assert.Type))
-		e.write(`", `)
-		e.writeInterfaceMethodSignatures(assert.Type)
 		e.write(")")
 
 		if assignOnly {
