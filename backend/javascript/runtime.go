@@ -8202,6 +8202,10 @@ function go2jsLookupNamedMethod(receiver, name) {
 		receiver = go2jsDeref(receiver);
 	}
 
+	if (receiver === null || receiver === undefined) {
+		return null;
+	}
+
 	if (receiver.__go2js_interface === true) {
 		return null;
 	}
