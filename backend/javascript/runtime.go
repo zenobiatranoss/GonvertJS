@@ -7601,6 +7601,29 @@ function go2jsPtr(get, set, typeName) {
 	});
 }
 
+// Taking the address of a field through a pointer checks the pointer where the
+// address is taken, not only when the pointer is later read. The getters and
+// setter are still closures, so the field itself is read at the time it is used.
+function go2jsFieldPtr(base, get, set, typeName, cached) {
+	if (base === null || base === undefined) {
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+	}
+
+	if (base.__go2js_pointer === true) {
+		const pointed = base[go2jsPointerGet]();
+
+		if (pointed === null || pointed === undefined) {
+			throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+		}
+	}
+
+	if (cached !== undefined && cached !== null) {
+		return cached;
+	}
+
+	return go2jsPtr(get, set, typeName);
+}
+
 // go2jsReceiverValue is the value a method with a value receiver works on. The
 // method is reached through a pointer when it is called on one, and the value
 // is what that pointer points at.
