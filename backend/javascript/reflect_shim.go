@@ -324,7 +324,7 @@ function go2jsReflectLazyList(target, name, lookup) {
 	});
 }
 
-function go2jsReflectType(go2jsKind, go2jsName, go2jsElem, go2jsKey, go2jsMethods, go2jsLen, go2jsOuts, go2jsVariadic, go2jsIns) {
+function go2jsReflectType(go2jsKind, go2jsName, go2jsElem, go2jsKey, go2jsMethods, go2jsLen, go2jsOuts, go2jsVariadic, go2jsIns, go2jsPkgPath, go2jsLiteral, go2jsMethodTypes, go2jsFields) {
 	const type = {
 		__go2js_reflectType: true,
 		kind: go2jsKind,
@@ -333,6 +333,9 @@ function go2jsReflectType(go2jsKind, go2jsName, go2jsElem, go2jsKey, go2jsMethod
 		key: go2jsKey || null,
 		methods: go2jsMethods || [],
 		len: typeof go2jsLen === "number" ? go2jsLen : null,
+		pkgPath: typeof go2jsPkgPath === "string" ? go2jsPkgPath : "",
+		literal: typeof go2jsLiteral === "string" ? go2jsLiteral : "",
+		methodTypes: go2jsMethodTypes !== null && go2jsMethodTypes !== undefined ? go2jsMethodTypes : null,
 		// A function type carries what it takes and what it hands back as the
 		// types of each, and whether it takes a trailing run of arguments,
 		// because reflect has to answer for every one of them. The types are
@@ -350,9 +353,13 @@ function go2jsReflectType(go2jsKind, go2jsName, go2jsElem, go2jsKey, go2jsMethod
 	// nothing is tried again rather than remembered, because the registration it
 	// was looking for has yet to run.
 	if (go2jsKind === "struct") {
-		go2jsReflectLazyList(type, "fields", function(go2jsType) {
-			return go2jsReflectFieldsOfName(go2jsType.name);
-		});
+		if (Array.isArray(go2jsFields)) {
+			Object.defineProperty(type, "fields", {value: go2jsFields, writable: true, configurable: true, enumerable: true});
+		} else {
+			go2jsReflectLazyList(type, "fields", function(go2jsType) {
+				return go2jsReflectFieldsOfName(go2jsType.name);
+			});
+		}
 	}
 
 	if (!Array.isArray(go2jsMethods) || go2jsMethods.length === 0) {
@@ -426,8 +433,9 @@ function go2jsReflectPtrTo(type) {
 }
 
 // go2jsReflectTypeImplements reports whether a type carries every method an
-// interface asks for. Go compares the two method sets by name, because one type
-// cannot have two methods of the same name, so the comparison here is the same.
+// interface asks for, with the signature the interface asks for. A method of the
+// same name that takes or returns something else does not implement it, so the
+// signatures the emitter recorded are compared wherever they are known.
 function go2jsReflectTypeImplements(type, iface) {
 	const wanted = go2jsReflectMethodsOf(iface);
 
@@ -437,8 +445,32 @@ function go2jsReflectTypeImplements(type, iface) {
 	}
 
 	const have = go2jsReflectMethodsOf(type);
+	const wantedTypes = iface !== null && iface !== undefined ? iface.methodTypes : null;
 
-	return wanted.every((name) => have.indexOf(name) >= 0);
+	return wanted.every((name) => {
+		if (have.indexOf(name) < 0) {
+			return false;
+		}
+
+		const expected = wantedTypes !== null && wantedTypes !== undefined && typeof wantedTypes[name] === "string"
+			? wantedTypes[name]
+			: "";
+
+		if (expected === "") {
+			return true;
+		}
+
+		const found = go2jsReflectFindMethod(type, name);
+
+		if (found === null) {
+			return true;
+		}
+
+		const signatures = go2jsMethodSignatures[found.key];
+		const actual = signatures !== undefined && typeof signatures[0] === "string" ? signatures[0] : "";
+
+		return actual === "" || actual === expected;
+	});
 }
 
 function go2jsReflectTypeKind(value) {
@@ -1087,9 +1119,14 @@ function go2jsReflectValueField(receiver, index) {
 	// the struct declared is asked first, and the value settles it only for a
 	// struct that was described by no type of its own.
 	const type = go2jsReflectFieldTypeAt(receiver, index) || go2jsReflectTypeOf(field.value);
+	const fields = receiver.t !== null && receiver.t !== undefined ? receiver.t.fields : null;
+	const described = Array.isArray(fields) && index >= 0 && index < fields.length ? fields[index] : null;
+	const unexported = described !== null && described !== undefined && typeof described === "object" &&
+		typeof described.PkgPath === "string" && described.PkgPath !== "";
 
 	return {
 		__go2js_reflectValue: true,
+		__go2js_reflectUnexported: unexported,
 		get: field.get,
 		set: field.set,
 		v: field.value,
@@ -1300,8 +1337,9 @@ function go2jsReflectValueIsValid(receiver) {
 
 function go2jsReflectValueCanSet(receiver) {
 	// Only a value that stands over storage can be written to, which is the same
-	// as being able to have its address taken.
-	return go2jsReflectValueCanAddr(receiver);
+	// as being able to have its address taken, and a value read out of an
+	// unexported field stays read-only.
+	return go2jsReflectValueCanAddr(receiver) && !go2jsReflectValueIsUnexported(receiver);
 }
 
 // go2jsReflectValueMapIndex reads an entry of a map. A key the map does not
@@ -1586,13 +1624,13 @@ function go2jsReflectNarrowInt(kind, value) {
 // go2jsReflectValueSetInt stores a whole number, narrowed to the width of the
 // type it goes into.
 function go2jsReflectValueSetInt(receiver, value) {
-	go2jsReflectValueSet(receiver, go2jsReflectNarrowInt(go2jsReflectKind(receiver), value));
+	go2jsReflectValueSet(receiver, go2jsReflectNarrowInt(go2jsReflectKind(receiver), value), "Value.SetInt");
 }
 
 // go2jsReflectValueSetUint stores an unsigned number, narrowed to the width of
 // the type it goes into.
 function go2jsReflectValueSetUint(receiver, value) {
-	go2jsReflectValueSet(receiver, go2jsReflectNarrowInt(go2jsReflectKind(receiver), value));
+	go2jsReflectValueSet(receiver, go2jsReflectNarrowInt(go2jsReflectKind(receiver), value), "Value.SetUint");
 }
 
 // go2jsReflectValueBytes reads the bytes a slice of bytes stands for, which is
@@ -1774,8 +1812,81 @@ function go2jsReflectTypeElemOf(receiver) {
 	return go2jsReflectElem(go2jsReflectValueType(receiver));
 }
 
-function go2jsReflectTypeSize() {
-	return 0;
+// go2jsReflectTypeLayout gives the size and the alignment of a type as Go lays
+// it out on a sixty-four bit machine. An array takes the size of its element as
+// many times as its length says, and a struct puts each field at the next place
+// its alignment allows and ends with enough room for the widest one.
+function go2jsReflectTypeLayout(type, seen) {
+	if (type === null || type === undefined) {
+		return [0, 1];
+	}
+
+	if (Array.isArray(seen) && seen.indexOf(type) >= 0) {
+		return [0, 1];
+	}
+
+	const visited = Array.isArray(seen) ? seen.concat([type]) : [type];
+	let kind = go2jsReflectTypeKindOf(type);
+
+	if ((kind === "" || kind === "invalid") && typeof type.name === "string" && type.name !== "") {
+		kind = go2jsReflectTypeKindOfName(type.name);
+	}
+
+	const widths = {
+		invalid: 0,
+		bool: 1, int8: 1, uint8: 1,
+		int16: 2, uint16: 2,
+		int32: 4, uint32: 4, float32: 4,
+		int64: 8, uint64: 8, float64: 8, int: 8, uint: 8, uintptr: 8,
+		complex64: 8, complex128: 16,
+		ptr: 8, map: 8, chan: 8, func: 8, unsafePointer: 8,
+		string: 16, slice: 24, interface: 16
+	};
+	const alignments = {
+		invalid: 1,
+		bool: 1, int8: 1, uint8: 1,
+		int16: 2, uint16: 2,
+		int32: 4, uint32: 4, float32: 4, complex64: 4,
+		int64: 8, uint64: 8, float64: 8, int: 8, uint: 8, uintptr: 8, complex128: 8,
+		ptr: 8, map: 8, chan: 8, func: 8, unsafePointer: 8,
+		string: 8, slice: 8, interface: 8
+	};
+
+	if (typeof widths[kind] === "number") {
+		return [widths[kind], alignments[kind]];
+	}
+
+	if (kind === "array") {
+		const element = go2jsReflectTypeLayout(type.elem, visited);
+		const length = typeof type.len === "number" ? type.len : 0;
+
+		return [element[0] * length, element[1]];
+	}
+
+	if (kind === "struct") {
+		const fields = go2jsReflectTypeFieldsOf(type);
+		let size = 0;
+		let alignment = 1;
+
+		for (const field of fields) {
+			const part = go2jsReflectTypeLayout(field.Type, visited);
+
+			if (part[1] < 1) {
+				continue;
+			}
+
+			alignment = Math.max(alignment, part[1]);
+			size = Math.ceil(size / part[1]) * part[1] + part[0];
+		}
+
+		return [Math.ceil(size / alignment) * alignment, alignment];
+	}
+
+	return [0, 1];
+}
+
+function go2jsReflectTypeSize(receiver) {
+	return go2jsReflectTypeLayout(go2jsReflectValueType(receiver), [])[0];
 }
 
 // go2jsReflectTypeKey reports the key type of a map, which is the only kind
@@ -1875,6 +1986,11 @@ function go2jsReflectFuncParts(type) {
 // declared in, and nothing for a type that has no name of its own.
 function go2jsReflectTypePkgPath(receiver) {
 	const name = go2jsReflectTypeName(receiver);
+	const type = go2jsReflectValueType(receiver);
+
+	if (typeof type.pkgPath === "string" && type.pkgPath !== "") {
+		return type.pkgPath;
+	}
 
 	if (typeof name !== "string" || name === "") {
 		return "";
@@ -2317,47 +2433,91 @@ const go2jsReflectValueMethods = {
 	OverflowUint: go2jsReflectValueOverflowUint
 };
 
-// go2jsReflectStructTagGet reports the value of one key in a struct tag, which
-// is how a program reads a tag that names a key and gives it a value. A key the
-// tag does not carry is reported as not being there, and a key standing on its
-// own without a value reads as the empty string, which is what the tag says.
-function go2jsReflectStructTagGet(receiver, key) {
+// go2jsReflectStructTagLookup reads one key from a struct tag the way Go does.
+// A tag is a run of names followed by a colon and a quoted value, so spaces may
+// stand inside a value without ending it. The quoted value is read as a Go
+// string, which is what turns an escaped quote or a backslash into the character
+// the tag meant. A malformed part ends the tag rather than being skipped.
+function go2jsReflectStructTagLookup(receiver, key) {
 	// A tag is reached as a string most of the time and as a field descriptor
 	// the rest, because a field carries one while a bare tag does not.
-	const tag = typeof receiver === "string"
+	let rest = typeof receiver === "string"
 		? receiver
 		: (receiver === null || receiver === undefined ? "" : String(receiver.Tag || ""));
 
-	if (tag === "") {
-		return "";
+	while (rest !== "") {
+		let at = 0;
+
+		while (at < rest.length && rest[at] === " ") {
+			at++;
+		}
+
+		rest = rest.slice(at);
+
+		if (rest === "") {
+			break;
+		}
+
+		at = 0;
+		while (at < rest.length && rest.charCodeAt(at) > 32 && rest[at] !== ":" && rest[at] !== "\"") {
+			at++;
+		}
+
+		if (at === 0 || at + 1 >= rest.length || rest[at] !== ":" || rest[at + 1] !== "\"") {
+			break;
+		}
+
+		const name = rest.slice(0, at);
+
+		rest = rest.slice(at + 1);
+		at = 1;
+
+		while (at < rest.length) {
+			if (rest[at] === "\\") {
+				at += 2;
+				continue;
+			}
+
+			if (rest[at] === "\"") {
+				break;
+			}
+
+			at++;
+		}
+
+		if (at >= rest.length) {
+			break;
+		}
+
+		const quoted = rest.slice(0, at + 1);
+
+		rest = rest.slice(at + 1);
+
+		const unquoted = go2jsStrconvUnquote(quoted);
+
+		if (unquoted[1] !== null || typeof unquoted[0] !== "string") {
+			break;
+		}
+
+		if (name === key) {
+			return [unquoted[0], true];
+		}
 	}
 
-	for (const part of tag.split(/\s+/)) {
-		if (part === "") {
-			continue;
-		}
+	return ["", false];
+}
 
-		// A tag is written as a key, a colon, and the value in quotes, and a key
-		// standing on its own says the value is the empty string.
-		const colon = part.indexOf(":");
-		const name = colon < 0 ? part : part.slice(0, colon);
+// go2jsReflectStructTagGet reports the value of one key in a struct tag. A key
+// the tag does not carry reads as the empty string, which is what Get returns
+// when Lookup says there was no such key.
+function go2jsReflectStructTagGet(receiver, key) {
+	return go2jsReflectStructTagLookup(receiver, key)[0];
+}
 
-		if (name !== key) {
-			continue;
-		}
-
-		if (colon < 0) {
-			return "";
-		}
-
-		const value = part.slice(colon + 1);
-
-		return value.charAt(0) === "\"" && value.charAt(value.length - 1) === "\""
-			? value.slice(1, value.length - 1)
-			: value;
-	}
-
-	return "";
+// go2jsReflectStructTagLookupMethod answers the two values Go hands back from
+// StructTag.Lookup: what the key said and whether the key was there at all.
+function go2jsReflectStructTagLookupMethod(receiver, key) {
+	return go2jsReflectStructTagLookup(receiver, key);
 }
 
 const go2jsReflectTypeMethods = {
@@ -2402,6 +2562,7 @@ function go2jsReflectRegisterMethods() {
 	// The tag of a field is itself reached as a value, because reflect gives it
 	// a type of its own and a program calls Get on it.
 	go2jsMethodTable["reflect.StructTag.Get"] = go2jsReflectStructTagGet;
+	go2jsMethodTable["reflect.StructTag.Lookup"] = go2jsReflectStructTagLookupMethod;
 
 	// A kind is a value of a named type of its own, so its String is reached the
 	// way any other method is even though the value behind it is a plain name.
@@ -2524,12 +2685,19 @@ function go2jsReflectValueElem(receiver) {
 function go2jsReflectValueSetZero(receiver) {
 	const type = go2jsReflectValueType(receiver);
 
-	go2jsReflectValueSet(receiver, go2jsReflectValue(go2jsReflectUnwrap(go2jsReflectZeroOf(type)), type));
+	go2jsReflectValueSet(receiver, go2jsReflectValue(go2jsReflectUnwrap(go2jsReflectZeroOf(type)), type), "Value.SetZero");
 }
 
-function go2jsReflectValueSet(receiver, value) {
+function go2jsReflectValueSet(receiver, value, method) {
 	if (!go2jsReflectValueBox(receiver)) {
 		throw new TypeError("reflect: Set using unaddressable value");
+	}
+
+	// A value read out of an unexported field is read-only in Go, however much
+	// the storage behind it can be reached from JavaScript. Writes through it
+	// are a fault rather than a quiet change to the field.
+	if (go2jsReflectValueIsUnexported(receiver)) {
+		go2jsPanic("reflect: reflect." + (method || "Value.Set") + " using value obtained using unexported field");
 	}
 
 	let next = go2jsReflectUnwrap(value);
@@ -2569,6 +2737,12 @@ function go2jsReflectValueSet(receiver, value) {
 }
 
 function go2jsReflectValueInterface(receiver) {
+	// A value obtained from an unexported field may be read by some of the
+	// reflect methods, but it may not be handed back as an interface value.
+	if (go2jsReflectValueIsUnexported(receiver)) {
+		go2jsPanic("reflect.Value.Interface: cannot return value obtained from unexported field or method");
+	}
+
 	const raw = go2jsReflectRead(receiver);
 
 	// A pointer made by New is handed back as the pointer a program holds: the
@@ -2603,13 +2777,22 @@ function go2jsReflectValueInterface(receiver) {
 }
 
 function go2jsReflectValueString(receiver) {
-	if (!go2jsReflectValueBox(receiver)) {
-		return String(receiver);
+	if (!go2jsReflectValueBox(receiver) || !go2jsReflectValueIsValid(receiver)) {
+		return "<invalid Value>";
 	}
 
-	const value = go2jsReflectUnwrap(go2jsReflectRead(receiver));
+	const kind = go2jsReflectKind(receiver);
 
-	return typeof value === "string" ? value : String(value);
+	if (kind === "string") {
+		const value = go2jsReflectUnwrap(go2jsReflectRead(receiver));
+
+		return typeof value === "string" ? value : String(value);
+	}
+
+	// Only a string says what it holds. Every other kind is named by its type,
+	// because a Value is a wrapper a program looks through rather than the number
+	// or the slice the wrapper happens to carry.
+	return "<" + go2jsReflectTypeString(go2jsReflectValueType(receiver)) + " Value>";
 }
 
 function go2jsReflectValueInt(receiver) {
@@ -2768,11 +2951,18 @@ function go2jsStructFieldsOf(value) {
 	return Object.keys(value).filter(name => !name.startsWith("__go2js_")).map(name => value[name]);
 }
 
-// A translation hands out every value it can reach, so nothing is withheld the
-// way an unexported field is in Go. A value that came out of a pointer is
-// addressable, the same way one that came out of a slice is.
+// go2jsReflectValueIsUnexported reports whether a value was reached through a
+// field its package did not export. The field marker is put on the value when
+// the field is read, so a value keeps the restriction wherever it is passed.
+function go2jsReflectValueIsUnexported(receiver) {
+	return receiver !== null && receiver !== undefined && receiver.__go2js_reflectUnexported === true;
+}
+
+// A value reached through an unexported field is read-only in Go, so it cannot
+// be handed back as an interface value or written to, however plainly its
+// storage can be reached from JavaScript.
 function go2jsReflectValueCanInterface(receiver) {
-	return go2jsReflectValueIsValid(receiver);
+	return go2jsReflectValueIsValid(receiver) && !go2jsReflectValueIsUnexported(receiver);
 }
 
 function go2jsReflectValueCanAddr(receiver) {
@@ -2804,10 +2994,19 @@ function go2jsReflectValueComparable(receiver) {
 	return go2jsReflectComparable(go2jsReflectValueType(receiver));
 }
 
-// A field of a struct built by the emitter is written under its own name, and
-// an unexported one of the standard library is written under the name Go gives
-// it, so the first letter of the name settles whether it was exported.
+// A value reached through an unexported field says so with its marker. A bare
+// field of a struct that the emitter did not describe has no marker, so its
+// name is the only thing left to settle whether it was exported.
 function go2jsReflectValueIsExported(receiver) {
+	if (go2jsReflectValueIsUnexported(receiver)) {
+		return false;
+	}
+
+	if (receiver !== null && receiver !== undefined && receiver.__go2js_reflectStructField === true &&
+		typeof receiver.PkgPath === "string" && receiver.PkgPath !== "") {
+		return false;
+	}
+
 	const name = receiver && receiver.__go2js_fieldName;
 
 	if (typeof name !== "string" || name === "") {
@@ -2825,12 +3024,14 @@ function go2jsReflectTypeString(receiver) {
 	}
 
 	if (receiver.__go2js_reflectType === true) {
-		if (receiver.name === "" && typeof receiver.literal === "string") {
+		if (typeof receiver.literal === "string" && receiver.literal !== "") {
 			const text = receiver.literal;
 
-			return text.startsWith("struct{") && text !== "struct{}" && text.endsWith("}")
-				? "struct { " + text.slice(7, -1) + " }"
-				: text.replace("struct{}", "struct {}");
+			if (text.startsWith("struct{") && text !== "struct{}" && text.endsWith("}")) {
+				return "struct { " + text.slice(7, -1) + " }";
+			}
+
+			return text;
 		}
 
 		if (receiver.name !== "") {
@@ -3102,13 +3303,25 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 	name := `""`
 	elem := "null"
 	key := "null"
-	// A function type carries how many results it hands back and whether it is
-	// variadic, because a reflect.Value.Call has to box that many results and
-	// IsVariadic has to answer with it. Every other kind of type carries neither.
-	funcExtra := ""
+	// A descriptor keeps an array's length beside its element, and a function's
+	// arguments and results beside it as well. The places are empty for every
+	// other kind, so the constructor always receives the same shape.
+	length := "null"
+	outs := "[]"
+	variadic := "false"
+	ins := "null"
+	pkgPath := ""
+	literal := ""
+	methodTypes := "null"
+	fields := "null"
 
 	if named, ok := t.(*gotypesstd.Named); ok {
 		name = strconv.Quote(named.Obj().Name())
+		literal = goTypeName(t)
+
+		if object := named.Obj(); object.Pkg() != nil {
+			pkgPath = object.Pkg().Path()
+		}
 	}
 
 	switch underlying := t.Underlying().(type) {
@@ -3130,7 +3343,7 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 
 		// An array is the one type that carries a length of its own, so the
 		// length is written where a descriptor keeps it, beside the element.
-		funcExtra = fmt.Sprintf(", %d", underlying.Len())
+		length = strconv.FormatInt(underlying.Len(), 10)
 	case *gotypesstd.Chan:
 		elem, err = e.reflectTypeDescriptor(underlying.Elem())
 		if err != nil {
@@ -3151,10 +3364,61 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 		}
 	case *gotypesstd.Signature:
 		kind = "func"
-		funcExtra = fmt.Sprintf(", null, %s, %t, %s",
-			e.reflectTypeTuple(underlying.Results()), underlying.Variadic(), e.reflectTypeTuple(underlying.Params()))
+		outs = e.reflectTypeTuple(underlying.Results())
+		variadic = strconv.FormatBool(underlying.Variadic())
+		ins = e.reflectTypeTuple(underlying.Params())
 	case *gotypesstd.Interface:
 		kind = "interface"
+
+		// An interface asks for methods with particular signatures, so its type
+		// carries what each one takes and hands back. A type that only carries
+		// the names would answer that a method of the same name implements it
+		// whatever its signature.
+		parts := make([]string, 0, underlying.NumMethods())
+
+		for index := 0; index < underlying.NumMethods(); index++ {
+			method := underlying.Method(index)
+			signature, ok := method.Type().(*gotypesstd.Signature)
+			if !ok {
+				continue
+			}
+
+			bare := gotypesstd.NewSignatureType(nil, nil, nil, signature.Params(), signature.Results(), signature.Variadic())
+			parts = append(parts, strconv.Quote(method.Name())+": "+strconv.Quote(goTypeName(bare)))
+		}
+
+		methodTypes = "{" + strings.Join(parts, ", ") + "}"
+
+		// An unnamed interface is written out with the methods it asks for,
+		// because a bare kind would answer only "interface {}".
+		writtenMethods := make([]string, 0, len(parts))
+		namedInterface := false
+
+		if _, named := t.(*gotypesstd.Named); named {
+			namedInterface = true
+		}
+
+		for index := 0; index < underlying.NumMethods(); index++ {
+			method := underlying.Method(index)
+			signature, ok := method.Type().(*gotypesstd.Signature)
+			if !ok {
+				continue
+			}
+
+			bare := gotypesstd.NewSignatureType(nil, nil, nil, signature.Params(), signature.Results(), signature.Variadic())
+			writtenMethods = append(writtenMethods, method.Name()+strings.TrimPrefix(goTypeName(bare), "func"))
+		}
+
+		if !namedInterface {
+			if len(writtenMethods) == 0 {
+				literal = "interface {}"
+			} else {
+				literal = "interface { " + strings.Join(writtenMethods, "; ") + " }"
+			}
+		}
+	case *gotypesstd.Struct:
+		literal = goTypeName(t)
+		fields = anonymousStructFields(t)
 	}
 
 	// A composite kind is reported as a bare word by the table above, while a
@@ -3179,7 +3443,9 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 		methods = "[" + strings.Join(quoted, ", ") + "]"
 	}
 
-	constant := fmt.Sprintf("go2jsReflectType(%s, %s, %s, %s, %s%s)", kind, name, elem, key, methods, funcExtra)
+	constant := fmt.Sprintf("go2jsReflectType(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+		kind, name, elem, key, methods, length, outs, variadic, ins,
+		strconv.Quote(pkgPath), strconv.Quote(literal), methodTypes, fields)
 
 	if e.reflectTypeKeys == nil {
 		e.reflectTypeKeys = map[gotypesstd.Type]string{}
