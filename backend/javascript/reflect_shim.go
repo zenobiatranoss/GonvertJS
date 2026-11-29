@@ -70,19 +70,23 @@ var reflectConstants = map[string]string{
 	"Slice":         `"slice"`,
 	"String":        `"string"`,
 	"Struct":        `"struct"`,
-	"BothDir":       `"both"`,
-	"SendDir":       `"send"`,
-	"RecvDir":       `"recv"`,
-	"SelectSend":    `"send"`,
-	"SelectRecv":    `"recv"`,
-	"SelectDefault": `"default"`,
+	"BothDir":       "go2jsReflectChanDir(3)",
+	"SendDir":       "go2jsReflectChanDir(2)",
+	"RecvDir":       "go2jsReflectChanDir(1)",
+	"SelectSend":    "1",
+	"SelectRecv":    "2",
+	"SelectDefault": "3",
 }
 
 var reflectTypes = map[string]string{
 	"Type":        "go2jsReflectType",
 	"Value":       "go2jsReflectValue",
 	"Kind":        "go2jsReflectKind",
+	"ChanDir":     "go2jsReflectChanDir",
+	"SelectDir":   "go2jsReflectSelectDir",
+	"Method":      "go2jsReflectMethod",
 	"StructField": "go2jsReflectStructField",
+	"StructTag":   "go2jsReflectStructTag",
 	"MapKey":      "go2jsReflectMapKey",
 	"MapIter":     "go2jsReflectMapIter",
 	"SelectCase":  "go2jsReflectSelectCase",
@@ -129,6 +133,44 @@ func (e *emitter) emitReflectKindOrder(x *ast.BinaryExpr) (bool, error) {
 	return true, nil
 }
 
+// emitReflectChanDirComparison asks questions about channel directions of the
+// numbers behind them. Go compares named integers by value, while two boxed
+// directions would otherwise be two different objects to JavaScript.
+func (e *emitter) emitReflectChanDirComparison(x *ast.BinaryExpr) (bool, error) {
+	switch x.Op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+	default:
+		return false, nil
+	}
+
+	t := e.analyzedType(x.X)
+	if t == nil {
+		return false, nil
+	}
+
+	named, ok := gotypesstd.Unalias(t).(*gotypesstd.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "reflect" || named.Obj().Name() != "ChanDir" {
+		return false, nil
+	}
+
+	e.needsRuntime = true
+	e.write("(go2jsReflectChanDirNumber(")
+
+	if err := e.emitExpr(x.X); err != nil {
+		return true, err
+	}
+
+	e.write(") " + x.Op.String() + " go2jsReflectChanDirNumber(")
+
+	if err := e.emitExpr(x.Y); err != nil {
+		return true, err
+	}
+
+	e.write("))")
+
+	return true, nil
+}
+
 func reflectRuntimeSource() string {
 	return `// go2jsReflectKindOrder is the place a kind has among the kinds of Go, which is
 // what comparing two of them asks about: reflect.Int <= k && k <= reflect.Uint64
@@ -145,6 +187,108 @@ function go2jsReflectKindOrder(kind) {
 	const place = go2jsReflectKindPlaces[kind];
 
 	return place === undefined ? 0 : place;
+}
+
+// go2jsReflectChanDirString writes a channel direction the way Go does: the
+// three directions have names, and anything else is written as its number.
+function go2jsReflectChanDirString(receiver) {
+	const value = Number(receiver);
+
+	if (value === 1) {
+		return "<-chan";
+	}
+
+	if (value === 2) {
+		return "chan<-";
+	}
+
+	if (value === 3) {
+		return "chan";
+	}
+
+	return "ChanDir(" + value + ")";
+}
+
+// go2jsReflectChanDir holds a channel direction as a number that carries the
+// String method Go gives it. The number still compares and converts the way a
+// named integer does.
+function go2jsReflectChanDir(value) {
+	const number = Number(value);
+	const boxed = Object(Number.isFinite(number) ? number : 0);
+
+	Object.defineProperty(boxed, "String", {
+		value: function() {
+			return go2jsReflectChanDirString(boxed);
+		},
+		writable: true,
+		configurable: true
+	});
+
+	return boxed;
+}
+
+// go2jsReflectChanDirNumber reads either a direction constant or the older
+// named spelling used inside the runtime, so descriptors made before the
+// numeric directions were added still work.
+function go2jsReflectChanDirNumber(dir) {
+	if (typeof dir === "number") {
+		return dir;
+	}
+
+	const text = String(dir);
+
+	if (text === "send") {
+		return 2;
+	}
+
+	if (text === "recv") {
+		return 1;
+	}
+
+	if (text === "both") {
+		return 3;
+	}
+
+	const value = Number(text);
+
+	return Number.isFinite(value) ? value : 3;
+}
+
+// go2jsReflectSelectDirNumber reads a select case direction. Go's directions
+// are small integers, while the runtime also understands the spelling its
+// older descriptors used.
+function go2jsReflectSelectDirNumber(dir) {
+	if (typeof dir === "number") {
+		return dir;
+	}
+
+	const text = String(dir);
+
+	if (text === "send") {
+		return 1;
+	}
+
+	if (text === "recv") {
+		return 2;
+	}
+
+	if (text === "default") {
+		return 3;
+	}
+
+	const value = Number(text);
+
+	return Number.isFinite(value) ? value : -1;
+}
+
+function go2jsReflectSelectDir(value) {
+	const number = Number(value);
+
+	return Number.isFinite(number) ? number : 0;
+}
+
+function go2jsReflectStructTag(value) {
+	return value === null || value === undefined ? "" : String(value);
 }
 
 // go2jsReflectMakeSlice builds a slice of a length and a capacity, the way
@@ -1409,29 +1553,108 @@ function go2jsReflectValueMapKeys(receiver) {
 // MapRange hands back: an iterator whose Next moves to the next entry and whose
 // Key and Value read the entry it stands on.
 function go2jsReflectValueMapRange(receiver) {
-	const keys = go2jsReflectValueMapKeys(receiver);
-	let at = 0;
+	return go2jsReflectMapIterFrom(receiver);
+}
 
-	return {
-		Next: function() {
-			if (at >= keys.length) {
+// go2jsReflectMapIterFrom builds the iterator MapRange returns. The map itself
+// is kept beside the keys so Reset can start over on the map it was handed.
+function go2jsReflectMapIterFrom(receiver) {
+	const keys = go2jsReflectValueMapKeys(receiver);
+	const iter = {
+		__go2js_mapIter: true,
+		__go2js_map: receiver,
+		__go2js_keys: keys,
+		__go2js_at: 0
+	};
+
+	Object.defineProperty(iter, "Next", {
+		value: function() {
+			if (iter.__go2js_at >= iter.__go2js_keys.length) {
 				return false;
 			}
 
-			at++;
+			iter.__go2js_at++;
 
 			return true;
 		},
-		Key: function() {
-			return keys[at - 1];
+		writable: true,
+		configurable: true
+	});
+
+	Object.defineProperty(iter, "Key", {
+		value: function() {
+			return go2jsReflectMapIterKey(iter);
 		},
-		Value: function() {
-			return go2jsReflectValueMapIndex(receiver, keys[at - 1]);
+		writable: true,
+		configurable: true
+	});
+
+	Object.defineProperty(iter, "Value", {
+		value: function() {
+			return go2jsReflectMapIterValue(iter);
 		},
-		Reset: function() {
-			at = 0;
-		}
-	};
+		writable: true,
+		configurable: true
+	});
+
+	Object.defineProperty(iter, "Reset", {
+		value: function(value) {
+			go2jsReflectMapIterReset(iter, value);
+		},
+		writable: true,
+		configurable: true
+	});
+
+	return iter;
+}
+
+function go2jsReflectMapIterKey(iter) {
+	if (iter === null || iter === undefined || iter.__go2js_mapIter !== true) {
+		go2jsPanic("reflect: MapIter.Key on invalid iterator");
+	}
+
+	const at = iter.__go2js_at - 1;
+
+	if (at < 0 || at >= iter.__go2js_keys.length) {
+		go2jsPanic("reflect: MapIter.Key called before Next");
+	}
+
+	return iter.__go2js_keys[at];
+}
+
+function go2jsReflectMapIterValue(iter) {
+	if (iter === null || iter === undefined || iter.__go2js_mapIter !== true) {
+		go2jsPanic("reflect: MapIter.Value on invalid iterator");
+	}
+
+	return go2jsReflectValueMapIndex(iter.__go2js_map, go2jsReflectMapIterKey(iter));
+}
+
+function go2jsReflectMapIterReset(iter, receiver) {
+	if (iter === null || iter === undefined || iter.__go2js_mapIter !== true) {
+		go2jsPanic("reflect: MapIter.Reset on invalid iterator");
+	}
+
+	const target = go2jsReflectRead(receiver);
+
+	if (!(target instanceof go2jsNativeMap)) {
+		go2jsPanic("reflect: MapIter.Reset of non-map value");
+	}
+
+	iter.__go2js_map = receiver;
+	iter.__go2js_keys = go2jsReflectValueMapKeys(receiver);
+	iter.__go2js_at = 0;
+}
+
+// go2jsReflectValueSetIterKey and go2jsReflectValueSetIterValue copy the entry
+// an iterator stands on into a value the program can set. They use Set so the
+// same type checks apply as when the key or value was read directly.
+function go2jsReflectValueSetIterKey(receiver, iter) {
+	go2jsReflectValueSet(receiver, go2jsReflectMapIterKey(iter));
+}
+
+function go2jsReflectValueSetIterValue(receiver, iter) {
+	go2jsReflectValueSet(receiver, go2jsReflectMapIterValue(iter));
 }
 
 // go2jsReflectValueSetMapIndex writes an entry of a map, and a value that is
@@ -1959,7 +2182,12 @@ function go2jsReflectTypeMethod(receiver, index) {
 		};
 	}
 
-	return {Name: name, Type: go2jsReflectType("func", "", null, null, []), Func: func, Index: index};
+	return go2jsReflectMethod({
+		Name: name,
+		Type: go2jsReflectType("func", "", null, null, []),
+		Func: func,
+		Index: index
+	});
 }
 
 const go2jsMethodSignatures = Object.create(null);
@@ -2466,7 +2694,7 @@ function go2jsReflectFuncOf(ins, outs, variadic) {
 // go2jsReflectSelectCase is the record a program fills in to offer one
 // communication to reflect.Select. A case with no direction is the default one.
 function go2jsReflectSelectCase() {
-	return {Dir: "", Chan: null, Send: null};
+	return {Dir: 0, Chan: null, Send: null};
 }
 
 // go2jsReflectSelect mirrors a select statement whose cases were built as
@@ -2486,10 +2714,10 @@ function* go2jsReflectSelect(cases) {
 		for (let index = 0; index < list.length; index++) {
 			const item = list[index];
 			const dir = item !== null && item !== undefined && item.Dir !== undefined
-				? String(item.Dir)
-				: "";
+				? go2jsReflectSelectDirNumber(item.Dir)
+				: -1;
 
-			if (dir === "" || dir === "default") {
+			if (dir === 3 || dir < 1) {
 				if (fallback < 0) {
 					fallback = index;
 				}
@@ -2499,7 +2727,7 @@ function* go2jsReflectSelect(cases) {
 
 			const channel = go2jsReflectRead(item.Chan);
 
-			if (dir === "send") {
+			if (dir === 1) {
 				if (go2jsChanSendReady(channel)) {
 					ready.push(index);
 				}
@@ -2525,10 +2753,10 @@ function* go2jsReflectSelect(cases) {
 
 		const chosen = ready[Math.floor(Math.random() * ready.length)];
 		const item = list[chosen];
-		const dir = String(item.Dir);
+		const dir = go2jsReflectSelectDirNumber(item.Dir);
 		const channel = go2jsReflectRead(item.Chan);
 
-		if (dir === "send") {
+		if (dir === 1) {
 			const value = go2jsReflectRead(item.Send);
 
 			if (channel.capacity === 0 || !go2jsChanTrySend(channel, value)) {
@@ -2604,8 +2832,8 @@ function go2jsReflectMakeFunc(type, fn) {
 // was given, keeping the direction in the literal because a channel writes
 // itself with an arrow when it can only send or only receive.
 function go2jsReflectChanOf(dir, elem) {
-	const direction = String(dir);
-	const prefix = direction === "send" ? "chan<- " : direction === "recv" ? "<-chan " : "chan ";
+	const direction = go2jsReflectChanDirNumber(dir);
+	const prefix = direction === 2 ? "chan<- " : direction === 1 ? "<-chan " : "chan ";
 	const literal = prefix + go2jsReflectTypeString(elem);
 
 	return go2jsReflectType("chan", "", elem, null, [], null, null, false, null, "", literal);
@@ -2693,6 +2921,29 @@ function go2jsReflectInvoke(owner, name, receiver, ...rest) {
 // one with a package path set, an embedded field is one that is anonymous, and
 // the type of a field is what a program keys its decoding on. A bare name is
 // taken to be a field that says only the name.
+// go2jsReflectMethodIsExported reports whether a method's name begins with an
+// upper-case letter, which is the whole of Go's rule for method visibility.
+function go2jsReflectMethodIsExported(receiver) {
+	const name = receiver === null || receiver === undefined ? "" : String(receiver.Name || "");
+
+	return name !== "" && name[0] === name[0].toUpperCase() && name[0] !== name[0].toLowerCase();
+}
+
+function go2jsReflectMethod(described) {
+	const method = described === null || described === undefined ? {} : described;
+
+	return {
+		__go2js_reflectMethod: true,
+		Name: method.Name || "",
+		Type: method.Type || null,
+		Func: method.Func || null,
+		Index: typeof method.Index === "number" ? method.Index : 0,
+		IsExported: function() {
+			return go2jsReflectMethodIsExported(method);
+		}
+	};
+}
+
 function go2jsReflectStructField(field) {
 	const described = typeof field === "string" ? {Name: field} : (field === undefined || field === null ? {Name: ""} : field);
 
@@ -2759,6 +3010,8 @@ const go2jsReflectValueMethods = {
 	MapIndex: go2jsReflectValueMapIndex,
 	MapKeys: go2jsReflectValueMapKeys,
 	MapRange: go2jsReflectValueMapRange,
+	SetIterKey: go2jsReflectValueSetIterKey,
+	SetIterValue: go2jsReflectValueSetIterValue,
 	SetMapIndex: go2jsReflectValueSetMapIndex,
 	Slice: go2jsReflectValueSlice,
 	Append: go2jsReflectValueAppend,
@@ -2902,6 +3155,19 @@ function go2jsReflectRegisterMethods() {
 	// A kind is a value of a named type of its own, so its String is reached the
 	// way any other method is even though the value behind it is a plain name.
 	go2jsMethodTable["reflect.Kind.String"] = go2jsReflectKindName;
+	go2jsMethodTable["reflect.ChanDir.String"] = go2jsReflectChanDirString;
+	go2jsMethodTable["reflect.Method.IsExported"] = go2jsReflectMethodIsExported;
+	go2jsMethodTable["reflect.StructField.IsExported"] = function(receiver) {
+		return receiver !== null && receiver !== undefined && (receiver.PkgPath || "") === "";
+	};
+	go2jsMethodTable["reflect.MapIter.Next"] = function(iter) {
+		return iter !== null && iter !== undefined && typeof iter.Next === "function" ? iter.Next() : false;
+	};
+	go2jsMethodTable["reflect.MapIter.Key"] = go2jsReflectMapIterKey;
+	go2jsMethodTable["reflect.MapIter.Value"] = go2jsReflectMapIterValue;
+	go2jsMethodTable["reflect.MapIter.Reset"] = function(iter, value) {
+		go2jsReflectMapIterReset(iter, value);
+	};
 
 	for (const [name, fn] of Object.entries(go2jsReflectTypeMethods)) {
 		go2jsMethodTable["reflect.Type." + name] = fn;
@@ -3573,6 +3839,23 @@ func init() {
 	for name, value := range reflectConstants {
 		packageConstants["reflect."+name] = value
 	}
+
+	// A direction constant asked for a method is read as the number behind it,
+	// since the method itself knows how to write that number out. The value a
+	// program prints still comes from packageConstants, which keeps the named
+	// value and its String method.
+	chanDirConstants := map[string]string{
+		"BothDir": "3",
+		"SendDir": "2",
+		"RecvDir": "1",
+	}
+
+	for name, value := range chanDirConstants {
+		packageVarTypes["reflect."+name] = "reflect.ChanDir"
+		packageVarValues["reflect."+name] = value
+	}
+
+	packageVarMethods["reflect.ChanDir.String"] = "go2jsReflectChanDirString"
 
 	for name, value := range reflectTypes {
 		packageTypes["reflect."+name] = value
