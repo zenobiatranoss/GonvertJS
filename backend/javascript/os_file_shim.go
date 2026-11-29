@@ -1054,7 +1054,7 @@ function go2jsFilepathGlobNames(dir, prefix, names) {
 	}
 
 	for (const entry of entries) {
-		const path = prefix === "" ? dir + "/" + entry.name : prefix + "/" + entry.name;
+		const path = prefix === "" ? (dir === "." ? entry.name : dir + "/" + entry.name) : prefix + "/" + entry.name;
 		let isDirectory = entry.isDirectory();
 
 		if (entry.isSymbolicLink()) {

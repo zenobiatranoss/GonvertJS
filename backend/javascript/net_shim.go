@@ -603,9 +603,7 @@ func (e *emitter) emitShimValueMethodCall(call *ast.CallExpr, selector *ast.Sele
 		return false, nil
 	}
 
-	e.needsRuntime = true
-
-	e.write(helper)
+	e.writeRuntimeHelper(helper)
 	e.write("(")
 
 	if err := e.emitExpr(selector.X); err != nil {
