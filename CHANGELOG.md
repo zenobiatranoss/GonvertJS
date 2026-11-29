@@ -8,6 +8,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- Methods of generic types keep their type arguments on the instance. Struct receivers, named scalar receivers, named maps and slices, pointer receivers, method values, method expressions, deferred bodies, `%T` and `%#v` now agree with Go.
+- The generated support report is refreshed and CI checks it on every push and PR, so the documented surface cannot drift from the runtime registry.
 - `github.com/spf13/cobra` builds a command tree, parses flags and prints help and errors like Go. For it: a parameter of a function literal inside a method that is named like the receiver is its own variable, and the methods of a package that is only reached through another import are called as the generators they are.
 
 - `github.com/spf13/pflag`, `github.com/google/uuid` and `github.com/Masterminds/semver/v3` compile and print the same as Go. For them: a pointer to an array can be indexed and sliced (`copy(u[:], b)` on a `*UUID`); `a.f, err = call()` keeps the types of the results; a value receiver that is changed works on a copy; a pointer to a named scalar (`(*boolValue)(p)`) satisfies interfaces, takes method calls on a type-assertion result and prints through its `String`; `return m[k](x)` of a multi-value call returns the pair; a nil pointer dereference panics with Go's message.
@@ -24,7 +26,7 @@ the tool does not do yet are as much a part of a release as the things it does.
 - A local named like a package-level type or function (`item := item{}`) no longer fails with "before initialization", including in `select` cases.
 - A map or slice stored into an `any` through a map element, slice element or field keeps its type for `%T`/`%v`.
 - A trailing `args...` handed to `fmt.Print*/Sprint*/Fprint*/Errorf`, `log` and `errors.Join` is spread instead of printed as one slice.
-- Not yet: `reflect.Append` is missing.
+- Not yet: `reflect.MakeFunc`, `reflect.Select`, `reflect.ChanOf` and related type machinery are missing.
 ## [v0.3.0] — typed calls into npm libraries, and the browser
 
 Still an experimental release: see [docs/limitations.md](docs/limitations.md) and the table of what `go2js bind` was tried on in [docs/compat.md](docs/compat.md).
@@ -63,7 +65,7 @@ Still an experimental release: see [docs/limitations.md](docs/limitations.md) an
   expressions, package variables initialized in dependency order, `len` of a
   pointer to an array, "missing method" in failed interface assertions, and
   channels stored in slices losing their identity when the slice grew. A
-  minimal `syscall` package now offers `Getpid`, `Kill` and `SIGCHLD`.
+  minimal `syscall` package now offers `Getpid`, `Kill` and `SIGCHLD` (since expanded with named signals and errno sentinels).
 - `time.ParseInLocation`; the README lists the third-party libraries that were tried.
 - `examples/`: ten complete Go programs with the readable JavaScript made from them and
   a script that checks both print the same. Writing them fixed a `return` that lost a
@@ -72,12 +74,12 @@ Still an experimental release: see [docs/limitations.md](docs/limitations.md) an
   slice type in `Sprintf`, and added `big.Int.MulRange` and `Binomial`.
 
 - **A browser playground,** live at
-  <https://zenobiatranoss.github.io/go2js/>. The compiler, built as WebAssembly,
+  <https://zenobiatranoss.github.io/GonvertJS/playground/>. The compiler, built as WebAssembly,
   runs entirely in a web page: type Go, watch it become JavaScript, and run it,
   with no server involved. It is the same compiler but not its full strength — it
   runs the language core without imports, so its programs use the builtin
   `println` and `print`; the full tool compiles whole programs and packages. See
-  [playground/](playground) and [the README](README.md#playground).
+  [playground/](playground) and [the README](README.md#gonvertjs-playground).
 
 - **A function type is printed the way Go prints it.** `%T`, `%#v` and the
   refusals name the whole signature — `func(int, string) (bool, error)`,
