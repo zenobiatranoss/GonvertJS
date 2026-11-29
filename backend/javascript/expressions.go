@@ -1644,6 +1644,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 		if method, signature, kind, ok := e.selectorMethod(x); ok {
 			if kind == gotypes.MethodVal {
+				if handled, err := e.emitNilSafeMethodValue(x); handled {
+					return err
+				}
+
 				if handled, err := e.emitScalarNamedMethodValue(x); handled {
 					return err
 				}

@@ -3373,6 +3373,47 @@ function go2jsJSONText(encoded, prefix, indent, escapeHTML) {
     return text;
 }
 
+// go2jsJSONMarshalAnswer turns what a MarshalJSON method wrote into the raw
+// JSON text it stands for. A method of the program is a generator in the method
+// table, while a method carried by a runtime value sits on the value itself.
+function go2jsJSONMarshalAnswer(fn, self, receiver, prefix, indent) {
+	const answer = go2jsCallNow(fn, self, [receiver]);
+	const written = Array.isArray(answer) ? answer : [answer, null];
+
+	if (written.length > 1 && written[1] !== null && written[1] !== undefined) {
+		throw written[1];
+	}
+
+	return go2jsJSONTextValue(go2jsBytesToString(written[0]), "json.RawMessage", prefix, indent);
+}
+
+// go2jsJSONMapKey writes a map key the way encoding/json does. An integer key
+// is written as its digits unless its type can write itself as text, in which
+// case that text is the key.
+function go2jsJSONMapKey(key, keyType, prefix, indent) {
+	const typeName = keyType !== null && keyType !== undefined && typeof keyType.go === "string" ? keyType.go : "";
+	let fn = go2jsRegisteredMethod(typeName, "MarshalText");
+	let self = null;
+
+	if (fn === null && key !== null && key !== undefined && typeof key === "object" && typeof key.MarshalText === "function") {
+		fn = key.MarshalText;
+		self = key;
+	}
+
+	if (fn !== null) {
+		const answer = go2jsCallNow(fn, self, [key]);
+		const written = Array.isArray(answer) ? answer : [answer, null];
+
+		if (written.length > 1 && written[1] !== null && written[1] !== undefined) {
+			throw written[1];
+		}
+
+		return go2jsBytesToString(written[0]);
+	}
+
+	return go2jsStringify(key);
+}
+
 function go2jsJSONEncode(value, fields, omitEmpty, stringFields, textFields, prefix, indent, types) {
     // A nil slice or a nil map travels as a value of its own that still says
     // which it is, and JSON writes every nil as nothing at all. A value boxed
@@ -3418,14 +3459,16 @@ function go2jsJSONEncode(value, fields, omitEmpty, stringFields, textFields, pre
     // writes is put back as that text rather than read as a value, which is the
     // way a time is written as the string it says it is.
     if (typeof value === "object" && typeof value.MarshalJSON === "function") {
-        const answer = go2jsCallNow(value.MarshalJSON, value, []);
-        const written = Array.isArray(answer) ? answer : [answer, null];
+        return go2jsJSONMarshalAnswer(value.MarshalJSON, value, value, prefix, indent);
+    }
 
-        if (written.length > 1 && written[1] !== null && written[1] !== undefined) {
-            throw written[1];
-        }
+    // A named scalar, slice or map has no object to carry the method on, so
+    // the type written in the destination stands in for its method set.
+    const marshalName = types !== null && types !== undefined && typeof types.go === "string" ? types.go : "";
+    const marshalMethod = go2jsRegisteredMethod(marshalName, "MarshalJSON");
 
-        return go2jsJSONTextValue(go2jsBytesToString(written[0]), "json.RawMessage", prefix, indent);
+    if (marshalMethod !== null) {
+        return go2jsJSONMarshalAnswer(marshalMethod, null, value, prefix, indent);
     }
 
     // A number JSON cannot write is refused rather than written as nothing,
@@ -3467,8 +3510,10 @@ function go2jsJSONEncode(value, fields, omitEmpty, stringFields, textFields, pre
         // order however the map was built.
         const entries = [];
 
+        const keyType = types !== null && types !== undefined && types.key !== undefined ? types.key : null;
+
         for (const [key, item] of value.entries()) {
-            entries.push([go2jsStringify(key), item]);
+            entries.push([go2jsJSONMapKey(key, keyType, prefix, indent), item]);
         }
 
         entries.sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
@@ -6773,6 +6818,20 @@ function go2jsCloneValue(value) {
     return cloned;
 }
 
+// go2jsRegisteredMethod finds a method a program registered under a type name,
+// including the wrapper a pointer receiver method is registered with.
+function go2jsRegisteredMethod(typeName, method) {
+	for (const candidate of go2jsTypeNameCandidates(typeName)) {
+		const fn = go2jsMethodTable[candidate + "." + method];
+
+		if (typeof fn === "function") {
+			return fn;
+		}
+	}
+
+	return null;
+}
+
 function go2jsMethodValue(receiver, method, copyReceiver) {
 	if (receiver === null || receiver === undefined) {
 		throw new TypeError("method value on nil receiver");
@@ -6782,6 +6841,12 @@ function go2jsMethodValue(receiver, method, copyReceiver) {
 		let target = receiver.value;
 
 		if (target === null || target === undefined) {
+			const registered = go2jsRegisteredMethod(receiver.type, method);
+
+			if (registered !== null) {
+				return function* (...args) { return yield* go2jsCall(registered, null, [target, ...args]); };
+			}
+
 			throw new TypeError("method value on nil interface");
 		}
 
@@ -6821,6 +6886,22 @@ function go2jsMethodValue(receiver, method, copyReceiver) {
 	}
 
 	return (...args) => go2jsCallNow(fn, captured, args);
+}
+
+// go2jsMethodValueOn binds a method of a local struct type. A nil receiver is
+// handed to the method itself instead of being dereferenced while binding,
+// which is the Go rule for pointer receiver methods.
+function go2jsMethodValueOn(receiver, ctor, method, copyReceiver) {
+	if (receiver === null || receiver === undefined) {
+		if (ctor !== null && ctor !== undefined && typeof ctor === "function" &&
+			ctor.prototype !== undefined && typeof ctor.prototype[method] === "function") {
+			const fn = ctor.prototype[method];
+
+			return function* (...args) { return yield* go2jsCall(fn, null, args); };
+		}
+	}
+
+	return go2jsMethodValue(receiver, method, copyReceiver);
 }
 
 function go2jsMethodExpression(method, copyReceiver, klass) {
@@ -7481,6 +7562,54 @@ function go2jsHasFormatMethod(value) {
 // with a name in front of every field.
 function go2jsFormatFields(value) {
 	return go2jsFormat(value, null, null, null, true, false);
+}
+
+// go2jsTypeNameCandidates gives the names a method table may register a type
+// under: the name Go wrote, and the short name a program declared locally.
+function go2jsTypeNameCandidates(typeName) {
+	if (typeof typeName !== "string" || typeName === "") {
+		return [];
+	}
+
+	const names = [typeName];
+	let short = typeName.slice(typeName.lastIndexOf(".") + 1);
+	short = short.replace(/\[.*$/, "");
+
+	if (short !== "" && short !== typeName && names.indexOf(short) < 0) {
+		names.push(short);
+	}
+
+	return names;
+}
+
+// go2jsDeclaredNamedMethod calls a no-argument method of a named type through
+// the table a program registered it in. A named scalar is an ordinary
+// JavaScript value and has nowhere to carry a method of its own, so the type
+// name has to stand in for the receiver's missing prototype.
+function go2jsDeclaredNamedMethod(value, typeName, name) {
+	// A slice, map, pointer or channel does not answer for a method of the
+	// type it holds or points at; its elements do. Looking one up here would
+	// let a GoString on an element write the whole collection out.
+	if (/^(?:\[\]|map\[|\*|chan |\[)/.test(typeName)) {
+		return null;
+	}
+
+	for (const candidate of go2jsTypeNameCandidates(typeName)) {
+		const fn = go2jsMethodTable[candidate + "." + name];
+
+		if (typeof fn === "function") {
+			const args = [value];
+			const typeArgs = go2jsTypeArgsOf(value);
+
+			if (fn.length > args.length && Array.isArray(typeArgs)) {
+				args.push(typeArgs);
+			}
+
+			return go2jsCallNow(fn, null, args);
+		}
+	}
+
+	return null;
 }
 
 function go2jsNamedFormatMethod(value, name) {
@@ -10984,6 +11113,20 @@ function go2jsSprintln(...values) {
 	return go2jsJoinOperands(values, true) + "\n";
 }
 
+// go2jsAppendFormat writes the text Sprint would write and appends its bytes
+// to a byte slice, which is what fmt.Append and its two siblings do.
+function go2jsAppendFormat(slice, ...values) {
+	return go2jsAppend(slice, ...go2jsStringToBytes(go2jsSprint(...values)));
+}
+
+function go2jsAppendFormatf(slice, format, ...args) {
+	return go2jsAppend(slice, ...go2jsStringToBytes(go2jsSprintf(format, ...args)));
+}
+
+function go2jsAppendFormatln(slice, ...values) {
+	return go2jsAppend(slice, ...go2jsStringToBytes(go2jsSprintln(...values)));
+}
+
 // go2jsOutputBytes is a run of bytes as the standard output takes it. Bytes that
 // spell text are handed over as the text they spell, which the host writes far
 // faster than a walk over every byte of it, and bytes that do not spell text are
@@ -11814,6 +11957,18 @@ function go2jsGoSyntax(value, typeName) {
 		// The list stands for itself, so it is written rather than unwrapped.
 		if (held !== value) {
 			return go2jsGoSyntax(held, typeName);
+		}
+	}
+
+	// A named scalar has no prototype to carry its GoString, so the declared
+	// type name is what finds the method the program registered for it.
+	const declaredGoSyntaxName = go2jsDeclaredTypeName(typeName);
+
+	if (declaredGoSyntaxName !== "") {
+		const declaredGoString = go2jsDeclaredNamedMethod(value, declaredGoSyntaxName, "GoString");
+
+		if (declaredGoString !== null) {
+			return declaredGoString;
 		}
 	}
 
