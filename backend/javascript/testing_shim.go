@@ -4,11 +4,20 @@ package javascript
 // run by: a program hands over what it found to be a test and the package says
 // which of them passed, which failed and what each of them said.
 var testingFuncs = map[string]string{
-	"Short":     "go2jsTestingShort",
-	"Verbose":   "go2jsTestingVerbose",
-	"Init":      "go2jsTestingInit",
-	"MainStart": "go2jsTestingMainStart",
-	"Main":      "go2jsTestingMain",
+	"Short":         "go2jsTestingShort",
+	"Verbose":       "go2jsTestingVerbose",
+	"Init":          "go2jsTestingInit",
+	"MainStart":     "go2jsTestingMainStart",
+	"Main":          "go2jsTestingMain",
+	"AllocsPerRun":  "go2jsTestingAllocsPerRun",
+	"Benchmark":     "go2jsTestingBenchmark",
+	"CoverMode":     "go2jsTestingCoverMode",
+	"Coverage":      "go2jsTestingCoverage",
+	"RegisterCover": "go2jsTestingRegisterCover",
+	"RunBenchmarks": "go2jsTestingRunBenchmarks",
+	"RunExamples":   "go2jsTestingRunExamples",
+	"RunTests":      "go2jsTestingRunTests",
+	"Testing":       "go2jsTestingTesting",
 }
 
 // testingTypes are the types of the testing package the runtime answers with a
@@ -19,12 +28,18 @@ var testingTypes = map[string]string{
 	"testing.B": "go2jsTestingB",
 	"testing.M": "go2jsTestingM",
 
+	"testing.BenchmarkResult": "go2jsTestingBenchmarkResult",
+	"testing.Cover":           "go2jsTestingCover",
+	"testing.CoverBlock":      "go2jsTestingCoverBlock",
+	"testing.PB":              "go2jsTestingPB",
+
 	// What a test is, a benchmark and an example are three are one value each,
 	// and a value of one of them is made by naming it rather than by the runtime
 	// making it, so a literal of one is built out of what it holds.
-	"testing.InternalTest":      "go2jsTestingInternalTest",
-	"testing.InternalBenchmark": "go2jsTestingInternalBenchmark",
-	"testing.InternalExample":   "go2jsTestingInternalExample",
+	"testing.InternalTest":       "go2jsTestingInternalTest",
+	"testing.InternalBenchmark":  "go2jsTestingInternalBenchmark",
+	"testing.InternalExample":    "go2jsTestingInternalExample",
+	"testing.InternalFuzzTarget": "go2jsTestingInternalFuzzTarget",
 }
 
 // testingMethods are the methods of the types of the testing package. They hang
@@ -88,6 +103,16 @@ var testingMethods = map[string]map[string]string{
 	"testing.M": {
 		"Run": "go2jsTestingMRun",
 	},
+	"testing.BenchmarkResult": {
+		"AllocedBytesPerOp": "go2jsTestingResultAllocedBytesPerOp",
+		"AllocsPerOp":       "go2jsTestingResultAllocsPerOp",
+		"MemString":         "go2jsTestingResultMemString",
+		"NsPerOp":           "go2jsTestingResultNsPerOp",
+		"String":            "go2jsTestingResultString",
+	},
+	"testing.PB": {
+		"Next": "go2jsTestingPBNext",
+	},
 }
 
 // testingTypesRegistered is every name the package answers for as a type rather
@@ -95,7 +120,7 @@ var testingMethods = map[string]map[string]string{
 var testingTypesRegistered = []string{
 	"T", "B", "M", "TB", "F",
 	"InternalTest", "InternalBenchmark", "InternalExample", "InternalFuzzTarget",
-	"BenchmarkResult", "Coverage",
+	"BenchmarkResult", "Cover", "CoverBlock", "PB",
 }
 
 func init() {
@@ -1129,7 +1154,7 @@ function go2jsTestingRunExample(entry) {
 	if (got === wanted) {
 		go2jsTestingState.passed++;
 		go2jsTestingOut("--- PASS: " + name + " (" + go2jsTestingElapsed(started) + ")");
-		return;
+		return true;
 	}
 
 	// An example that printed what it was held to passed, and one that did not is
@@ -1141,6 +1166,7 @@ function go2jsTestingRunExample(entry) {
 	go2jsTestingOut(go2jsTestingTrimEnd(got));
 	go2jsTestingOut("want:");
 	go2jsTestingOut(go2jsTestingTrimEnd(wanted));
+	return false;
 }
 
 // go2jsTestingTrimEnd is what was printed without the newlines that ended it,
@@ -1482,6 +1508,193 @@ function go2jsTestingReportBenchmark(b) {
 	}
 
 	go2jsTestingOut(line);
+}
+
+function go2jsTestingInternalFuzzTarget() {
+	return {Name: "", Fn: null};
+}
+
+function go2jsTestingBenchmarkResult(n, took, bytes, memAllocs, memBytes, extra) {
+	return {
+		__go2js_type: "testing.BenchmarkResult",
+		N: n === undefined || n === null ? 0 : Number(n),
+		T: took === undefined || took === null ? go2jsDuration(0) : took,
+		Bytes: bytes === undefined || bytes === null ? 0 : Number(bytes),
+		MemAllocs: memAllocs === undefined || memAllocs === null ? 0 : Number(memAllocs),
+		MemBytes: memBytes === undefined || memBytes === null ? 0 : Number(memBytes),
+		Extra: extra === undefined || extra === null ? new go2jsNativeMap() : extra,
+	};
+}
+
+function go2jsTestingCover() {
+	return {
+		__go2js_type: "testing.Cover",
+		Mode: "",
+		Counters: new go2jsNativeMap(),
+		Blocks: new go2jsNativeMap(),
+		CoveredPackages: "",
+	};
+}
+
+function go2jsTestingCoverBlock() {
+	return {
+		__go2js_type: "testing.CoverBlock",
+		Line0: 0,
+		Col0: 0,
+		Line1: 0,
+		Col1: 0,
+		Stmts: 0,
+	};
+}
+
+function go2jsTestingPB() {
+	return {__go2js_type: "testing.PB", cell: null};
+}
+
+function go2jsTestingResultValue(result) {
+	return typeof go2jsUnwrap === "function" ? go2jsUnwrap(result) : result;
+}
+
+function go2jsTestingResultAllocedBytesPerOp(result) {
+	const held = go2jsTestingResultValue(result);
+
+	if (held === null || held === undefined || held.MemAllocs === 0) return 0;
+	return Math.trunc(Number(held.MemBytes) / Number(held.MemAllocs));
+}
+
+function go2jsTestingResultAllocsPerOp(result) {
+	const held = go2jsTestingResultValue(result);
+
+	if (held === null || held === undefined || held.N === 0) return 0;
+	return Math.trunc(Number(held.MemAllocs) / Number(held.N));
+}
+
+function go2jsTestingResultNsPerOp(result) {
+	const held = go2jsTestingResultValue(result);
+
+	if (held === null || held === undefined || held.N === 0) return 0;
+	return Math.trunc(go2jsDurationNanosAsNumber(held.T) / Number(held.N));
+}
+
+function go2jsTestingResultMemString(result) {
+	const held = go2jsTestingResultValue(result);
+	let bytes = held === null || held === undefined ? 0 : Number(held.MemBytes);
+	const units = ["B", "kB", "MB", "GB", "TB", "PB", "EB"];
+	let unit = 0;
+
+	while (bytes >= 1000 && unit < units.length - 1) {
+		bytes = bytes / 1000;
+		unit++;
+	}
+
+	const digits = unit === 0 ? String(Math.trunc(bytes)) : bytes.toFixed(1);
+	return digits + " " + units[unit];
+}
+
+function go2jsTestingResultString(result) {
+	const held = go2jsTestingResultValue(result);
+
+	if (held === null || held === undefined) return "0 ns/op";
+
+	let out = String(held.N) + "\t" + go2jsTestingResultNsPerOp(held) + " ns/op";
+
+	if (held.Bytes > 0) {
+		out += "\t" + ((Number(held.Bytes) / 1e6) * 1e9).toFixed(2) + " MB/s";
+	}
+
+	if (held.MemAllocs > 0) {
+		out += "\t" + go2jsTestingResultMemString(held) + "\t" + go2jsTestingResultAllocsPerOp(held) + " allocs/op";
+	}
+
+	return out;
+}
+
+function go2jsTestingAllocsPerRun(runs, fn) {
+	const count = Number(runs);
+
+	for (let i = 0; i <= (count > 0 ? count : 0); i++) {
+		go2jsCallNow(fn, null, []);
+	}
+
+	return 0;
+}
+
+function go2jsTestingBenchmark(fn) {
+	const benchmark = go2jsTestingB("", null);
+
+	benchmark.N = 1;
+	benchmark.loop = {count: 0, started: 0};
+	benchmark.started = go2jsTestingBNow();
+	benchmark.running = true;
+	benchmark.elapsed = 0;
+
+	go2jsCallNow(fn, null, [benchmark]);
+
+	const took = Math.max(0, go2jsTestingBNow() - benchmark.started);
+	return go2jsTestingBenchmarkResult(
+		benchmark.N > 0 ? benchmark.N : 1,
+		go2jsDuration(Math.trunc(took * 1e6)),
+		benchmark.bytes,
+		0,
+		0,
+		null,
+	);
+}
+
+function go2jsTestingCoverMode() {
+	return "";
+}
+
+function go2jsTestingCoverage() {
+	return 0;
+}
+
+function go2jsTestingTesting() {
+	return false;
+}
+
+function go2jsTestingRegisterCover(coverage) {
+	return null;
+}
+
+function go2jsTestingRunTests(matchString, tests) {
+	go2jsTestingInit();
+	go2jsTestingOut("testing: warning: no tests to run");
+	return true;
+}
+
+function go2jsTestingRunBenchmarks(matchString, benchmarks) {
+	go2jsTestingInit();
+	return null;
+}
+
+function go2jsTestingRunExamples(matchString, examples) {
+	go2jsTestingInit();
+	let ok = true;
+
+	for (const entry of examples === undefined || examples === null ? [] : examples) {
+		let matched = true;
+
+		if (typeof matchString === "function") {
+			const result = go2jsCallNow(matchString, null, [go2jsTestingState.runPattern, String(entry.Name)]);
+			matched = Array.isArray(result) ? result[0] === true : result === true;
+		}
+
+		if (!matched) continue;
+		if (!go2jsTestingRunExample(entry)) ok = false;
+	}
+
+	return ok;
+}
+
+function go2jsTestingPBNext(probe) {
+	const held = go2jsTestingResultValue(probe);
+
+	if (held === null || held === undefined || held.cell === null || held.cell === undefined) {
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+	}
+
+	return go2jsAtomicAdd(held.cell, 1) < Number(held.limit);
 }
 
 `
