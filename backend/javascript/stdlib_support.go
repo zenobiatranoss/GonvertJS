@@ -20,8 +20,12 @@ var supportedStdlibPackages = func() map[string]map[string]bool {
 	supported["fmt"] = funcSet(fmtFuncs)
 	supported["errors"] = funcSet(errorsFuncs)
 	supported["encoding"] = funcSet(encodingFuncs)
-	supported["context"] = funcSet(contextFunctions)
-	supported["context"] = funcSet(map[string]string{
+
+	contextSymbols := funcSet(contextFuncs)
+	for name := range contextFunctions {
+		contextSymbols[name] = true
+	}
+	for name := range map[string]string{
 		"Background":       "go2jsContextBackground",
 		"TODO":             "go2jsContextBackground",
 		"WithCancel":       "go2jsContextWithCancel",
@@ -32,7 +36,10 @@ var supportedStdlibPackages = func() map[string]map[string]bool {
 		"Cause":            "go2jsContextCause",
 		"Canceled":         "go2jsContextCanceled",
 		"DeadlineExceeded": "go2jsContextDeadlineExceeded",
-	})
+	} {
+		contextSymbols[name] = true
+	}
+	supported["context"] = contextSymbols
 
 	for path, aliases := range stdlibPkgAliases {
 		for _, alias := range aliases {
@@ -319,6 +326,9 @@ var reportOnlyTypes = map[string]string{
 	"sort.Float64Slice":                 "",
 	"sort.Interface":                    "",
 	"container/heap.Interface":          "",
+	"context.CancelCauseFunc":           "",
+	"context.CancelFunc":                "",
+	"context.Context":                   "",
 	"binary.ByteOrder":                  "",
 	"binary.AppendByteOrder":            "",
 	"encoding/binary.ByteOrder":         "",
