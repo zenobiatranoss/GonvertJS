@@ -3548,6 +3548,30 @@ func structZeroValue(expr ast.Expr) string {
 
 type scopeMap map[string]string
 
+// namesOtherThanReceiver reports whether a name that is spelled like the
+// receiver is, by the type information, another variable: a parameter of a
+// function literal inside the method may be called what the receiver is.
+func (e *emitter) namesOtherThanReceiver(x *ast.Ident) bool {
+	if e.analysis == nil || e.currentFunction == nil || e.currentFunction.Recv == nil {
+		return false
+	}
+
+	used := e.analysis.Uses[x]
+	if used == nil {
+		return false
+	}
+
+	for _, field := range e.currentFunction.Recv.List {
+		for _, name := range field.Names {
+			if declared := e.analysis.Defs[name]; declared != nil {
+				return declared != used
+			}
+		}
+	}
+
+	return false
+}
+
 func (e *emitter) isShadowed(name string) bool {
 	for i := len(e.scopes) - 1; i >= 0; i-- {
 		if _, ok := e.scopes[i][name]; ok {
