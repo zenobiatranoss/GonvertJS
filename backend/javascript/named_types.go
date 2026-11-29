@@ -532,6 +532,41 @@ func (e *emitter) emitScalarNamedMethodCall(call *ast.CallExpr, selector *ast.Se
 }
 
 func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.SelectorExpr, typeName, method string) (bool, error) {
+	// What the method is called on may already be a pointer: the result of a type
+	// assertion, a field, a call. It is then the pointer the method takes, as it is.
+	if operand := e.typeOfExpression(selector.X); operand != nil {
+		if _, pointer := gotypesstd.Unalias(operand).Underlying().(*gotypesstd.Pointer); pointer {
+			declared := e.declaresInSource(e.scalarNamedMethodObject(selector))
+
+			if declared {
+				e.write("(yield* ")
+			}
+
+			e.write(scalarNamedMethodName(typeName, method))
+			e.write("(")
+
+			if err := e.emitExpr(selector.X); err != nil {
+				return true, err
+			}
+
+			for _, arg := range call.Args {
+				e.write(", ")
+
+				if err := e.emitExpr(arg); err != nil {
+					return true, err
+				}
+			}
+
+			e.write(")")
+
+			if declared {
+				e.write(")")
+			}
+
+			return true, nil
+		}
+	}
+
 	ident, ok := selector.X.(*ast.Ident)
 	if !ok {
 		return false, fmt.Errorf(
