@@ -534,23 +534,100 @@ function go2jsRangeSequence(value) {
 	return value === null || value === undefined ? [] : value;
 }
 
-// go2jsRangeYielded runs a sequence of values, which is a function that hands
-// each of its values to whoever asked for them, and keeps what it handed over.
-// A sequence is run to its end before the first value is used, because a yield
-// in the middle of a function cannot be left half finished and taken up again
-// where it stopped, so a sequence that never ends is one this cannot walk.
-// The sequence is written as a generator, so it is run here rather than called,
-// and the callback it calls its values through answers with whether to go on.
-function go2jsRangeYielded(sequence) {
-	const handed = [];
+// go2jsRangeYielded walks a sequence of values, which is a function that hands
+// each of its values to a callback and carries on only while the callback says
+// to. A Go sequence is a generator, so it is driven one step at a time here:
+// the callback yields the value it was handed up to the loop, and the loop's
+// next request resumes it with the answer to go on. Breaking out of the loop
+// closes the sequence, and the callback then answers false, which is how Go
+// tells a sequence to stop.
+function* go2jsRangeYielded(sequence) {
+	if (sequence === null || sequence === undefined ||
+		sequence.constructor === undefined || sequence.constructor.name !== "GeneratorFunction") {
+		const handed = [];
 
-	go2jsCallNow(sequence, null, [function (...items) {
-		handed.push(items);
+		go2jsCallNow(sequence, null, [function (...items) {
+			handed.push(items);
 
-		return true;
-	}]);
+			return true;
+		}]);
 
-	return handed;
+		for (const items of handed) {
+			yield items;
+		}
+
+		return;
+	}
+
+	let stopped = false;
+
+	const callback = function* (...items) {
+		try {
+			return (yield {__go2js_range_items: true, items: items}) !== false;
+		} finally {
+			// A loop that stopped while the callback was waiting has to tell the
+			// sequence Go's yield answered false, even though JavaScript closed
+			// the callback rather than resuming it.
+			if (stopped) {
+				return false;
+			}
+		}
+	};
+
+	const iterator = go2jsCall(sequence, null, [callback]);
+
+	if (!go2jsGenerator(iterator)) {
+		return;
+	}
+
+	let resume = true;
+
+	try {
+		while (true) {
+			const step = iterator.next(resume);
+
+			if (step.done) {
+				return;
+			}
+
+			// A value the callback handed over is an item for the loop, and is
+			// the only kind of yield the loop is allowed to see.
+			if (step.value !== null && step.value !== undefined && step.value.__go2js_range_items === true) {
+				yield step.value.items;
+				resume = true;
+				continue;
+			}
+
+			// A wait inside the sequence is handled here rather than handed to
+			// the loop, where it would look like another value to range over.
+			// The task parked while the sequence was driven, so other work is
+			// run until the wait is over, and the task is taken back out of the
+			// runnable list because this same call resumes it itself.
+			const task = go2jsRunning;
+
+			if (task !== null && task !== undefined) {
+				task.locallyDriven = true;
+			}
+
+			go2jsWaitForWork();
+
+			if (task !== null && task !== undefined) {
+				task.locallyDriven = false;
+				task.parked = null;
+				task.parkedValue = undefined;
+				task.waiting.length = 0;
+				go2jsRunning = task;
+			}
+
+			resume = undefined;
+		}
+	} finally {
+		// The callback is waiting for the answer to the value it just handed
+		// over. Resuming it with false lets the sequence run its own stopping
+		// path, which is the one Go takes when a loop body breaks.
+		stopped = true;
+		iterator.next(false);
+	}
 }
 
 function go2jsRangeMap(value) {
@@ -582,9 +659,7 @@ function* go2jsRangeValue(value) {
 		// A sequence of values hands over what it holds as it goes, so what it
 		// handed over is walked as a sequence of pairs, one for each value it
 		// gave and one for the key that came with it, if it gave one.
-		for (const items of go2jsRangeYielded(value)) {
-			yield items;
-		}
+		yield* go2jsRangeYielded(value);
 
 		return;
 	}
