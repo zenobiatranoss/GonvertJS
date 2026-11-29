@@ -60,6 +60,7 @@ type emitter struct {
 	functionBodyPending bool
 	tempID              int
 	genericParams       map[*gotypesstd.TypeParam]string
+	functionPrologue    []string
 
 	functionBody *ast.BlockStmt
 
@@ -1275,12 +1276,17 @@ func (e *emitter) emitFunc(fn *ast.FuncDecl) error {
 	}
 
 	e.genericParams = nil
+	e.functionPrologue = nil
 	if e.currentSignature != nil {
 		params := genericTypeParams(e.currentSignature)
-		if len(params) > 0 {
-			e.genericParams = make(map[*gotypesstd.TypeParam]string, len(params))
+		receiverParams := genericReceiverTypeParams(e.currentSignature)
+		if len(params)+len(receiverParams) > 0 {
+			e.genericParams = make(map[*gotypesstd.TypeParam]string, len(params)+len(receiverParams))
 			for i, param := range params {
 				e.genericParams[param] = genericTypeDescriptorName(i)
+			}
+			for i, param := range receiverParams {
+				e.genericParams[param] = genericTypeDescriptorName(len(params) + i)
 			}
 		}
 	}
@@ -1542,6 +1548,14 @@ func (e *emitter) emitBlock(block *ast.BlockStmt) error {
 		}
 
 		e.newline()
+	}
+
+	if block == e.functionBody {
+		for _, line := range e.functionPrologue {
+			e.writeIndent()
+			e.write(line)
+			e.newline()
+		}
 	}
 
 	if e.tickBlock != nil && block == e.tickBlock {
@@ -3248,6 +3262,20 @@ func (e *emitter) emitType(spec *ast.TypeSpec) error {
 		return e.emitInterfaceRegistration(spec)
 
 	case *ast.StructType:
+		typeParams := e.genericTypeSpecParams(spec)
+		savedGenericParams := e.genericParams
+
+		if len(typeParams) > 0 {
+			e.genericParams = make(map[*gotypesstd.TypeParam]string, len(typeParams))
+			for i, param := range typeParams {
+				e.genericParams[param] = genericTypeDescriptorName(i)
+			}
+		}
+
+		defer func() {
+			e.genericParams = savedGenericParams
+		}()
+
 		e.writeIndent()
 		e.write("class ")
 		e.write(typeJavaScriptName(spec.Name.Name))
@@ -3285,10 +3313,21 @@ func (e *emitter) emitType(spec *ast.TypeSpec) error {
 			}
 		}
 
+		constructorParams := make([]string, len(typeParams))
+		for i := range typeParams {
+			constructorParams[i] = genericTypeDescriptorName(i)
+		}
+
 		e.writeIndent()
-		e.write("constructor() {")
+		e.write("constructor(" + strings.Join(constructorParams, ", ") + ") {")
 		e.newline()
 		e.indent++
+
+		if len(constructorParams) > 0 {
+			e.writeIndent()
+			e.write("Object.defineProperty(this, \"__go2js_type_args\", {value: [" + strings.Join(constructorParams, ", ") + "], writable: true, configurable: true, enumerable: false});")
+			e.newline()
+		}
 
 		embedded := make([]string, 0)
 
@@ -4285,6 +4324,8 @@ func go2jsByteLiteral(expr ast.Expr) (string, bool) {
 func (e *emitter) emitStructMethodBody(fn *ast.FuncDecl, receiverType string, plain *gotypesstd.Func) error {
 	receiver := fn.Recv.List[0]
 	named := len(receiver.Names) > 0
+
+	e.functionPrologue = e.genericReceiverPrologue("this")
 
 	e.receiver = ""
 	e.receiverBinding = ""

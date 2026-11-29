@@ -245,6 +245,8 @@ func (e *emitter) isTypeConversion(call *ast.CallExpr) bool {
 	switch fun.(type) {
 	case *ast.ArrayType, *ast.MapType, *ast.StarExpr, *ast.ChanType, *ast.InterfaceType, *ast.StructType, *ast.FuncType:
 		return e.analyzedType(call) != nil
+	case *ast.IndexExpr, *ast.IndexListExpr:
+		return e.isGenericTypeConversionTarget(fun) && e.analyzedType(call) != nil
 	}
 
 	var ident *ast.Ident
@@ -280,6 +282,45 @@ func (e *emitter) isTypeConversion(call *ast.CallExpr) bool {
 	}
 
 	_, ok = object.(*types.TypeName)
+	return ok
+}
+
+// isGenericTypeConversionTarget reports whether a written instantiation is a
+// type such as Pair[int] rather than a generic function such as Make[int].
+func (e *emitter) isGenericTypeConversionTarget(fun ast.Expr) bool {
+	var base ast.Expr
+
+	switch x := fun.(type) {
+	case *ast.IndexExpr:
+		base = x.X
+	case *ast.IndexListExpr:
+		base = x.X
+	default:
+		return false
+	}
+
+	var ident *ast.Ident
+
+	switch x := base.(type) {
+	case *ast.Ident:
+		ident = x
+	case *ast.SelectorExpr:
+		ident = x.Sel
+	default:
+		return false
+	}
+
+	var object types.Object
+	if e.semantic != nil {
+		object = e.semantic.Object(ident)
+	} else if e.analysis != nil {
+		object = e.analysis.Uses[ident]
+		if object == nil {
+			object = e.analysis.Defs[ident]
+		}
+	}
+
+	_, ok := object.(*types.TypeName)
 	return ok
 }
 

@@ -2,6 +2,96 @@ package javascript
 
 func genericRuntimeSource() string {
 	return `
+// go2jsTypeArg reads one type argument from the value an instance keeps them
+// on. A value that did not carry any gives back nothing, which is the same as
+// a type parameter whose type was not settled at the call.
+// go2jsTypeArgName writes a type argument the way a Go type name writes it.
+// A basic type carries its own name; a named or composite one carries the name
+// it was described with.
+function go2jsTypeArgName(arg) {
+	if (typeof arg === "string") {
+		return arg;
+	}
+
+	if (arg !== null && arg !== undefined && typeof arg.name === "string") {
+		return arg.name;
+	}
+
+	return "interface {}";
+}
+
+// go2jsTypeArgsStorage finds the value that keeps the type arguments of an
+// instance. A slice is a view onto backing storage, so the arguments are kept
+// on that storage and survive every new view an append or a slice makes.
+function go2jsTypeArgsStorage(value) {
+	if (value === null || value === undefined) {
+		return null;
+	}
+
+	if (value.__go2js_pointer === true && typeof go2jsDeref === "function") {
+		value = go2jsDeref(value);
+	}
+
+	if (value === null || value === undefined) {
+		return null;
+	}
+
+	if (value.__go2js_slice === true && typeof go2jsSliceState === "function") {
+		const state = go2jsSliceState(value);
+		if (state !== null) {
+			return state.data;
+		}
+	}
+
+	return value;
+}
+
+// go2jsTypeArgsOf finds the type arguments an instance carries.
+function go2jsTypeArgsOf(value) {
+	const storage = go2jsTypeArgsStorage(value);
+	return storage !== null && Array.isArray(storage.__go2js_type_args) ? storage.__go2js_type_args : null;
+}
+
+// go2jsGenericTypeName adds the type arguments an instance carries to the name
+// of the type it was made from, which is what %T and reflect have to report.
+function go2jsGenericTypeName(name, args) {
+	if (!Array.isArray(args) || args.length === 0) {
+		return name;
+	}
+
+	const parts = [];
+
+	for (const arg of args) {
+		parts.push(go2jsTypeArgName(arg));
+	}
+
+	return name + "[" + parts.join(",") + "]";
+}
+
+function go2jsTypeArg(value, index) {
+	const args = go2jsTypeArgsOf(value);
+	return args === null ? undefined : args[index];
+}
+
+// go2jsWithTypeArgs keeps the type arguments of an instance on its value
+// without making them look like a field. Maps and slices carry their own
+// values, so the description is written where it cannot join the elements.
+function go2jsWithTypeArgs(value, args) {
+	const storage = go2jsTypeArgsStorage(value);
+	if (storage === null) {
+		return value;
+	}
+
+	Object.defineProperty(storage, "__go2js_type_args", {
+		value: args,
+		writable: true,
+		configurable: true,
+		enumerable: false
+	});
+
+	return value;
+}
+
 function go2jsSliceArgs(value) {
 	value = go2jsUnwrap(value);
 

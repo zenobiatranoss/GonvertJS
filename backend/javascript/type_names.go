@@ -324,8 +324,18 @@ func (e *emitter) emitTypedValue(expr ast.Expr) error {
 	info := e.analysis.Types[expr]
 	kind := goTypeUnderlyingKind(info.Type)
 	shape := goTypeUnderlyingShape(info.Type)
+	typeArgs := ""
+
+	if named, ok := gotypes.Unalias(info.Type).(*gotypes.Named); ok {
+		typeArgs = e.genericNamedTypeArgsExpression(named)
+	}
 
 	e.needsRuntime = true
+
+	if typeArgs != "" {
+		e.write("go2jsWithTypeArgs(")
+	}
+
 	e.write("go2jsTyped(")
 
 	if err := e.emitExpr(expr); err != nil {
@@ -359,6 +369,10 @@ func (e *emitter) emitTypedValue(expr ast.Expr) error {
 	}
 
 	e.write(")")
+
+	if typeArgs != "" {
+		e.write(", [" + typeArgs + "])")
+	}
 
 	return nil
 }

@@ -1426,13 +1426,20 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		// object rather than as a plain map.
 		if name, ok := e.builtinName(x); ok && name == "go2jsMakeMap" {
 			full := ""
+			typeArgs := ""
 
 			if len(x.Args) > 0 {
 				if made := e.analyzedType(x.Args[0]); made != nil {
 					if object, ok := gotypes.Unalias(made).(*gotypes.Named); ok && object.Obj() != nil {
 						full = object.String()
+						typeArgs = e.genericNamedTypeArgsExpression(object)
 					}
 				}
+			}
+
+			if typeArgs != "" {
+				e.needsRuntime = true
+				e.write("go2jsWithTypeArgs(")
 			}
 
 			if full == "net/http.Header" || full == "http.Header" {
@@ -1442,6 +1449,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				e.write(", go2jsMakeMap())")
 			} else {
 				e.write("go2jsMakeMap()")
+			}
+
+			if typeArgs != "" {
+				e.write(", [" + typeArgs + "])")
 			}
 
 			return nil
@@ -1929,8 +1940,17 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		if isMapType(e.analyzedType(x)) {
 			mapValue := e.mapLiteralValueType(x)
 			mapType := e.analyzedType(x)
+			typeArgs := ""
+
+			if named, ok := gotypes.Unalias(mapType).(*gotypes.Named); ok {
+				typeArgs = e.genericNamedTypeArgsExpression(named)
+			}
 
 			e.needsRuntime = true
+
+			if typeArgs != "" {
+				e.write("go2jsWithTypeArgs(")
+			}
 
 			if mapType != nil {
 				e.write("go2jsMapTyped(")
@@ -1971,6 +1991,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 			if mapType != nil {
 				e.write(")")
+			}
+
+			if typeArgs != "" {
+				e.write(", [" + typeArgs + "])")
 			}
 
 			return nil
@@ -2571,7 +2595,12 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 	} else {
 		e.write("Object.assign(new ")
 		e.write(e.typeReference(named))
-		e.write("(), {")
+		e.write("(")
+		if args := e.genericNamedTypeArgsExpression(named); args != "" {
+			e.needsRuntime = true
+			e.write(args)
+		}
+		e.write("), {")
 	}
 
 	for i, elt := range x.Elts {
