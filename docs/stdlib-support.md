@@ -36,7 +36,7 @@ covered column is not by itself a promise that it compiles.
 | debug (`runtime/debug`) | 8       | 19    | 42   % | BuildInfo, BuildSetting, CrashOptions, GCStats, Module, ParseBuildInfo, ReadBuildInfo, ReadGCStats, SetCrashOutput, SetTraceback, WriteHeapDump |
 | ebiten       | 0       | 0     | 0    % | none |
 | encoding     | 0       | 6     | 0    % | BinaryAppender, BinaryMarshaler, BinaryUnmarshaler, TextAppender, TextMarshaler, TextUnmarshaler |
-| encoding/hex | 9       | 14    | 64   % | AppendDecode, AppendEncode, Decode, ErrLength, InvalidByteError |
+| encoding/hex | 14      | 14    | 100  % | none |
 | errors       | 6       | 6     | 100  % | none |
 | exec         | 0       | 0     | 0    % | none |
 | filepath (`path/filepath`) | 25      | 27    | 92   % | EvalSymlinks, WalkFunc |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1475 of 4241 package-level exported names (34%) covered across 76 packages.**
+**Total: 1480 of 4241 package-level exported names (34%) covered across 76 packages.**
