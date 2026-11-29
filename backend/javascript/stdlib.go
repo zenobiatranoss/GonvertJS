@@ -629,15 +629,22 @@ var pathFuncs = map[string]string{
 }
 
 var randFuncs = map[string]string{
-	"Int":       "go2jsRandInt",
-	"Intn":      "go2jsRandIntn",
-	"Int63":     "go2jsRandInt63",
-	"Float64":   "go2jsRandFloat64",
-	"Perm":      "go2jsRandPerm",
-	"Shuffle":   "go2jsRandShuffle",
-	"Seed":      "go2jsRandSeed",
-	"New":       "go2jsRandNew",
-	"NewSource": "go2jsRandNewSource",
+	"Int":         "go2jsRandInt",
+	"Int31":       "go2jsRandInt31",
+	"Int31n":      "go2jsRandInt31n",
+	"Int63":       "go2jsRandInt63",
+	"Int63n":      "go2jsRandInt63n",
+	"Intn":        "go2jsRandIntn",
+	"Float64":     "go2jsRandFloat64",
+	"ExpFloat64":  "go2jsRandExpFloat64",
+	"NormFloat64": "go2jsRandNormFloat64",
+	"Perm":        "go2jsRandPerm",
+	"Read":        "go2jsRandReadPackage",
+	"Shuffle":     "go2jsRandShuffle",
+	"Seed":        "go2jsRandSeed",
+	"New":         "go2jsRandNew",
+	"NewSource":   "go2jsRandNewSource",
+	"NewZipf":     "go2jsRandNewZipf",
 }
 
 var cmpFuncs = map[string]string{

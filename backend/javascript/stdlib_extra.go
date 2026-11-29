@@ -801,21 +801,64 @@ func randRuntimeSource() string {
 // from a number no one can guess at rather than from a fixed one, the way Go
 // 1.20 onwards starts it, unless the program calls Seed to fix it.
 let go2jsRandDefaultSource = null;
+let go2jsRandPackageRand = null;
+
+function go2jsRandDebugFlag(name) {
+	const setting = typeof process !== "undefined" && process.env && process.env.GODEBUG ? process.env.GODEBUG : "";
+
+	for (const part of setting.split(",")) {
+		const split = part.indexOf("=");
+
+		if (split > 0 && part.slice(0, split) === name) {
+			return part.slice(split + 1);
+		}
+	}
+
+	return "";
+}
 
 function go2jsRandDefault() {
 	if (go2jsRandDefaultSource === null) {
-		go2jsRandDefaultSource = go2jsRandNewSource((Date.now() + (Math.random() * 0x7fffffff)) >>> 0);
+		const fixed = go2jsRandDebugFlag("randautoseed") === "0" ? 1 : (Date.now() + (Math.random() * 0x7fffffff)) >>> 0;
+		go2jsRandDefaultSource = go2jsRandNewSource(fixed);
 	}
 
 	return go2jsRandDefaultSource;
 }
 
+// Seed answers the Go of the installed runtime, where the top-level Seed is a
+// no-op unless the program asks for the old behavior with GODEBUG.
 function go2jsRandSeed(value) {
+	if (go2jsRandDebugFlag("randseednop") !== "0") {
+		return;
+	}
+
 	go2jsRandDefaultSource = go2jsRandNewSource(value);
+	go2jsRandPackageRand = null;
+}
+
+function go2jsRandPackageObject() {
+	if (go2jsRandPackageRand === null) {
+		go2jsRandPackageRand = go2jsRandNew(go2jsRandDefault());
+	}
+
+	return go2jsRandPackageRand;
 }
 
 function go2jsRandInt63() {
 	return go2jsRandInt63Of(go2jsRandDefault());
+}
+
+function go2jsRandInt31() {
+	return go2jsRandSourceInt31(go2jsRandDefault());
+}
+
+function go2jsRandInt31n(limit) {
+	return go2jsRandSourceInt31n(go2jsRandDefault(), limit);
+}
+
+function go2jsRandInt63n(limit) {
+	return go2jsRandSourceInt63n(go2jsRandDefault(), limit);
 }
 
 function go2jsRandIntn(limit) {
@@ -828,6 +871,18 @@ function go2jsRandInt() {
 
 function go2jsRandFloat64() {
 	return go2jsRandFloat64Of(go2jsRandDefault());
+}
+
+function go2jsRandExpFloat64() {
+	return go2jsRandExpFloat64Of(go2jsRandDefault());
+}
+
+function go2jsRandNormFloat64() {
+	return go2jsRandNormFloat64Of(go2jsRandDefault());
+}
+
+function go2jsRandReadPackage(buffer) {
+	return go2jsRandRead(go2jsRandPackageObject(), buffer);
 }
 
 function go2jsRandShuffle(n, swap) {

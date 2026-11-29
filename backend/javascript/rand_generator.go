@@ -329,6 +329,12 @@ function go2jsRandNew(source) {
 		Float64() {
 			return go2jsRandFloat64Of(this.source);
 		},
+		ExpFloat64() {
+			return go2jsRandExpFloat64Of(this.source);
+		},
+		NormFloat64() {
+			return go2jsRandNormFloat64Of(this.source);
+		},
 		Float32() {
 			return Math.fround(go2jsRandFloat64Of(this.source));
 		},
@@ -483,5 +489,69 @@ function go2jsRandRead(boxed, buffer) {
 
 	return [view.length, null];
 }
+
+// go2jsRandNewZipf builds the variate generator Go builds for a Zipf
+// distribution. A bad shape or scale gives no generator, as it does in Go.
+function go2jsRandNewZipf(r, s, v, imax) {
+	s = Number(s);
+	v = Number(v);
+	imax = Number(imax);
+
+	if (!(s > 1) || v < 1) {
+		return null;
+	}
+
+	const q = s;
+	const oneminusQ = 1 - q;
+	const oneminusQinv = 1 / oneminusQ;
+	const h = x => Math.exp(oneminusQ * Math.log(v + x)) * oneminusQinv;
+	const hinv = x => Math.exp(oneminusQinv * Math.log(oneminusQ * x)) - v;
+	const hxm = h(imax + 0.5);
+	const hx0minusHxm = h(0.5) - Math.exp(Math.log(v) * -q) - hxm;
+	const zipf = {
+		__go2js_type_name: "*rand.Zipf",
+		r: r,
+		imax: imax,
+		v: v,
+		q: q,
+		oneminusQ: oneminusQ,
+		oneminusQinv: oneminusQinv,
+		hxm: hxm,
+		hx0minusHxm: hx0minusHxm,
+		s: 0
+	};
+
+	zipf.s = 1 - hinv(h(1.5) - Math.exp(-q * Math.log(v + 1)));
+
+	zipf.Uint64 = function() {
+		if (this === null || this === undefined) {
+			go2jsPanic("rand: nil Zipf");
+		}
+
+		let k = 0;
+
+		for (;;) {
+			const r = this.r.Float64();
+			const ur = this.hxm + r * this.hx0minusHxm;
+			const x = hinv(ur);
+			k = Math.floor(x + 0.5);
+
+			if (k - x <= this.s) {
+				break;
+			}
+
+			if (ur >= h(k + 0.5) - Math.exp(-Math.log(k + this.v) * this.q)) {
+				break;
+			}
+		}
+
+		return k >>> 0;
+	};
+
+	return zipf;
+}
+
+go2jsRegisterInterface("rand.Source", ["Int63", "Seed"]);
+go2jsRegisterInterface("rand.Source64", ["Int63", "Seed", "Uint64"]);
 `
 }
