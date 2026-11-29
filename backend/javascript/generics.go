@@ -70,6 +70,28 @@ func (e *emitter) currentGenericTypeDescriptor(t gotypes.Type) (string, bool) {
 	return name, ok
 }
 
+func (e *emitter) genericZeroExpression(t gotypes.Type) string {
+	if t == nil {
+		return "null"
+	}
+
+	if param, ok := t.(*gotypes.TypeParam); ok {
+		if name, found := e.currentGenericTypeDescriptor(param); found {
+			e.needsRuntime = true
+			return "go2jsZero(" + name + ")"
+		}
+	}
+
+	return e.zeroValueAt(t, 0)
+}
+
+func (e *emitter) genericCompositeDescriptor(t gotypes.Type, kind string) string {
+	e.needsRuntime = true
+	zero := e.genericZeroExpression(t)
+
+	return `{"kind":` + strconv.Quote(kind) + `,"zero":() => (` + zero + `),"convert":(value) => value}`
+}
+
 func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
 	if t == nil {
 		return `"unknown"`
@@ -81,9 +103,23 @@ func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
 
 	switch x := t.(type) {
 	case *gotypes.Named:
+		switch x.Underlying().(type) {
+		case *gotypes.Array:
+			return e.genericCompositeDescriptor(t, "array")
+		case *gotypes.Struct:
+			return e.genericCompositeDescriptor(t, "struct")
+		}
+
 		return e.genericDescriptorForType(x.Underlying())
 
 	case *gotypes.Alias:
+		switch x.Underlying().(type) {
+		case *gotypes.Array:
+			return e.genericCompositeDescriptor(t, "array")
+		case *gotypes.Struct:
+			return e.genericCompositeDescriptor(t, "struct")
+		}
+
 		return e.genericDescriptorForType(x.Underlying())
 
 	case *gotypes.Basic:
@@ -99,7 +135,7 @@ func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
 		return `"slice"`
 
 	case *gotypes.Array:
-		return `"array"`
+		return e.genericCompositeDescriptor(t, "array")
 
 	case *gotypes.Map:
 		return `"map"`
@@ -111,7 +147,7 @@ func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
 		return `"function"`
 
 	case *gotypes.Struct:
-		return `"struct"`
+		return e.genericCompositeDescriptor(t, "struct")
 
 	default:
 		return strconv.Quote(gotypes.TypeString(t, func(p *gotypes.Package) string {
