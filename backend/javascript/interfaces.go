@@ -319,7 +319,16 @@ func (e *emitter) emitInterfaceValue(expr ast.Expr, target gotypes.Type) error {
 				return err
 			}
 
-			e.write(", " + strconv.Quote(name) + ", " + strconv.Quote(goTypeName(e.analysis.Types[expr].Type)) + ")")
+			e.write(", " + strconv.Quote(name) + ", " + strconv.Quote(goTypeName(e.analysis.Types[expr].Type)))
+
+			// A defined basic type keeps its underlying kind in the box so fmt
+			// can tell which verbs the value takes while still naming the type
+			// the program wrote down in any bad verb diagnostic.
+			if kind := goTypeUnderlyingKind(e.analysis.Types[expr].Type); kind != "" {
+				e.write(", " + strconv.Quote(kind))
+			}
+
+			e.write(")")
 			return nil
 		}
 
