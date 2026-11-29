@@ -337,6 +337,139 @@ func main() {
 `)
 }
 
+func TestMathBigIntExpWithNegativeExponent(t *testing.T) {
+	// A negative exponent asks for the number that undoes the base in the
+	// modulus. Where there is no modulus Go answers one, and where there is no
+	// inverse it answers nothing at all.
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math/big"
+)
+
+func main() {
+	fmt.Println(new(big.Int).Exp(big.NewInt(2), big.NewInt(-1), big.NewInt(5)))
+	fmt.Println(new(big.Int).Exp(big.NewInt(2), big.NewInt(-1), nil))
+	fmt.Println(new(big.Int).Exp(big.NewInt(2), big.NewInt(-1), big.NewInt(0)))
+	fmt.Println(new(big.Int).Exp(big.NewInt(4), big.NewInt(-1), big.NewInt(8)))
+	fmt.Println(new(big.Int).Exp(big.NewInt(-3), big.NewInt(-1), big.NewInt(11)))
+	fmt.Println(new(big.Int).Exp(big.NewInt(-3), big.NewInt(-2), big.NewInt(11)))
+	fmt.Println(new(big.Int).Exp(big.NewInt(-3), big.NewInt(-3), big.NewInt(11)))
+	fmt.Println(new(big.Int).Exp(big.NewInt(2), big.NewInt(-1), big.NewInt(1)))
+}
+`)
+}
+
+func TestMathBigIntFloat64Accuracy(t *testing.T) {
+	// The double nearest a whole number can stand below it, above it, or on it,
+	// and a number too wide for any finite double reports the direction it went.
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math/big"
+)
+
+func report(value *big.Int) {
+	number, accuracy := value.Float64()
+	fmt.Println(number, accuracy)
+}
+
+func main() {
+	base := new(big.Int).Lsh(big.NewInt(1), 200)
+	half := new(big.Int).Lsh(big.NewInt(1), 147)
+	ulp := new(big.Int).Lsh(big.NewInt(1), 148)
+
+	report(big.NewInt(0))
+	report(big.NewInt(255))
+	report(new(big.Int).Add(base, big.NewInt(1)))
+	report(new(big.Int).Add(base, half))
+	report(new(big.Int).Sub(new(big.Int).Add(base, ulp), big.NewInt(1)))
+	report(new(big.Int).Neg(new(big.Int).Add(base, big.NewInt(1))))
+	report(new(big.Int).Neg(new(big.Int).Sub(new(big.Int).Add(base, ulp), big.NewInt(1))))
+	report(new(big.Int).Lsh(big.NewInt(1), 1200))
+	report(new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 1200)))
+}
+`)
+}
+
+func TestMathBigIntSetBit(t *testing.T) {
+	// Setting a bit leaves every other bit as it was, and a number below nothing
+	// has its bits written in twos complement before the sign is put back.
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math/big"
+)
+
+func guarded(name string, run func()) {
+	defer func() {
+		if value := recover(); value != nil {
+			fmt.Println(name, "panic", value)
+		}
+	}()
+
+	run()
+}
+
+func main() {
+	fmt.Println(big.NewInt(5).SetBit(big.NewInt(5), 0, 1))
+	fmt.Println(big.NewInt(5).SetBit(big.NewInt(5), 4, 1))
+	fmt.Println(big.NewInt(5).SetBit(big.NewInt(5), 0, 0))
+	fmt.Println(big.NewInt(5).SetBit(big.NewInt(5), 3, 1))
+	fmt.Println(big.NewInt(-5).SetBit(big.NewInt(-5), 0, 1))
+	fmt.Println(big.NewInt(-5).SetBit(big.NewInt(-5), 2, 0))
+	fmt.Println(big.NewInt(-5).SetBit(big.NewInt(-5), 4, 1))
+	fmt.Println(big.NewInt(1).SetBit(big.NewInt(1), 32, 1))
+
+	guarded("negative-index", func() {
+		new(big.Int).SetBit(big.NewInt(1), -1, 1)
+	})
+	guarded("bad-bit", func() {
+		new(big.Int).SetBit(big.NewInt(1), 1, 2)
+	})
+}
+`)
+}
+
+func TestMathBigIntProbablyPrime(t *testing.T) {
+	// Prime testing says no to numbers below two and to numbers with a small
+	// divisor, and a negative number of rounds is a fault in Go.
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math/big"
+)
+
+func guarded(name string, run func()) {
+	defer func() {
+		if value := recover(); value != nil {
+			fmt.Println(name, "panic", value)
+		}
+	}()
+
+	run()
+}
+
+func main() {
+	for _, value := range []int64{0, 1, 2, 3, 4, 17, 18, 561, 1729, 104729} {
+		fmt.Println(value, big.NewInt(value).ProbablyPrime(0), big.NewInt(value).ProbablyPrime(20))
+	}
+
+	large := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 127), big.NewInt(1))
+	fmt.Println(large.ProbablyPrime(0), large.ProbablyPrime(20))
+	fmt.Println(big.NewInt(3215031751).ProbablyPrime(0))
+
+	guarded("negative-rounds", func() {
+		big.NewInt(3).ProbablyPrime(-1)
+	})
+}
+`)
+}
+
 func TestMathBigIntHeldInStructs(t *testing.T) {
 	// A pointer to an Int is the Int itself as far as JavaScript is concerned,
 	// since the holder of a number is the pointer Go writes its methods on, so a

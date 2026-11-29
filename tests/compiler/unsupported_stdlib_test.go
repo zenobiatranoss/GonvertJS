@@ -67,3 +67,22 @@ func main() {
 		t.Fatalf("error does not name the missing function plainly: %v", err)
 	}
 }
+
+func TestBigNewFloatFailsClearly(t *testing.T) {
+	source := `package main
+
+import "math/big"
+
+func main() {
+	println(big.NewFloat(1.5))
+}`
+
+	_, err := compiler.CompileFile(writeSource(t, source))
+	if err == nil {
+		t.Fatal("compiling big.NewFloat succeeded; it should fail loudly")
+	}
+
+	if !strings.Contains(err.Error(), "big.NewFloat") || !strings.Contains(err.Error(), "not available") {
+		t.Fatalf("error does not name the missing function plainly: %v", err)
+	}
+}
