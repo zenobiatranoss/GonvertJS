@@ -639,6 +639,43 @@ func jsonDestinationTypeSeen(t gotypes.Type, seen map[gotypes.Type]bool) string 
 	// not fit says the type it was refused into the way Go says it.
 	goName := strconv.Quote(gotypes.TypeString(t, nil))
 
+	// A named slice, array, map or pointer keeps its own name in the
+	// description, since a method written on that type is reached by name and
+	// not by the shape it happens to be built from.
+	if named, ok := t.(*gotypes.Named); ok && named.Obj() != nil {
+		obj := named.Obj()
+
+		if pkg := obj.Pkg(); pkg != nil {
+			if pkg.Path() == "encoding/json" {
+				switch obj.Name() {
+				case "RawMessage":
+					return `{"kind":"raw"}`
+				case "Number":
+					return `{"kind":"num"}`
+				}
+			}
+
+			if pkg.Path() == "time" && obj.Name() == "Time" {
+				return `{"kind":"time","go":"time.Time"}`
+			}
+		}
+
+		switch value := named.Underlying().(type) {
+		case *gotypes.Pointer:
+			return `{"kind":"ptr","elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
+		case *gotypes.Slice:
+			if jsonByteElem(value.Elem()) {
+				return `{"kind":"slice","elem":{"kind":"byte"},"go":` + goName + `}`
+			}
+
+			return `{"kind":"slice","elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
+		case *gotypes.Array:
+			return `{"kind":"array","len":` + strconv.FormatInt(value.Len(), 10) + `,"elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
+		case *gotypes.Map:
+			return `{"kind":"map","key":` + jsonDestinationTypeSeen(value.Key(), seen) + `,"elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
+		}
+	}
+
 	switch value := t.(type) {
 	case *gotypes.Pointer:
 		return `{"kind":"ptr","elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `}`
@@ -654,7 +691,7 @@ func jsonDestinationTypeSeen(t gotypes.Type, seen map[gotypes.Type]bool) string 
 	case *gotypes.Array:
 		return `{"kind":"array","len":` + strconv.FormatInt(value.Len(), 10) + `,"elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
 	case *gotypes.Map:
-		return `{"kind":"map","elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
+		return `{"kind":"map","key":` + jsonDestinationTypeSeen(value.Key(), seen) + `,"elem":` + jsonDestinationTypeSeen(value.Elem(), seen) + `,"go":` + goName + `}`
 	}
 
 	// A named type is described by what it stands for, under the name the
