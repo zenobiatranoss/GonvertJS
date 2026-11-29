@@ -848,6 +848,19 @@ function go2jsOSReadlink(path) {
 	}
 }
 
+// go2jsFilepathEvalSymlinks answers with the name a path stands for once every
+// link on the way has been followed. The host keeps those links, so asking it
+// for the real name is the same question Go asks of the filesystem.
+function go2jsFilepathEvalSymlinks(path) {
+	const target = String(path);
+
+	try {
+		return [require("fs").realpathSync(target), null];
+	} catch (err) {
+		return ["", go2jsOSHostError(err, "evalsymlinks", target)];
+	}
+}
+
 // go2jsOSChtimes puts the two moments a file is read at, which are when it was
 // there and when it was last written, where they were asked for.
 function go2jsOSChtimes(path, atime, mtime) {
