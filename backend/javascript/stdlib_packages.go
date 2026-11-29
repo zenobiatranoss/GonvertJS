@@ -129,6 +129,7 @@ var containerListFuncs = map[string]string{
 var ioHelpers = map[string]bool{
 	"ReadAtLeast": true, "CopyN": true, "CopyBuffer": true,
 	"NewSectionReader": true, "NewOffsetWriter": true,
+	"Pipe": true,
 }
 
 var mathHelpers = map[string]bool{
@@ -170,6 +171,7 @@ func extraStringsFuncs() {
 		"CopyBuffer":           "go2jsIOCopyBuffer",
 		"NewSectionReader":     "go2jsNewSectionReader",
 		"NewOffsetWriter":      "go2jsNewOffsetWriter",
+		"Pipe":                 "go2jsIOPipe",
 		"QuoteToGraphic":       "go2jsStrconvQuoteToGraphic",
 		"QuoteRuneToGraphic":   "go2jsStrconvQuoteRuneToGraphic",
 		"QuoteRuneToASCII":     "go2jsStrconvQuoteRuneToASCII",
@@ -440,7 +442,7 @@ function go2jsSortSliceIsSorted(a, less) {
 	return true;
 }
 
-function go2jsIOReadAtLeast(reader, buffer, min) {
+function* go2jsIOReadAtLeast(reader, buffer, min) {
 	const length = go2jsLen(buffer);
 	const want = Math.max(0, Math.trunc(Number(min)));
 
@@ -452,7 +454,7 @@ function go2jsIOReadAtLeast(reader, buffer, min) {
 
 	while (total < want) {
 		const chunk = new Array(length - total).fill(0);
-		const result = go2jsCallMethod(reader, "Read", chunk);
+		const result = yield* go2jsCallMethodGen(reader, "Read", chunk);
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
 		if (!read || read <= 0) {
@@ -469,28 +471,28 @@ function go2jsIOReadAtLeast(reader, buffer, min) {
 	return [total, null];
 }
 
-function go2jsIOCopyN(writer, reader, count) {
+function* go2jsIOCopyN(writer, reader, count) {
 	const want = Math.max(0, Math.trunc(Number(count)));
 	const buffer = new Array(Math.min(want, 32 * 1024)).fill(0);
 	let total = 0;
 
 	while (total < want) {
 		const chunk = new Array(Math.min(want - total, buffer.length)).fill(0);
-		const result = go2jsCallMethod(reader, "Read", chunk);
+		const result = yield* go2jsCallMethodGen(reader, "Read", chunk);
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
 		if (!read || read <= 0) {
 			break;
 		}
 
-		go2jsCallMethod(writer, "Write", chunk.slice(0, read));
+		yield* go2jsCallMethodGen(writer, "Write", chunk.slice(0, read));
 		total += read;
 	}
 
 	return [total, null];
 }
 
-function go2jsIOCopyBuffer(writer, reader, buffer) {
+function* go2jsIOCopyBuffer(writer, reader, buffer) {
 	let target = buffer;
 
 	if (target === undefined || target === null) {
@@ -501,14 +503,14 @@ function go2jsIOCopyBuffer(writer, reader, buffer) {
 	let total = 0;
 
 	for (;;) {
-		const result = go2jsCallMethod(reader, "Read", target);
+		const result = yield* go2jsCallMethodGen(reader, "Read", target);
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
 		if (!read || read <= 0) {
 			break;
 		}
 
-		go2jsCallMethod(writer, "Write", go2jsToArray(target).slice(0, read));
+		yield* go2jsCallMethodGen(writer, "Write", go2jsToArray(target).slice(0, read));
 		total += read;
 	}
 

@@ -47,7 +47,14 @@ var goBuiltinCalls = map[string]bool{
 // running it where it stands.
 var runtimeGeneratorHelpers = map[string]bool{
 	"go2jsCall":             true,
+	"go2jsCallMethodGen":    true,
 	"go2jsCondWait":         true,
+	"go2jsIOCopy":           true,
+	"go2jsIOCopyBuffer":     true,
+	"go2jsIOCopyN":          true,
+	"go2jsIOReadAll":        true,
+	"go2jsIOReadAtLeast":    true,
+	"go2jsIOReadFull":       true,
 	"go2jsInterfaceCall":    true,
 	"go2jsLetGoroutinesRun": true,
 	"go2jsMutexLock":        true,
@@ -58,6 +65,10 @@ var runtimeGeneratorHelpers = map[string]bool{
 	"go2jsReflectSelect":    true,
 	"go2jsTimeSleep":        true,
 	"go2jsWaitGroupWait":    true,
+}
+
+var runtimeGeneratorMethods = map[string]bool{
+	"PipeReader.Read": true,
 }
 
 // writeRuntimeHelper writes the name of a helper in the runtime, giving the call
@@ -258,6 +269,38 @@ func (e *emitter) selectionOf(selector *ast.SelectorExpr) *gotypesstd.Selection 
 	}
 
 	return nil
+}
+
+// waitingRuntimeMethod says whether a method of a type from the standard
+// library is backed by a generator in the runtime. A call to one hands the turn
+// over, the same as a call to a method written in the program.
+func (e *emitter) waitingRuntimeMethod(selector *ast.SelectorExpr) bool {
+	selection := e.selectionOf(selector)
+	if selection == nil {
+		return false
+	}
+
+	fn, ok := selection.Obj().(*gotypesstd.Func)
+	if !ok {
+		return false
+	}
+
+	signature, ok := fn.Type().(*gotypesstd.Signature)
+	if !ok || signature.Recv() == nil {
+		return false
+	}
+
+	receiver := signature.Recv().Type()
+	if pointer, isPointer := receiver.(*gotypesstd.Pointer); isPointer {
+		receiver = pointer.Elem()
+	}
+
+	named, isNamed := receiver.(*gotypesstd.Named)
+	if !isNamed || named.Obj() == nil {
+		return false
+	}
+
+	return runtimeGeneratorMethods[named.Obj().Name()+"."+fn.Name()]
 }
 
 // waitingStub says whether an object is a function of a stub package that the
