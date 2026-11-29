@@ -700,8 +700,15 @@ func (e *emitter) emitNamedMethodCall(expr ast.Expr, named *gotypes.Named, name 
 }
 
 func (e *emitter) emitCallArgument(call *ast.CallExpr, index int, expr ast.Expr) error {
-	if call != nil && call.Ellipsis.IsValid() && index == len(call.Args)-1 {
-		e.write("...")
+	ellipsis := call != nil && call.Ellipsis.IsValid() && index == len(call.Args)-1
+
+	if ellipsis {
+		e.needsRuntime = true
+		e.write("...go2jsSliceArgs(")
+
+		defer func() {
+			e.write(")")
+		}()
 	}
 
 	signature := e.callSignature(call)
@@ -725,7 +732,7 @@ func (e *emitter) emitCallArgument(call *ast.CallExpr, index int, expr ast.Expr)
 
 	target := params.At(paramIndex).Type()
 
-	if signature.Variadic() && index >= params.Len()-1 {
+	if signature.Variadic() && index >= params.Len()-1 && !ellipsis {
 		if slice, ok := target.(*gotypes.Slice); ok {
 			target = slice.Elem()
 		}
@@ -776,32 +783,61 @@ func (e *emitter) emitInterfaceCall(call *ast.CallExpr, sel *ast.SelectorExpr) e
 	e.write(sel.Sel.Name)
 	e.write(`"`)
 
-	selection := e.analysis.Selections[sel]
 	var signature *gotypes.Signature
-	if selection != nil {
+	if selection := e.analysis.Selections[sel]; selection != nil {
 		if method, ok := selection.Obj().(*gotypes.Func); ok {
 			signature, _ = method.Type().(*gotypes.Signature)
 		}
 	}
 
+	if signature == nil {
+		signature = e.callSignature(call)
+	}
+
 	for i, arg := range call.Args {
 		e.write(", ")
 
-		if signature != nil && i < signature.Params().Len() {
-			target := signature.Params().At(i).Type()
-			if signature.Variadic() && i >= signature.Params().Len()-1 {
-				if slice, ok := target.(*gotypes.Slice); ok {
-					target = slice.Elem()
+		ellipsis := call.Ellipsis.IsValid() && i == len(call.Args)-1
+		if ellipsis {
+			e.needsRuntime = true
+			e.write("...go2jsSliceArgs(")
+		}
+
+		if signature != nil && signature.Params().Len() > 0 {
+			params := signature.Params()
+			targetIndex := i
+
+			if signature.Variadic() && i >= params.Len()-1 {
+				targetIndex = params.Len() - 1
+			}
+
+			if targetIndex < params.Len() {
+				target := params.At(targetIndex).Type()
+
+				if signature.Variadic() && i >= params.Len()-1 && !ellipsis {
+					if slice, ok := target.(*gotypes.Slice); ok {
+						target = slice.Elem()
+					}
 				}
+
+				if err := e.emitInterfaceValue(arg, target); err != nil {
+					return err
+				}
+
+				if ellipsis {
+					e.write(")")
+				}
+
+				continue
 			}
-			if err := e.emitInterfaceValue(arg, target); err != nil {
-				return err
-			}
-			continue
 		}
 
 		if err := e.emitExpr(arg); err != nil {
 			return err
+		}
+
+		if ellipsis {
+			e.write(")")
 		}
 	}
 
