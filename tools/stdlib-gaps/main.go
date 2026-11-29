@@ -37,6 +37,7 @@ var identPath = map[string]string{
 	"rand":         "math/rand",
 	"sha1":         "crypto/sha1",
 	"sha256":       "crypto/sha256",
+	"slog":         "log/slog",
 	"texttemplate": "text/template",
 	"url":          "net/url",
 	"utf16":        "unicode/utf16",
@@ -64,24 +65,59 @@ func main() {
 
 	inventory := javascript.SupportedStdlibSymbols()
 
+	allNames := registryNames(inventory)
 	names := append([]string(nil), targets...)
+
 	if len(names) == 0 {
-		names = registryNames(inventory)
+		names = allNames
+	} else {
+		expanded := make([]string, 0, len(names))
+		seenTarget := make(map[string]bool)
+
+		for _, target := range names {
+			path := importPathFor(target, inventory)
+			found := false
+
+			for _, candidate := range allNames {
+				if importPathFor(candidate, inventory) == path && !seenTarget[candidate] {
+					expanded = append(expanded, candidate)
+					seenTarget[candidate] = true
+					found = true
+				}
+			}
+
+			if !found && !seenTarget[target] {
+				expanded = append(expanded, target)
+				seenTarget[target] = true
+			}
+		}
+
+		names = expanded
 	}
 	sort.Strings(names)
 
-	rows := make([]row, 0, len(names))
-	seen := map[string]bool{}
+	labels := make(map[string]string)
+	pathSymbols := make(map[string]map[string]bool)
+	paths := make([]string, 0, len(names))
 
 	for _, name := range names {
 		path := importPathFor(name, inventory)
-		if seen[path] {
-			continue
+		if _, seen := pathSymbols[path]; !seen {
+			pathSymbols[path] = make(map[string]bool)
+			labels[path] = name
+			paths = append(paths, path)
 		}
-		seen[path] = true
 
+		for symbol := range stringSet(inventory[name]) {
+			pathSymbols[path][symbol] = true
+		}
+	}
+
+	rows := make([]row, 0, len(paths))
+
+	for _, path := range paths {
 		exported := exportedNames(path)
-		symbols := stringSet(inventory[name])
+		symbols := pathSymbols[path]
 
 		covered := intersect(exported, symbols)
 		missing := subtract(exported, symbols)
@@ -92,7 +128,7 @@ func main() {
 		}
 
 		rows = append(rows, row{
-			name:       name,
+			name:       labels[path],
 			path:       path,
 			covered:    len(covered),
 			expected:   expected,
@@ -150,11 +186,8 @@ func registryNames(inventory map[string][]string) []string {
 // importPathFor resolves a registry identifier to the import path the export
 // data is loaded from. Unknown names are assumed to be paths already.
 func importPathFor(name string, inventory map[string][]string) string {
-	if _, known := inventory[name]; known {
-		if path, ok := identPath[name]; ok {
-			return path
-		}
-		return name
+	if path, ok := identPath[name]; ok {
+		return path
 	}
 	return name
 }

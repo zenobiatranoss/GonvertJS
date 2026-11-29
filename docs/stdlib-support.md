@@ -53,7 +53,7 @@ covered column is not by itself a promise that it compiles.
 | io/fs        | 45      | 45    | 100  % | none |
 | json (`encoding/json`) | 25      | 25    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
-| log/slog     | 57      | 72    | 79   % | Attr, DiscardHandler, Handler, HandlerOptions, JSONHandler, Kind, Level, LevelVar, Leveler, LogValuer, Logger, Record, … |
+| log/slog     | 72      | 72    | 100  % | none |
 | maps         | 10      | 10    | 100  % | none |
 | math         | 90      | 97    | 92   % | J0, J1, Jn, Lgamma, Y0, Y1, Yn |
 | math/big     | 1       | 25    | 4    % | Above, Accuracy, AwayFromZero, Below, ErrNaN, Exact, Float, Int, Jacobi, MaxBase, MaxExp, MaxPrec, … |
@@ -70,7 +70,6 @@ covered column is not by itself a promise that it compiles.
 | runtime      | 29      | 50    | 58   % | AddCleanup, BlockProfile, BlockProfileRecord, CPUProfile, Cleanup, Error, GoroutineProfile, MemProfile, MemProfileRate, MemProfileRecord, MemStats, MutexProfile, … |
 | sha512       | 0       | 0     | 0    % | none |
 | slices       | 40      | 40    | 100  % | none |
-| slog         | 0       | 0     | 0    % | none |
 | sort         | 22      | 22    | 100  % | none |
 | strconv      | 38      | 38    | 100  % | none |
 | strings      | 57      | 60    | 95   % | ToLowerSpecial, ToTitleSpecial, ToUpperSpecial |
@@ -88,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1660 of 4241 package-level exported names (39%) covered across 76 packages.**
+**Total: 1675 of 4241 package-level exported names (39%) covered across 75 packages.**
