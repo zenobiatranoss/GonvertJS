@@ -125,6 +125,7 @@ var packageVarMethods = map[string]string{
 }
 
 var packageVarValues = map[string]string{
+	"hex.ErrLength":            "go2jsHexErrLength",
 	"base64.StdEncoding":       "go2jsBase64StdEncoding",
 	"base64.URLEncoding":       "go2jsBase64URLEncoding",
 	"base64.RawStdEncoding":    "go2jsBase64RawStdEncoding",
@@ -1642,6 +1643,7 @@ function go2jsUTF16AppendRune(units, value) {
 }
 
 var packageVarTypes = map[string]string{
+	"hex.ErrLength":            "error",
 	"base64.StdEncoding":       "base64.Encoding",
 	"base64.URLEncoding":       "base64.Encoding",
 	"base64.RawStdEncoding":    "base64.Encoding",
