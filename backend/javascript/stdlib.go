@@ -677,6 +677,7 @@ var multiReturnStdlibFuncs = map[string]bool{
 	"time.Date":            false,
 	"http.NewRequest":      true,
 	"io.ReadAll":           true,
+	"io.Pipe":              true,
 	"strconv.Unquote":      true,
 	"strconv.QuotedPrefix": true,
 	"math.Frexp":           true,
