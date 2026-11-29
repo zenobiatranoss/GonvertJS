@@ -10685,6 +10685,9 @@ function go2jsStringify(value) {
 	if (value.__go2js_interface === true) {
 		return go2jsStringify(value.value);
 	}
+	if (value.__go2js_unsafe === true) {
+		return go2jsPointerAddress(go2jsUnsafePointerTarget(value));
+	}
 	if (value instanceof go2jsNativeMap) {
 		const parts = [];
 		for (const [key, val] of value) {

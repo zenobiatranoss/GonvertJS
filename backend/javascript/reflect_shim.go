@@ -39,6 +39,8 @@ var reflectFuncs = map[string]string{
 	"VisibleFields":    "go2jsReflectVisibleFields",
 	"StructOf":         "go2jsReflectStructOf",
 	"Select":           "go2jsReflectSelect",
+	"NewAt":            "go2jsReflectNewAt",
+	"SliceAt":          "go2jsReflectSliceAt",
 }
 
 var reflectConstants = map[string]string{
@@ -79,17 +81,40 @@ var reflectConstants = map[string]string{
 }
 
 var reflectTypes = map[string]string{
-	"Type":        "go2jsReflectType",
-	"Value":       "go2jsReflectValue",
-	"Kind":        "go2jsReflectKind",
-	"ChanDir":     "go2jsReflectChanDir",
-	"SelectDir":   "go2jsReflectSelectDir",
-	"Method":      "go2jsReflectMethod",
-	"StructField": "go2jsReflectStructField",
-	"StructTag":   "go2jsReflectStructTag",
-	"MapKey":      "go2jsReflectMapKey",
-	"MapIter":     "go2jsReflectMapIter",
-	"SelectCase":  "go2jsReflectSelectCase",
+	"Type":         "go2jsReflectType",
+	"Value":        "go2jsReflectValue",
+	"Kind":         "go2jsReflectKind",
+	"ChanDir":      "go2jsReflectChanDir",
+	"SelectDir":    "go2jsReflectSelectDir",
+	"Method":       "go2jsReflectMethod",
+	"StructField":  "go2jsReflectStructField",
+	"StructTag":    "go2jsReflectStructTag",
+	"MapKey":       "go2jsReflectMapKey",
+	"MapIter":      "go2jsReflectMapIter",
+	"SelectCase":   "go2jsReflectSelectCase",
+	"SliceHeader":  "go2jsReflectSliceHeader",
+	"StringHeader": "go2jsReflectStringHeader",
+	"ValueError":   "go2jsReflectValueError",
+}
+
+// reflectHeaderName answers with the runtime name of the two reflect header
+// structs, which carry the data address of a slice or a string beside its
+// length. A conversion to a pointer to either one is rewritten to build that
+// header from the address the program took.
+func reflectHeaderName(typ gotypesstd.Type) string {
+	named, ok := gotypesstd.Unalias(typ).(*gotypesstd.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "reflect" {
+		return ""
+	}
+
+	switch named.Obj().Name() {
+	case "SliceHeader":
+		return "slice"
+	case "StringHeader":
+		return "string"
+	default:
+		return ""
+	}
 }
 
 // emitReflectKindOrder writes a question about the order of two reflect.Kind
@@ -187,6 +212,186 @@ function go2jsReflectKindOrder(kind) {
 	const place = go2jsReflectKindPlaces[kind];
 
 	return place === undefined ? 0 : place;
+}
+
+// An unsafe pointer here carries the value it points at and, when the address
+// was taken inside a slice or a string, the run that value came from. Keeping
+// the run beside the pointer is what lets reflect build a slice view or a
+// header without pretending that a JavaScript value has bytes of its own.
+const go2jsUnsafeAddressRegistry = new Map();
+let go2jsUnsafeAddressNext = 1;
+
+function go2jsUnsafePointer(value, source, offset) {
+	return {
+		__go2js_unsafe: true,
+		pointer: value,
+		source: typeof source === "function" ? source : null,
+		offset: Math.trunc(Number(offset)),
+		container: "",
+		data: null
+	};
+}
+
+function go2jsUnsafeContainerPointer(value, source, container) {
+	const address = go2jsUnsafePointer(value, source, 0);
+
+	address.container = container;
+
+	if (container === "slice") {
+		address.data = go2jsUnsafePointer(go2jsPtr(
+			() => source()[0],
+			next => { source()[0] = next; }
+		), source, 0);
+	}
+
+	return address;
+}
+
+function go2jsUnsafeBox(value) {
+	return value !== null && value !== undefined && value.__go2js_unsafe === true ? value : null;
+}
+
+function go2jsUnsafePointerTarget(value) {
+	const box = go2jsUnsafeBox(value);
+
+	return box !== null ? box.pointer : value;
+}
+
+function go2jsUnsafeDataBox(value) {
+	const box = go2jsUnsafeBox(value);
+
+	if (box === null) {
+		return null;
+	}
+
+	if (box.data !== null && box.data !== undefined && box.data.__go2js_unsafe === true) {
+		return box.data;
+	}
+
+	return box;
+}
+
+function go2jsUnsafeUintptr(value) {
+	const address = go2jsUnsafeBox(value) !== null ? value : go2jsUnsafePointer(value, null, 0);
+	const token = go2jsUnsafeAddressNext++;
+
+	go2jsUnsafeAddressRegistry.set(token, address);
+	return token;
+}
+
+function go2jsUnsafePointerFromUintptr(value) {
+	const token = Number(value);
+	const address = go2jsUnsafeAddressRegistry.get(token);
+
+	if (address === undefined) {
+		go2jsPanic("unsafe: converting a whole number that is not an address to unsafe.Pointer");
+	}
+
+	return address;
+}
+
+function go2jsUnsafeRun(value) {
+	const box = go2jsUnsafeDataBox(value);
+
+	if (box === null || typeof box.source !== "function") {
+		return null;
+	}
+
+	return box.source();
+}
+
+function go2jsUnsafeRunOffset(value) {
+	const box = go2jsUnsafeDataBox(value);
+
+	return box === null ? 0 : box.offset;
+}
+
+// go2jsReflectHeaderFromUnsafe builds one of the two reflect header structs
+// from the address of a slice or a string. The address token lets a program
+// hand the data field back to unsafe.Pointer and recover the same run.
+function go2jsReflectHeaderFromUnsafe(kind, value) {
+	const box = go2jsUnsafeDataBox(value);
+	const run = go2jsUnsafeRun(value);
+	const offset = go2jsUnsafeRunOffset(value);
+	const data = go2jsUnsafeUintptr(box !== null ? box : value);
+
+	let header;
+
+	if (kind === "slice") {
+		const length = run === null ? 0 : Math.max(0, go2jsLen(run) - offset);
+		const capacity = run !== null && run !== undefined && typeof run.__go2js_cap === "number"
+			? run.__go2js_cap
+			: length + offset;
+
+		header = {
+			Data: data,
+			Len: length,
+			Cap: Math.max(0, capacity - offset)
+		};
+		Object.defineProperty(header, "__go2js_reflectHeader", {value: "slice"});
+	} else {
+		const text = run === null || run === undefined ? "" : go2jsStringify(run);
+
+		header = {
+			Data: data,
+			Len: Math.max(0, go2jsStringByteLength(text) - offset)
+		};
+		Object.defineProperty(header, "__go2js_reflectHeader", {value: "string"});
+	}
+
+	return go2jsPtr(() => header, next => { header = next; }, "*reflect." + (kind === "slice" ? "SliceHeader" : "StringHeader"));
+}
+
+function go2jsReflectSliceHeader(value) {
+	const fields = value === null || value === undefined ? {} : value;
+
+	const header = {
+		Data: typeof fields.Data === "number" ? fields.Data : 0,
+		Len: typeof fields.Len === "number" ? fields.Len : 0,
+		Cap: typeof fields.Cap === "number" ? fields.Cap : 0
+	};
+
+	Object.defineProperty(header, "__go2js_reflectHeader", {value: "slice"});
+	return header;
+}
+
+function go2jsReflectStringHeader(value) {
+	const fields = value === null || value === undefined ? {} : value;
+
+	const header = {
+		Data: typeof fields.Data === "number" ? fields.Data : 0,
+		Len: typeof fields.Len === "number" ? fields.Len : 0
+	};
+
+	Object.defineProperty(header, "__go2js_reflectHeader", {value: "string"});
+	return header;
+}
+
+function go2jsReflectValueError(value) {
+	const fields = value === null || value === undefined ? {} : value;
+
+	const valueError = {
+		Method: typeof fields.Method === "string" ? fields.Method : "",
+		Kind: fields.Kind === undefined || fields.Kind === null ? "invalid" : String(fields.Kind)
+	};
+
+	Object.defineProperty(valueError, "__go2js_reflectValueError", {value: true});
+	Object.defineProperty(valueError, "__go2js_type_name", {value: "reflect.ValueError"});
+	return valueError;
+}
+
+function go2jsReflectValueErrorError(receiver) {
+	let value = receiver;
+
+	while (value !== null && value !== undefined && value.__go2js_pointer === true) {
+		value = go2jsDeref(value);
+	}
+
+	const method = value !== null && value !== undefined ? String(value.Method || "") : "";
+	const kind = value !== null && value !== undefined ? String(value.Kind || "invalid") : "invalid";
+	const subject = kind === "invalid" ? "zero Value" : kind + " Value";
+
+	return "reflect: call of " + method + " on " + subject;
 }
 
 // go2jsReflectChanDirString writes a channel direction the way Go does: the
@@ -3168,6 +3373,9 @@ function go2jsReflectRegisterMethods() {
 	go2jsMethodTable["reflect.MapIter.Reset"] = function(iter, value) {
 		go2jsReflectMapIterReset(iter, value);
 	};
+	go2jsMethodTable["reflect.ValueError.Error"] = go2jsReflectValueErrorError;
+	go2jsRegisterMethod("ValueError.Error", go2jsReflectValueErrorError);
+	go2jsRegisterMethod("reflect.ValueError.Error", go2jsReflectValueErrorError);
 
 	for (const [name, fn] of Object.entries(go2jsReflectTypeMethods)) {
 		go2jsMethodTable["reflect.Type." + name] = fn;
@@ -3183,6 +3391,47 @@ function go2jsReflectNew(type) {
 	// reads as a pointer and Elem of it reads back as the type that was asked
 	// for.
 	return go2jsReflectValue(go2jsReflectNewBox(go2jsReflectUnwrap(go2jsReflectZeroOf(type))), go2jsReflectPtrTo(type));
+}
+
+// go2jsReflectNewAt describes a pointer that already exists, using the address
+// the program handed over as the storage Elem reaches and Set writes through.
+function go2jsReflectNewAt(type, pointer) {
+	return go2jsReflectValue(go2jsUnsafePointerTarget(pointer), go2jsReflectPtrTo(type));
+}
+
+// go2jsReflectSliceAt describes a run of elements that starts at the address
+// the program handed over. The view keeps the container so reading an element
+// sees what is there now and writing one reaches the same storage.
+function go2jsReflectSliceAt(type, pointer, length) {
+	const run = go2jsUnsafeRun(pointer);
+	const offset = go2jsUnsafeRunOffset(pointer);
+	const count = Math.trunc(Number(length));
+
+	if (run === null || typeof run === "string" || (typeof run !== "object" && typeof run !== "function")) {
+		go2jsPanic("reflect.SliceAt: address does not stand inside a slice or an array");
+	}
+
+	if (offset < 0 || count < 0 || offset + count > go2jsLen(run)) {
+		go2jsPanic("reflect.SliceAt: slice bounds out of range");
+	}
+
+	const items = () => Array.from(run).slice(offset, offset + count);
+	const sliceType = go2jsReflectSliceOf(go2jsReflectElem(type));
+
+	return {
+		__go2js_reflectValue: true,
+		__go2js_sliceView: true,
+		get: items,
+		set: function(next) {
+			const elements = Array.isArray(next) ? next : [];
+
+			for (let i = 0; i < elements.length && offset + i < offset + count; i++) {
+				run[offset + i] = elements[i];
+			}
+		},
+		v: items(),
+		t: sliceType
+	};
 }
 
 // go2jsReflectNewBox holds the allocated storage so a later Set on the
@@ -4699,10 +4948,11 @@ func (e *emitter) emitReflectCall(call *ast.CallExpr) (bool, error) {
 // is a type of its own in the reflect package and its Get reads the tag the
 // program wrote rather than anything a value carries.
 var reflectMethodOwners = map[string]bool{
-	"reflect.Type":      true,
-	"reflect.Value":     true,
-	"reflect.StructTag": true,
-	"reflect.Kind":      true,
+	"reflect.Type":       true,
+	"reflect.Value":      true,
+	"reflect.StructTag":  true,
+	"reflect.Kind":       true,
+	"reflect.ValueError": true,
 }
 
 // emitReflectTypeOperand writes an operand that is already known to be a
