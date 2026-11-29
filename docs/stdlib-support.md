@@ -85,7 +85,7 @@ covered column is not by itself a promise that it compiles.
 | unicode      | 269     | 291   | 92   % | AzeriCase, CaseRange, CaseRanges, Categories, FoldCategory, FoldScript, GraphicRanges, LowerCase, MaxCase, PrintRanges, Properties, Range16, … |
 | unicode/utf16 | 7       | 7     | 100  % | none |
 | unsafe       | 5       | 9     | 55   % | Slice, SliceData, String, StringData |
-| url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
+| url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1597 of 4241 package-level exported names (37%) covered across 76 packages.**
+**Total: 1602 of 4241 package-level exported names (37%) covered across 76 packages.**

@@ -2778,9 +2778,7 @@ function go2jsURLDecode(value, mode) {
 			const named = text.slice(index + 1, index + 3);
 
 			if (named.length < 2 || !/^[0-9A-Fa-f]{2}$/.test(named)) {
-				return ["", go2jsNameError(
-					new Error("invalid URL escape " + JSON.stringify(text.slice(index, index + 3))),
-					"url.EscapeError")];
+				return ["", go2jsURLEscapeError(text.slice(index, index + 3))];
 			}
 
 			bytes.push(parseInt(named, 16));
@@ -2952,17 +2950,33 @@ function go2jsURLHostPort(host) {
 
 function go2jsURLInvalidHost(host) {
 	const text = go2jsStringify(host);
-	const [, port] = go2jsURLHostPort(text);
 
-	if (port !== "" && !/^[0-9]*$/.test(port)) {
-		return go2jsNameError(new Error("invalid port " + JSON.stringify(port === "" ? ":" : ":" + port) + " after host"),
-			"*url.Error");
+	if (text.startsWith("[")) {
+		const close = text.indexOf("]");
+
+		if (close === -1) {
+			return go2jsNameError(new Error("missing ']' in host"), "*url.Error");
+		}
+
+		const rest = text.slice(close + 1);
+
+		if (rest !== "" && (!rest.startsWith(":") || !/^[0-9]*$/.test(rest.slice(1)))) {
+			return go2jsNameError(new Error("invalid port " + JSON.stringify(rest) + " after host"),
+				"*url.Error");
+		}
+	} else {
+		const [, port] = go2jsURLHostPort(text);
+
+		if (port !== "" && !/^[0-9]*$/.test(port)) {
+			return go2jsNameError(new Error("invalid port " + JSON.stringify(":" + port) + " after host"),
+				"*url.Error");
+		}
 	}
 
-	if (text.indexOf("[") !== -1 || text.indexOf("]") !== -1) {
-		if (!/^\[[0-9A-Fa-f:.]+\]/.test(text)) {
-			return go2jsNameError(new Error("invalid character in host name"), "*url.Error");
-		}
+	const space = text.match(/\s/);
+
+	if (space !== null) {
+		return go2jsNameError(new Error("invalid character " + JSON.stringify(space[0]) + " in host name"), "*url.Error");
 	}
 
 	return null;
@@ -3108,7 +3122,17 @@ function go2jsURLSetPath(url, raw) {
 }
 
 function go2jsURLError(op, url, err) {
-	return go2jsNameError(new Error(op + " " + JSON.stringify(url) + ": " + go2jsStringify(err && err.message ? err.message : err)), "*url.Error");
+	const message = op + " " + JSON.stringify(url) + ": " + go2jsStringify(err && err.message ? err.message : err);
+	const named = go2jsNameError(new Error(message), "*url.Error");
+
+	named.__go2js_type = "*url.Error";
+	named.Op = op;
+	named.URL = url;
+	named.Error = function() {
+		return message;
+	};
+
+	return named;
 }
 
 function go2jsURLParseUserinfo(text) {
@@ -3119,6 +3143,19 @@ function go2jsURLParseUserinfo(text) {
 	}
 
 	return go2jsURLUserinfo(text.slice(0, colon), text.slice(colon + 1), true);
+}
+
+// A URL escape error is a string that answers as an error, so it carries the
+// text that could not be read and the message Go writes for that text.
+function go2jsURLEscapeError(text) {
+	const message = "invalid URL escape " + JSON.stringify(go2jsStringify(text));
+	const err = go2jsNameError(new Error(message), "url.EscapeError");
+
+	err.Error = function() {
+		return message;
+	};
+
+	return err;
 }
 
 function go2jsURLUser(name) {
@@ -3146,12 +3183,12 @@ function go2jsURLUserinfo(name, password, hasPassword) {
 
 	info.Password = function() {
 		if (!hasPassword) {
-			return "";
+			return ["", false];
 		}
 
 		const [decoded, err] = go2jsURLDecode(password, "user");
 
-		return err === null ? decoded : password;
+		return [err === null ? decoded : password, true];
 	};
 
 	info.String = function() {
@@ -3268,7 +3305,7 @@ function go2jsURLJoinPath(base, ...elems) {
 }
 
 function go2jsURLValues() {
-	return go2jsMapTyped("net/url.Values", go2jsMap([]));
+	return go2jsMapTyped("url.Values", go2jsMap([]));
 }
 
 function go2jsURLValuesGet(values, key) {
