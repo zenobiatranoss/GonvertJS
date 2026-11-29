@@ -10,7 +10,7 @@ func (e *emitter) selectorMethod(sel *ast.SelectorExpr) (*gotypes.Func, *gotypes
 		return nil, nil, 0, false
 	}
 
-	selection := e.analysis.Selections[sel]
+	selection := e.selectionOf(sel)
 	if selection == nil {
 		return nil, nil, 0, false
 	}

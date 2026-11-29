@@ -424,7 +424,7 @@ func (e *emitter) scalarNamedReceiverType(selector *ast.SelectorExpr) (string, b
 		return "", false
 	}
 
-	selection := e.analysis.Selections[selector]
+	selection := e.selectionOf(selector)
 	if selection == nil {
 		return "", false
 	}
@@ -461,7 +461,7 @@ func (e *emitter) scalarNamedPointerReceiver(selector *ast.SelectorExpr) bool {
 		return false
 	}
 
-	selection := e.analysis.Selections[selector]
+	selection := e.selectionOf(selector)
 	if selection == nil {
 		return false
 	}
@@ -487,8 +487,8 @@ func (e *emitter) emitScalarNamedMethodCall(call *ast.CallExpr, selector *ast.Se
 		return false, nil
 	}
 
-	method, ok := e.analysis.Selections[selector].Obj().(*gotypesstd.Func)
-	if !ok {
+	method := e.scalarNamedMethodObject(selector)
+	if method == nil {
 		return false, nil
 	}
 
@@ -515,6 +515,8 @@ func (e *emitter) emitScalarNamedMethodCall(call *ast.CallExpr, selector *ast.Se
 	if err := e.emitExpr(selector.X); err != nil {
 		return true, err
 	}
+
+	e.write(e.genericSelectorArgList(selector))
 
 	for _, arg := range call.Args {
 		e.write(", ")
@@ -549,6 +551,8 @@ func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.S
 				return true, err
 			}
 
+			e.write(e.genericSelectorArgList(selector))
+
 			for _, arg := range call.Args {
 				e.write(", ")
 
@@ -577,7 +581,7 @@ func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.S
 
 	results := 0
 
-	if method, ok := e.analysis.Selections[selector].Obj().(*gotypesstd.Func); ok {
+	if method := e.scalarNamedMethodObject(selector); method != nil {
 		if signature, ok := method.Type().(*gotypesstd.Signature); ok && signature.Results() != nil {
 			results = signature.Results().Len()
 		}
@@ -608,6 +612,7 @@ func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.S
 
 	e.write(scalarNamedMethodName(typeName, method))
 	e.write("(cell")
+	e.write(e.genericSelectorArgList(selector))
 
 	for _, arg := range call.Args {
 		e.write(", ")
@@ -645,8 +650,8 @@ func (e *emitter) emitScalarNamedMethodValue(selector *ast.SelectorExpr) (bool, 
 		return false, nil
 	}
 
-	method, ok := e.analysis.Selections[selector].Obj().(*gotypesstd.Func)
-	if !ok {
+	method := e.scalarNamedMethodObject(selector)
+	if method == nil {
 		return false, nil
 	}
 
@@ -658,7 +663,19 @@ func (e *emitter) emitScalarNamedMethodValue(selector *ast.SelectorExpr) (bool, 
 	// settled when the method is taken and not when it is called.
 	e.write("((receiver) => function* (...args) { return yield* ")
 	e.write(scalarNamedMethodName(typeName, method.Name()))
-	e.write("(receiver, ...args); })(")
+	e.write("(receiver")
+
+	if args := e.genericSelectorArgList(selector); args != "" {
+		e.write(args)
+
+		if len(args) > 0 {
+			e.write(", ...args")
+		}
+	} else {
+		e.write(", ...args")
+	}
+
+	e.write("); })(")
 
 	if err := e.emitExpr(selector.X); err != nil {
 		return true, err
@@ -730,10 +747,16 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 		e.scalarReceiver = receiver.Names[0].Name
 	}
 
+	receiverArgCount := genericReceiverTypeParamCount(typeExpr, e.currentSignature)
+
 	e.write("function* ")
 	e.write(scalarNamedMethodName(typeName, fn.Name.Name))
 	e.write("(")
 	e.write(receiver.Names[0].Name)
+
+	if receiverArgCount > 0 {
+		e.write(", __go2js_receiver_type_args")
+	}
 
 	if parameters := e.functionParameters(fn); len(parameters) > 0 {
 		e.write(", ")
@@ -741,6 +764,12 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 	}
 
 	e.write(") ")
+
+	if receiverArgCount > 0 {
+		e.functionPrologue = e.genericReceiverPrologueArgs("__go2js_receiver_type_args", receiverArgCount)
+	} else {
+		e.functionPrologue = e.genericReceiverPrologue(receiver.Names[0].Name)
+	}
 
 	if err := e.emitFuncBody(fn.Body); err != nil {
 		return true, err
@@ -1316,6 +1345,8 @@ func (e *emitter) emitNamedAggregateFuncDecl(fn *ast.FuncDecl) (bool, error) {
 
 	e.write(") ")
 
+	e.functionPrologue = e.genericReceiverPrologue(aggregateReceiver)
+
 	if err := e.emitFuncBody(fn.Body); err != nil {
 		return true, err
 	}
@@ -1369,14 +1400,23 @@ func (e *emitter) emitScalarNamedMethodExpr(selector *ast.SelectorExpr) (bool, e
 		return false, nil
 	}
 
-	method, ok := e.analysis.Selections[selector].Obj().(*gotypesstd.Func)
-	if !ok || !e.scalarNamedMethodAnswers(method, typeName, method.Name()) {
+	method := e.scalarNamedMethodObject(selector)
+	if method == nil || !e.scalarNamedMethodAnswers(method, typeName, method.Name()) {
 		return false, nil
 	}
 
 	e.write("function* (receiver, ...args) { return yield* ")
 	e.write(scalarNamedMethodName(typeName, method.Name()))
-	e.write("(receiver, ...args); }")
+	e.write("(receiver")
+
+	if args := e.genericSelectorArgList(selector); args != "" {
+		e.write(args)
+		e.write(", ...args")
+	} else {
+		e.write(", ...args")
+	}
+
+	e.write("); }")
 
 	return true, nil
 }
