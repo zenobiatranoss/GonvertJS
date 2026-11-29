@@ -40,7 +40,7 @@ covered column is not by itself a promise that it compiles.
 | errors       | 6       | 6     | 100  % | none |
 | exec         | 0       | 0     | 0    % | none |
 | filepath (`path/filepath`) | 27      | 27    | 100  % | none |
-| flag         | 33      | 44    | 75   % | Arg, BoolFunc, ErrHelp, ErrorHandling, Flag, FlagSet, Func, Getter, TextVar, UnquoteUsage, Value |
+| flag         | 44      | 44    | 100  % | none |
 | fmt          | 29      | 29    | 100  % | none |
 | fs           | 0       | 0     | 0    % | none |
 | hash/adler32 | 3       | 3     | 100  % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1602 of 4241 package-level exported names (37%) covered across 76 packages.**
+**Total: 1613 of 4241 package-level exported names (38%) covered across 76 packages.**
