@@ -528,6 +528,14 @@ func (e *emitter) isMultiValueCall(expr ast.Expr) bool {
 
 	signature := e.callSignature(call)
 	if signature == nil {
+		// A callee that is not a name (an element of a map, a call's result, a
+		// function held in a field) is known by the type of the call itself.
+		if e.analysis != nil {
+			if tuple, ok := e.analysis.TypeOf(call).(*gotypes.Tuple); ok {
+				return tuple.Len() > 1
+			}
+		}
+
 		return false
 	}
 
