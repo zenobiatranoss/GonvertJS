@@ -1187,6 +1187,7 @@ func runtimeSourceParts() []string {
 		templateRuntimeSource(),
 		htmlRuntimeSource(),
 		osFileRuntimeSource(),
+		ioFSRuntimeSource(),
 		runtimeShimRuntimeSource(),
 		syncShimRuntimeSource(),
 		scanShimRuntimeSource(),

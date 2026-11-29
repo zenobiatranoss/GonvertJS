@@ -29,6 +29,7 @@ var osFileFuncs = map[string]string{
 	"TempDir":    "go2jsOSTempDir",
 	"Environ":    "go2jsOSEnviron",
 	"Getenv":     "go2jsOSGetenv",
+	"DirFS":      "go2jsOSDirFS",
 }
 
 var osFileConstants = map[string]string{
@@ -117,9 +118,13 @@ func init() {
 
 	// The marks a walk is stopped with are named by both the package that walks
 	// and the package the walking is written for, and both names are one value.
-	skips := make(map[string]string, len(filepathSkipVars))
+	skips := make(map[string]string, len(filepathSkipVars)+len(fsFuncs))
 
 	for name := range osFileModeConstants {
+		skips[name] = ""
+	}
+
+	for name := range fsFuncs {
 		skips[name] = ""
 	}
 
@@ -739,6 +744,9 @@ function go2jsOSFileInfo(path, stats) {
 			const when = stats.mtime instanceof Date ? stats.mtime : new Date(Number(stats.mtime));
 
 			return go2jsTimeValue(isNaN(when.getTime()) ? new Date(0) : when);
+		},
+		Sys: function () {
+			return null;
 		}
 	};
 
