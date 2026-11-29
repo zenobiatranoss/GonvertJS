@@ -6975,6 +6975,20 @@ function go2jsRegexpMatch(pattern, value) {
 	return go2jsRegexpMatchValue(pattern, go2jsBytesToString(value));
 }
 
+// go2jsRegexpMatchReader reads the text a reader carries before asking the
+// pattern about it. A fault in the pattern or in the read is handed back as the
+// second result, as it is in Go.
+function go2jsRegexpMatchReader(pattern, reader) {
+	const contents = go2jsIOReadAll(reader);
+	const err = contents[1];
+
+	if (err !== null && err !== undefined) {
+		return [false, err];
+	}
+
+	return go2jsRegexpMatchValue(pattern, go2jsBytesToString(contents[0]));
+}
+
 
 
 // go2jsRegexpMatchWalk visits each match a FindAll would report. A JavaScript
