@@ -24,6 +24,15 @@ func init() {
 	for _, method := range []string{"Uint16", "Uint32", "Uint64", "PutUint16", "PutUint32", "PutUint64", "String"} {
 		packageVarMethods["binary.ByteOrder."+method] = "go2jsBinaryByteOrder" + method
 	}
+
+	for short, value := range map[string]string{
+		"MaxVarintLen16": "3",
+		"MaxVarintLen32": "5",
+		"MaxVarintLen64": "10",
+	} {
+		packageConstants["binary."+short] = value
+		packageConstants["encoding/binary."+short] = value
+	}
 }
 
 // binaryOrderValueExpression reads the helper call behind a byte order the
@@ -69,22 +78,33 @@ func (e *emitter) binaryOrderValueExpression(expr ast.Expr) (string, string, str
 }
 
 var binaryFunctions = map[string]string{
-	"PutUint16":  "go2jsBinaryPutUint",
-	"PutUint32":  "go2jsBinaryPutUint",
-	"PutUint64":  "go2jsBinaryPutUint",
-	"PutUvarint": "go2jsBinaryPutUvarint",
-	"PutVarint":  "go2jsBinaryPutVarint",
-	"Uint16":     "go2jsBinaryUint",
-	"Uint32":     "go2jsBinaryUint",
-	"Uint64":     "go2jsBinaryUint",
-	"Uvarint":    "go2jsBinaryUvarint",
-	"Varint":     "go2jsBinaryVarint",
+	"Append":        "go2jsBinaryAppend",
+	"AppendUvarint": "go2jsBinaryAppendUvarint",
+	"AppendVarint":  "go2jsBinaryAppendVarint",
+	"Decode":        "go2jsBinaryDecode",
+	"Encode":        "go2jsBinaryEncode",
+	"PutUint16":     "go2jsBinaryPutUint",
+	"PutUint32":     "go2jsBinaryPutUint",
+	"PutUint64":     "go2jsBinaryPutUint",
+	"PutUvarint":    "go2jsBinaryPutUvarint",
+	"PutVarint":     "go2jsBinaryPutVarint",
+	"Read":          "go2jsBinaryRead",
+	"ReadUvarint":   "go2jsBinaryReadUvarint",
+	"ReadVarint":    "go2jsBinaryReadVarint",
+	"Size":          "go2jsBinarySize",
+	"Uint16":        "go2jsBinaryUint",
+	"Uint32":        "go2jsBinaryUint",
+	"Uint64":        "go2jsBinaryUint",
+	"Uvarint":       "go2jsBinaryUvarint",
+	"Varint":        "go2jsBinaryVarint",
+	"Write":         "go2jsBinaryWrite",
 }
 
 var binaryFuncs = func() map[string]string {
 	functions := map[string]string{
 		"BigEndian":    "go2jsBinaryBigEndian",
 		"LittleEndian": "go2jsBinaryLittleEndian",
+		"NativeEndian": "go2jsBinaryNativeEndian",
 	}
 
 	for name, helper := range binaryFunctions {
@@ -203,6 +223,13 @@ func binaryWriteKind(t gotypesstd.Type) (string, bool) {
 		return "", false
 	}
 
+	// The data of Decode, Read and friends is a pointer to the value that is
+	// filled, while Write and Encode are handed the value itself. Both reach
+	// the same description of what is read or written.
+	if pointer, ok := t.Underlying().(*gotypesstd.Pointer); ok {
+		t = pointer.Elem()
+	}
+
 	if basic, ok := t.Underlying().(*gotypesstd.Basic); ok {
 		info := basic.Info()
 
@@ -231,22 +258,48 @@ func binaryWriteKind(t gotypesstd.Type) (string, bool) {
 	return "", false
 }
 
-// emitBinaryWriteCall writes binary.Write, which is told the shape of the value
-// it writes because the number alone does not say whether it was a uint32 or a
-// uint64. A shape the writer cannot write is left to the ordinary call path,
-// which says the function is not there rather than writing the wrong bytes.
-func (e *emitter) emitBinaryWriteCall(call *ast.CallExpr, selector *ast.SelectorExpr) (bool, error) {
-	if selector.Sel.Name != "Write" || len(call.Args) != 3 {
+var binaryDataHelpers = map[string]string{
+	"Append": "go2jsBinaryAppend",
+	"Decode": "go2jsBinaryDecode",
+	"Encode": "go2jsBinaryEncode",
+	"Read":   "go2jsBinaryRead",
+	"Size":   "go2jsBinarySize",
+	"Write":  "go2jsBinaryWrite",
+}
+
+// emitBinaryDataCall writes the binary calls that need to know the shape of
+// the value they work on. The number alone does not say whether it was a
+// uint32 or a uint64, so the shape travels with the call. A shape the runtime
+// cannot read is left to the ordinary call path, which says the function is
+// not there rather than writing the wrong bytes.
+func (e *emitter) emitBinaryDataCall(call *ast.CallExpr, selector *ast.SelectorExpr) (bool, error) {
+	helper, known := binaryDataHelpers[selector.Sel.Name]
+	if !known {
 		return false, nil
 	}
 
-	kind, ok := binaryWriteKind(e.analyzedType(call.Args[2]))
+	dataIndex := 2
+	orderIndex := 1
+
+	if selector.Sel.Name == "Size" {
+		if len(call.Args) != 1 {
+			return false, nil
+		}
+
+		dataIndex = 0
+		orderIndex = -1
+	} else if len(call.Args) != 3 {
+		return false, nil
+	}
+
+	kind, ok := binaryWriteKind(e.analyzedType(call.Args[dataIndex]))
 	if !ok {
 		return false, nil
 	}
 
 	e.needsRuntime = true
-	e.write("go2jsBinaryWrite(")
+	e.write(helper)
+	e.write("(")
 
 	for index, arg := range call.Args {
 		if index > 0 {
@@ -256,7 +309,7 @@ func (e *emitter) emitBinaryWriteCall(call *ast.CallExpr, selector *ast.Selector
 		// The byte order names itself by reading it, which is what calling the
 		// helper that stands for it does, and what the count readers and writers
 		// do with the order they are handed as well.
-		if orderSelector, ok := arg.(*ast.SelectorExpr); ok && index == 1 && isBinaryOrderSelector(orderSelector) {
+		if orderSelector, ok := arg.(*ast.SelectorExpr); ok && index == orderIndex && isBinaryOrderSelector(orderSelector) {
 			if handled, err := e.emitBinaryOrderValue(orderSelector); handled {
 				if err != nil {
 					return true, err
