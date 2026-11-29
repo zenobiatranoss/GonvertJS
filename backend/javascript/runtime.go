@@ -11530,7 +11530,11 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 }
 
 function go2jsPrintln(...values) {
-	go2jsWriteOut(process.stdout, go2jsJoinOperands(values, true) + "\n");
+	const text = go2jsJoinOperands(values, true) + "\n";
+
+	go2jsWriteOut(process.stdout, text);
+
+	return [go2jsStringToBytes(text).length, null];
 }
 
 // The builtin println and print are the language's own writing, which Go sends
@@ -11576,7 +11580,19 @@ function isStringOperand(value) {
 }
 
 function go2jsPrint(...values) {
-	go2jsWriteOut(process.stdout, go2jsJoinOperands(values, false));
+	const text = go2jsJoinOperands(values, false);
+
+	go2jsWriteOut(process.stdout, text);
+
+	return [go2jsStringToBytes(text).length, null];
+}
+
+function go2jsPrintf(format, ...args) {
+	const text = go2jsSprintf(format, ...args);
+
+	go2jsWriteOut(process.stdout, text);
+
+	return [go2jsStringToBytes(text).length, null];
 }
 
 // Text on its way out is written as bytes, because a string is bytes and a
@@ -11695,7 +11711,7 @@ function go2jsFprint(writer, values, suffix, separator) {
 
 	const written = write(go2jsStringToBytes(go2jsOutputText(values, suffix, separator)));
 
-	return Array.isArray(written) ? written[0] : written;
+	return Array.isArray(written) ? written : [written, null];
 }
 
 function go2jsFprintf(writer, format, args) {
@@ -11728,6 +11744,44 @@ function go2jsSpreadValues(slice) {
 // that verb wrap in the one place that says so.
 function go2jsSprintf(format, ...args) {
 	return go2jsFormatForPrinter(format, args, false);
+}
+
+// go2jsFormatString builds the verb text a fmt.State carries, which is the
+// percent sign, the flags it holds, its width and precision when they are set,
+// and the verb it was asked about.
+function go2jsFormatString(state, verb) {
+	const receiver = go2jsUnwrap(state);
+	let text = "%";
+
+	for (const flag of " +-#0") {
+		if (receiver === null || receiver === undefined || typeof receiver.Flag !== "function") {
+			continue;
+		}
+
+		const answer = go2jsCallNow(receiver.Flag, receiver, [flag.charCodeAt(0)]);
+
+		if (Array.isArray(answer) ? answer[0] : answer) {
+			text += flag;
+		}
+	}
+
+	if (receiver !== null && receiver !== undefined && typeof receiver.Width === "function") {
+		const width = go2jsCallNow(receiver.Width, receiver, []);
+
+		if (Array.isArray(width) && width[1]) {
+			text += String(width[0]);
+		}
+	}
+
+	if (receiver !== null && receiver !== undefined && typeof receiver.Precision === "function") {
+		const precision = go2jsCallNow(receiver.Precision, receiver, []);
+
+		if (Array.isArray(precision) && precision[1]) {
+			text += "." + String(precision[0]);
+		}
+	}
+
+	return text + String.fromCodePoint(Number(verb));
 }
 
 // go2jsSprintfWrapping writes a format that is allowed to wrap, which is the

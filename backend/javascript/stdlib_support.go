@@ -318,6 +318,12 @@ func SupportedStdlibSymbols() map[string][]string {
 // They are counted as covered in the support report even though a zero value of
 // them has no constructor of its own to be built from.
 var reportOnlyTypes = map[string]string{
+	"fmt.Formatter":                     "",
+	"fmt.GoStringer":                    "",
+	"fmt.ScanState":                     "",
+	"fmt.Scanner":                       "",
+	"fmt.State":                         "",
+	"fmt.Stringer":                      "",
 	"json.Decoder":                      "",
 	"json.Delim":                        "",
 	"json.Encoder":                      "",

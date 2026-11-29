@@ -27,7 +27,7 @@ func formatFuncName(call *ast.CallExpr) (string, bool) {
 	switch pkg.Name {
 	case "fmt":
 		switch selector.Sel.Name {
-		case "Sprintf", "Printf", "Errorf":
+		case "Print", "Printf", "Println", "Sprintf", "Errorf":
 			return selector.Sel.Name, true
 		}
 	case "errors":
@@ -43,14 +43,29 @@ func (e *emitter) emitFormatCall(call *ast.CallExpr) error {
 	name, _ := formatFuncName(call)
 
 	switch name {
+	case "Print":
+		e.needsRuntime = true
+		e.write("go2jsPrint")
+
+		return e.emitFmtPrintArguments(call)
+
+	case "Println":
+		e.needsRuntime = true
+		e.write("go2jsPrintln")
+
+		return e.emitFmtPrintArguments(call)
+
 	case "Sprintf":
 		return e.emitSprintfCall(call)
 
 	case "Printf":
-		e.write("go2jsWriteOut(process.stdout, ")
-		if err := e.emitSprintfCall(call); err != nil {
+		e.needsRuntime = true
+		e.write("go2jsPrintf(")
+
+		if err := e.emitSprintfArgs(call); err != nil {
 			return err
 		}
+
 		e.write(")")
 		return nil
 
@@ -132,6 +147,15 @@ func (e *emitter) emitSprintfCall(call *ast.CallExpr) error {
 	e.needsRuntime = true
 	e.write("go2jsSprintf(")
 
+	if err := e.emitSprintfArgs(call); err != nil {
+		return err
+	}
+
+	e.write(")")
+	return nil
+}
+
+func (e *emitter) emitSprintfArgs(call *ast.CallExpr) error {
 	args := call.Args
 
 	// A trailing ... passes the slice through as separate operands, which is
@@ -184,7 +208,6 @@ func (e *emitter) emitSprintfCall(call *ast.CallExpr) error {
 		}
 	}
 
-	e.write(")")
 	return nil
 }
 
