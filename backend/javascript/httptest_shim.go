@@ -120,12 +120,36 @@ function go2jsHttptestNewRecorder() {
 }
 
 function go2jsHTTPResponseOf(recorder) {
-	return {
+	if (recorder.__go2js_result !== undefined && recorder.__go2js_result !== null) {
+		return recorder.__go2js_result;
+	}
+
+	const written = go2jsStringToBytes(recorder.Body.String());
+	const header = go2jsHTTPHeaderClone(recorder.HeaderMap);
+	const declared = go2jsHTTPHeaderGet(header, "Content-Length");
+	let length = -1;
+
+	if (/^[0-9]+$/.test(declared)) {
+		length = Number(declared);
+	}
+
+	const result = {
 		Status: String(recorder.Code) + " " + go2jsHTTPStatusText(recorder.Code),
 		StatusCode: recorder.Code,
-		Header: recorder.HeaderMap,
-		Body: go2jsStringToBytes(recorder.Body.String())
+		Proto: "HTTP/1.1",
+		ProtoMajor: 1,
+		ProtoMinor: 1,
+		Header: header,
+		Body: go2jsHTTPBody(written),
+		ContentLength: length,
+		Uncompressed: false,
+		TransferEncoding: null,
+		Close: false
 	};
+
+	recorder.__go2js_result = result;
+
+	return result;
 }
 
 // go2jsHTTPStatusText is the phrase net/http writes after a status code. The
@@ -210,11 +234,15 @@ function go2jsHttptestNewRequest(method, target, body, context) {
 }
 
 function go2jsHttptestRequest(method, target, body) {
+	const source = body === undefined || body === null ? go2jsHTTPNoBody() : go2jsUnwrap(body);
+	const peeked = go2jsHTTPBodyPeek(source);
+	const reader = typeof source.Close === "function" ? source : go2jsHTTPNopCloser(source, peeked);
+
 	return {
 		Method: String(method),
 		URL: go2jsHttptestURL(target),
 		Header: go2jsHTTPHeader(),
-		Body: body,
+		Body: reader,
 		Host: go2jsHttptestURL(target).Host
 	};
 }
