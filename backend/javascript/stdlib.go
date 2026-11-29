@@ -585,6 +585,7 @@ var bytesConstants = map[string]string{
 }
 
 var bufioFuncs = map[string]string{
+	"NewReadWriter": "go2jsBufioNewReadWriter",
 	"NewReader":     "go2jsBufioNewReader",
 	"NewReaderSize": "go2jsBufioNewReaderSize",
 	"NewScanner":    "go2jsBufioNewScanner",
@@ -608,6 +609,11 @@ var bufioConstants = map[string]string{
 	"ErrInvalidUnreadRune":     `"bufio: invalid use of UnreadRune"`,
 	"ErrBufferFull":            `"bufio: buffer full"`,
 	"ErrNegativeCount":         `"bufio: negative count"`,
+	"ErrAdvanceTooFar":         `go2jsSentinelError("bufio.Scanner: SplitFunc returns advance count beyond input")()`,
+	"ErrBadReadCount":          `go2jsSentinelError("bufio.Scanner: Read returned impossible count")()`,
+	"ErrFinalToken":            `go2jsSentinelError("final token")()`,
+	"ErrNegativeAdvance":       `go2jsSentinelError("bufio.Scanner: SplitFunc returns negative advance count")()`,
+	"ErrTooLong":               `go2jsSentinelError("bufio.Scanner: token too long")()`,
 	"DefaultBufSize":           "4096",
 }
 

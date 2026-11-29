@@ -17,7 +17,7 @@ covered column is not by itself a promise that it compiles.
 | big          | 0       | 0     | 0    % | none |
 | binary (`encoding/binary`) | 22      | 22    | 100  % | none |
 | bits         | 0       | 0     | 0    % | none |
-| bufio        | 14      | 25    | 56   % | ErrAdvanceTooFar, ErrBadReadCount, ErrFinalToken, ErrNegativeAdvance, ErrTooLong, NewReadWriter, ReadWriter, Reader, Scanner, SplitFunc, Writer |
+| bufio        | 25      | 25    | 100  % | none |
 | bytes        | 61      | 64    | 95   % | ToLowerSpecial, ToTitleSpecial, ToUpperSpecial |
 | cmp          | 4       | 4     | 100  % | none |
 | color        | 0       | 0     | 0    % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 11      | 16    | 68   % | Error, EscapeError, InvalidHostError, Userinfo, Values |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1560 of 4241 package-level exported names (36%) covered across 76 packages.**
+**Total: 1571 of 4241 package-level exported names (37%) covered across 76 packages.**
