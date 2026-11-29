@@ -402,6 +402,7 @@ var filepathFuncs = map[string]string{
 var regexpFuncs = map[string]string{
 	"Compile":     "go2jsRegexpCompile",
 	"MustCompile": "go2jsRegexpMustCompile",
+	"Match":       "go2jsRegexpMatch",
 	"MatchString": "go2jsRegexpMatchString",
 	"QuoteMeta":   "go2jsRegexpQuoteMeta",
 }
@@ -666,4 +667,6 @@ var multiReturnStdlibFuncs = map[string]bool{
 	"os.UserHomeDir":       true,
 	"os.UserCacheDir":      true,
 	"url.Parse":            true,
+	"regexp.Match":         true,
+	"regexp.MatchString":   true,
 }
