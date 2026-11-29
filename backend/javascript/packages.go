@@ -664,9 +664,9 @@ func (e *emitter) emitSyncMethodCall(call *ast.CallExpr, selector *ast.SelectorE
 		e.write(embedded)
 	}
 
-	for _, arg := range call.Args {
+	for index, arg := range call.Args {
 		e.write(", ")
-		if err := e.emitExpr(arg); err != nil {
+		if err := e.emitCallArgument(call, index, arg); err != nil {
 			return true, err
 		}
 	}

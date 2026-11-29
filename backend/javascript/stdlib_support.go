@@ -157,6 +157,15 @@ func (e *emitter) checkSupportedPackageSelector(selector *ast.SelectorExpr) erro
 
 	position := e.positionOf(selector)
 
+	// Pointer arithmetic has no meaning for the values this runtime emits: a Go
+	// pointer is already a JavaScript value and carries no bytes to step over.
+	// Refusing it here keeps the emitter from writing a partial call that no
+	// JavaScript engine could read.
+	if path, resolved := e.packageImportPath(selector); resolved && path == "unsafe" && name == "Add" {
+		return e.unsupportedStdlibError(position,
+			"unsafe.Add is not available in the JavaScript standard library: JavaScript values have no bytes to step over")
+	}
+
 	key := pkg
 
 	// Two standard library packages can share a local identifier, so prefer
