@@ -19,6 +19,15 @@ type stubShape struct {
 	zeros  []string
 }
 
+type stringList []string
+
+func (list *stringList) String() string { return strings.Join(*list, ",") }
+
+func (list *stringList) Set(value string) error {
+	*list = append(*list, value)
+	return nil
+}
+
 func valueLiteral(value constant.Value) string {
 	switch value.Kind() {
 	case constant.Int:
@@ -92,6 +101,8 @@ func main() {
 	outPath := flag.String("out", "", "Go file to write")
 	runtimeFunc := flag.String("runtime-func", "", "runtime source function name")
 	prefix := flag.String("prefix", "", "JavaScript helper prefix")
+	var preservedVars stringList
+	flag.Var(&preservedVars, "preserve-var", "variable key or short key whose real runtime value must be kept")
 	flag.Parse()
 
 	if *importPath == "" || *keys == "" || *outPath == "" || *runtimeFunc == "" || *prefix == "" {
@@ -102,6 +113,11 @@ func main() {
 	registryKeys := strings.Split(*keys, ",")
 	for i, key := range registryKeys {
 		registryKeys[i] = strings.TrimSpace(key)
+	}
+
+	preserved := make(map[string]bool, len(preservedVars))
+	for _, key := range preservedVars {
+		preserved[key] = true
 	}
 
 	primaryKey := *primary
@@ -135,6 +151,15 @@ func main() {
 			fmt.Fprintf(&constants, "\t\t\tpackageConstants[%q] = %s\n", qualified, strconv.Quote(valueLiteral(value.Val())))
 			constants.WriteString("\t\t}\n\t}\n")
 		case *gotypes.Var:
+			packageKey := strings.TrimSuffix(qualified, "."+name)
+			if slash := strings.LastIndex(packageKey, "/"); slash >= 0 {
+				packageKey = packageKey[slash+1:]
+			}
+
+			if preserved[qualified] || preserved[packageKey+"."+name] {
+				continue
+			}
+
 			literal := zeroForType(value.Type())
 			fmt.Fprintf(&vars, "\tif _, found := packageVarValues[%q]; !found {\n", qualified)
 			fmt.Fprintf(&vars, "\t\tpackageVarValues[%q] = %s\n", qualified, strconv.Quote(literal))
