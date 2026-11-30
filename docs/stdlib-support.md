@@ -32,7 +32,7 @@ covered column is not by itself a promise that it compiles.
 | crypto/sha1  | 4       | 4     | 100  % | none |
 | crypto/sha256 | 7       | 7     | 100  % | none |
 | crypto/sha512 | 13      | 13    | 100  % | none |
-| csv (`encoding/csv`) | 2       | 9     | 22   % | ErrBareQuote, ErrFieldCount, ErrQuote, ErrTrailingComma, ParseError, Reader, Writer |
+| csv (`encoding/csv`) | 9       | 9     | 100  % | none |
 | debug (`runtime/debug`) | 8       | 19    | 42   % | BuildInfo, BuildSetting, CrashOptions, GCStats, Module, ParseBuildInfo, ReadBuildInfo, ReadGCStats, SetCrashOutput, SetTraceback, WriteHeapDump |
 | ebiten       | 0       | 0     | 0    % | none |
 | encoding     | 0       | 6     | 0    % | BinaryAppender, BinaryMarshaler, BinaryUnmarshaler, TextAppender, TextMarshaler, TextUnmarshaler |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1653 of 4241 package-level exported names (38%) covered across 76 packages.**
+**Total: 1660 of 4241 package-level exported names (39%) covered across 76 packages.**
