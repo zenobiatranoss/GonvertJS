@@ -49,6 +49,7 @@ covered column is not by itself a promise that it compiles.
 | hash/fnv     | 6       | 6     | 100  % | none |
 | html         | 2       | 2     | 100  % | none |
 | http (`net/http`) | 184     | 184   | 100  % | none |
+| httptest     | 0       | 0     | 0    % | none |
 | io           | 52      | 52    | 100  % | none |
 | io/fs        | 45      | 45    | 100  % | none |
 | json (`encoding/json`) | 25      | 25    | 100  % | none |
@@ -59,7 +60,7 @@ covered column is not by itself a promise that it compiles.
 | math/bits    | 50      | 50    | 100  % | none |
 | math/rand    | 23      | 23    | 100  % | none |
 | net          | 102     | 102   | 100  % | none |
-| net/http/httptest | 4       | 9     | 44   % | DefaultRemoteAddr, NewServer, NewTLSServer, NewUnstartedServer, Server |
+| net/http/httptest | 9       | 9     | 100  % | none |
 | os           | 118     | 118   | 100  % | none |
 | os/exec      | 9       | 9     | 100  % | none |
 | os/signal    | 6       | 6     | 100  % | none |
@@ -86,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4232 of 4241 package-level exported names (99%) covered across 74 packages.**
+**Total: 4237 of 4241 package-level exported names (99%) covered across 75 packages.**
