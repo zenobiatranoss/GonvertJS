@@ -32,7 +32,7 @@ function go2jsFloat(value) {
 		return (value < 0 ? "-" : "+") + text;
 	}
 
-	return (value < 0 ? "-" : "+") + match[1] + "e" + match[2] + match[3].padStart(3, "0");
+	return ((value < 0 || Object.is(value, -0)) ? "-" : "+") + match[1] + "e" + match[2] + match[3].padStart(3, "0");
 }
 
 var go2jsTextEncoder = new TextEncoder();
@@ -8460,6 +8460,18 @@ function go2jsSameReflectType(left, right) {
 		go2jsSameReflectType(left.key, right.key);
 }
 
+// A nil pointer can be written as a bare null or as a pointer object holding
+// null, depending on whether it came from a variable or a typed conversion.
+// Both forms stand for the same pointer when they are held in an interface.
+function go2jsIsNilPointerValue(value) {
+	if (value === null || value === undefined) {
+		return true;
+	}
+
+	return value.__go2js_pointer === true &&
+		(go2jsDeref(value) === null || go2jsDeref(value) === undefined);
+}
+
 function go2jsEqualSeen(a, b, seen) {
 	const inner = seen.get(a);
 
@@ -8542,6 +8554,17 @@ function go2jsEqual(a, b, deep, seen) {
 		// compare is the deep one of reflect.DeepEqual, which is allowed to.
 		if (deep !== true && (a.__go2js_uncomparable === true || b.__go2js_uncomparable === true)) {
 			throw new Error(go2jsRuntimeErrorPrefix + "comparing uncomparable type " + (a.type || ""));
+		}
+
+		// A nil pointer is the same pointer however it was written into the
+		// interface. One nil and one non-nil pointer are never the same.
+		if (typeof a.type === "string" && a.type.startsWith("*")) {
+			const leftNil = go2jsIsNilPointerValue(a.value);
+			const rightNil = go2jsIsNilPointerValue(b.value);
+
+			if (leftNil || rightNil) {
+				return leftNil && rightNil;
+			}
 		}
 
 		// Two pointers are one only when they point at the very same thing, however
@@ -9381,7 +9404,7 @@ function go2jsAssert(value, typeName, interfaceName, required) {
 	);
 }
 
-function go2jsAssertOK(value, typeName, required) {
+function go2jsAssertOK(value, typeName, required, zero) {
     if (value !== null && value !== undefined &&
         value.__go2js_interface === true &&
         go2jsSameTypeName(value.type, typeName)) {
@@ -9396,7 +9419,7 @@ function go2jsAssertOK(value, typeName, required) {
 		return [value, true];
 	}
 
-    return [null, false];
+    return [zero, false];
 }
 
 // go2jsMin and go2jsMax answer with the smallest and the largest of the values
@@ -11962,11 +11985,30 @@ function go2jsPrintln(...values) {
 // The builtin println and print are the language's own writing, which Go sends
 // to the standard error rather than to the standard output where fmt writes.
 function go2jsBuiltinPrintln(...values) {
-	go2jsWriteOut(process.stderr, go2jsJoinOperands(values, true) + "\n");
+	go2jsWriteOut(process.stderr, go2jsBuiltinJoinOperands(values, true) + "\n");
 }
 
 function go2jsBuiltinPrint(...values) {
-	go2jsWriteOut(process.stderr, go2jsJoinOperands(values, false));
+	go2jsWriteOut(process.stderr, go2jsBuiltinJoinOperands(values, false));
+}
+
+// The builtin print writes its operands side by side, while println puts a
+// space between each pair. The fmt package has its own spacing rules, so it
+// keeps using go2jsJoinOperands instead of this one.
+function go2jsBuiltinJoinOperands(values, alwaysSpace) {
+	let text = "";
+
+	for (let i = 0; i < values.length; i++) {
+		if (i > 0 && alwaysSpace) {
+			text += " ";
+		}
+
+		// Println and Print have no format to read a type from, so the type an
+		// operand is boxed as is what a verb would have been given.
+		text += go2jsFormat(values[i], go2jsTypedType(values[i]), go2jsTypedKind(values[i]), go2jsTypedShape(values[i]));
+	}
+
+	return text;
 }
 
 function go2jsJoinOperands(values, alwaysSpace) {
@@ -11985,6 +12027,19 @@ function go2jsJoinOperands(values, alwaysSpace) {
 	}
 
 	return text;
+}
+
+// A single call that gives several results is spread into print or println as
+// one list. The kinds are taken from the call's result types, because the
+// values themselves no longer say which result was a float or a pointer.
+function go2jsBuiltinPrintTuple(values, kinds) {
+	const wrapped = [];
+
+	for (let i = 0; i < values.length; i++) {
+		wrapped.push(go2jsBuiltinOperand(kinds[i] || "", values[i]));
+	}
+
+	return wrapped;
 }
 
 function isStringOperand(value) {

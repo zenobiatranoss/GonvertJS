@@ -906,6 +906,29 @@ func normalizeGoTypeName(t gotypes.Type) string {
 	return strings.ReplaceAll(t.String(), "any", "interface {}")
 }
 
+// emitAssertOKArguments writes the value, target name, required methods, and
+// target zero value that go2jsAssertOK needs to answer a comma-ok assertion.
+// Go gives the failed form of such an assertion the zero of the named type,
+// not a nil value of the interface it came from.
+func (e *emitter) emitAssertOKArguments(assert *ast.TypeAssertExpr) error {
+	if assert == nil || assert.Type == nil {
+		return fmt.Errorf("unsupported type assertion")
+	}
+
+	if err := e.emitExpr(assert.X); err != nil {
+		return err
+	}
+
+	e.write(`, "`)
+	e.write(e.typeAssertName(assert.Type))
+	e.write(`", `)
+	e.writeInterfaceMethodSignatures(assert.Type)
+	e.write(", ")
+	e.write(e.zeroValue(e.analyzedType(assert.Type)))
+
+	return nil
+}
+
 func (e *emitter) emitTypeAssert(x *ast.TypeAssertExpr) error {
 	if x == nil || x.Type == nil {
 		return fmt.Errorf("unsupported type assertion")
