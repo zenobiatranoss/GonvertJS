@@ -212,10 +212,23 @@ func (e *emitter) structZeroLiteral(t types.Type, depth int) (string, bool) {
 	if _, isNamed := t.(*types.Named); !isNamed {
 		e.needsRuntime = true
 
+		tail := "return __v; })()"
+		var embedded []string
+
+		for i := 0; i < structure.NumFields(); i++ {
+			if structure.Field(i).Embedded() {
+				embedded = append(embedded, strconv.Quote(structure.Field(i).Name()))
+			}
+		}
+
+		if len(embedded) > 0 {
+			tail = "return go2jsEmbedProxy(__v, [" + strings.Join(embedded, ", ") + "]); })()"
+		}
+
 		return "(() => { const __v = " + object +
 			"; Object.defineProperty(__v, \"__go2js_type_name\", {value: " + strconv.Quote(goStructTypeName(structure)) +
 			"}); Object.defineProperty(__v, \"__go2js_struct_fields\", {value: " + goStructFieldDescriptors(structure) +
-			"}); return __v; })()", true
+			"}); " + tail, true
 	}
 
 	return object, true

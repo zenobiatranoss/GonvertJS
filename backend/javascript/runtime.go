@@ -7028,6 +7028,17 @@ function go2jsCloneValue(value) {
 		});
 	}
 
+	// The field descriptors of an anonymous struct name the types its methods
+	// are promoted from, so a clone has to keep them to answer those calls.
+	if (Array.isArray(value.__go2js_struct_fields)) {
+		Object.defineProperty(cloned, "__go2js_struct_fields", {
+			value: value.__go2js_struct_fields,
+			writable: true,
+			configurable: true,
+			enumerable: false
+		});
+	}
+
     if (Array.isArray(embedded)) {
         for (const name of embedded) {
             const current = value[name];
@@ -7359,13 +7370,21 @@ function go2jsPromotedMethod(target, field, method) {
 	const names = [typeName, go2jsShortTypeName(typeName)];
 	let descriptor = null;
 
+	const sources = [];
+
 	for (const candidate of names) {
-		const descriptors = candidate !== "" ? go2jsStructFields[candidate] : undefined;
-
-		if (!Array.isArray(descriptors)) {
-			continue;
+		if (candidate !== "" && Array.isArray(go2jsStructFields[candidate])) {
+			sources.push(go2jsStructFields[candidate]);
 		}
+	}
 
+	// An anonymous struct has no constructor to name it, so it carries its own
+	// field descriptors. Its promoted methods have to be found there.
+	if (Array.isArray(target.__go2js_struct_fields)) {
+		sources.push(target.__go2js_struct_fields);
+	}
+
+	for (const descriptors of sources) {
 		for (const entry of descriptors) {
 			if (entry !== null && entry !== undefined && entry.Name === field && entry.Anonymous === true) {
 				descriptor = entry;
@@ -8041,6 +8060,12 @@ function go2jsTypeNameCandidates(typeName) {
 	const names = [typeName];
 	let short = typeName.slice(typeName.lastIndexOf(".") + 1);
 	short = short.replace(/\[.*$/, "");
+
+	// Pointer receiver methods are registered with the star still attached to
+	// the short name, so "*main.T1" must find "*T1" as well as "T1".
+	if (typeName.startsWith("*") && !short.startsWith("*")) {
+		short = "*" + short;
+	}
 
 	if (short !== "" && short !== typeName && names.indexOf(short) < 0) {
 		names.push(short);
