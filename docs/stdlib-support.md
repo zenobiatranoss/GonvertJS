@@ -50,7 +50,7 @@ covered column is not by itself a promise that it compiles.
 | html         | 2       | 2     | 100  % | none |
 | http (`net/http`) | 109     | 184   | 59   % | AllowQuerySemicolons, CanonicalHeaderKey, CloseNotifier, ConnState, CookieJar, DefaultTransport, DetectContentType, Dir, ErrAbortHandler, ErrBodyNotAllowed, ErrBodyReadAfterClose, ErrContentLength, … |
 | io           | 52      | 52    | 100  % | none |
-| io/fs        | 17      | 45    | 37   % | DirEntry, ErrClosed, ErrExist, ErrInvalid, ErrNotExist, ErrPermission, FS, File, FileInfo, FileInfoToDirEntry, FileMode, FormatDirEntry, … |
+| io/fs        | 45      | 45    | 100  % | none |
 | json (`encoding/json`) | 25      | 25    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
 | log/slog     | 57      | 72    | 79   % | Attr, DiscardHandler, Handler, HandlerOptions, JSONHandler, Kind, Level, LevelVar, Leveler, LogValuer, Logger, Record, … |
@@ -61,7 +61,7 @@ covered column is not by itself a promise that it compiles.
 | math/rand    | 23      | 23    | 100  % | none |
 | net          | 11      | 102   | 10   % | Addr, AddrError, Buffers, Conn, DNSConfigError, DNSError, DefaultResolver, Dial, DialIP, DialTCP, DialTimeout, DialUDP, … |
 | net/http/httptest | 4       | 9     | 44   % | DefaultRemoteAddr, NewServer, NewTLSServer, NewUnstartedServer, Server |
-| os           | 58      | 118   | 49   % | Chdir, Chown, Clearenv, CopyFS, DirEntry, DirFS, ErrInvalid, ErrNoDeadline, ErrProcessDone, Executable, Exit, Expand, … |
+| os           | 59      | 118   | 50   % | Chdir, Chown, Clearenv, CopyFS, DirEntry, ErrInvalid, ErrNoDeadline, ErrProcessDone, Executable, Exit, Expand, ExpandEnv, … |
 | os/exec      | 9       | 9     | 100  % | none |
 | os/signal    | 6       | 6     | 100  % | none |
 | path         | 9       | 9     | 100  % | none |
@@ -88,4 +88,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1624 of 4241 package-level exported names (38%) covered across 76 packages.**
+**Total: 1653 of 4241 package-level exported names (38%) covered across 76 packages.**
