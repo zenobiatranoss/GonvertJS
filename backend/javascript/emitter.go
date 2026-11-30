@@ -1203,6 +1203,7 @@ func runtimeSourceParts() []string {
 		execRuntimeSource(),
 		signalRuntimeSource(),
 		syscallRuntimeSource(),
+		syscallGeneratedRuntimeSource(),
 		unicodeTableRuntimeSource(),
 		netHTTPRuntimeSource(),
 		osEnvironRuntimeSource(),
@@ -4135,6 +4136,28 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 				}
 			}
 		}
+	}
+
+	// A type from a package can need a value the runtime recognises rather than
+	// the number it is built from, so ask about that before treating two shapes
+	// that agree as one and the same value.
+	if named, ok := namedUnderlying(target); ok && namedPackageConversion(named) != "" {
+		return e.emitNamedConversion(call, named, typeName)
+	}
+
+	// A value a package represents with a runtime object has to be read back as
+	// the number Go sees when the program converts it to a plain shape.
+	if helper := namedPackageScalarValueConversion(e.analyzedType(call.Args[0])); helper != "" {
+		e.needsRuntime = true
+		e.write(helper)
+		e.write("(")
+
+		if err := e.emitExpr(call.Args[0]); err != nil {
+			return err
+		}
+
+		e.write(")")
+		return nil
 	}
 
 	if basic, ok := target.Underlying().(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.Int32 {
