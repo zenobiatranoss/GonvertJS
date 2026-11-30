@@ -77,7 +77,7 @@ covered column is not by itself a promise that it compiles.
 | syscall      | 18      | 2186  | 0    % | AF_ALG, AF_APPLETALK, AF_ASH, AF_ATMPVC, AF_ATMSVC, AF_AX25, AF_BLUETOOTH, AF_BRIDGE, AF_CAIF, AF_CAN, AF_DECnet, AF_ECONET, … |
 | tabwriter    | 0       | 0     | 0    % | none |
 | template     | 0       | 0     | 0    % | none |
-| testing      | 16      | 27    | 59   % | AllocsPerRun, Benchmark, Cover, CoverBlock, CoverMode, PB, RegisterCover, RunBenchmarks, RunExamples, RunTests, Testing |
+| testing      | 27      | 27    | 100  % | none |
 | text/tabwriter | 9       | 9     | 100  % | none |
 | text/template | 16      | 16    | 100  % | none |
 | time         | 72      | 73    | 98   % | LoadLocationFromTZData |
@@ -87,4 +87,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 1738 of 4241 package-level exported names (40%) covered across 75 packages.**
+**Total: 1749 of 4241 package-level exported names (41%) covered across 75 packages.**
