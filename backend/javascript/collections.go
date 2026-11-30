@@ -409,9 +409,11 @@ func (e *emitter) emitCollectionBuiltinCall(call *ast.CallExpr) (bool, error) {
 			e.write(zero)
 			e.write(", true)")
 		} else {
-			e.write("() => ")
+			// The parentheses keep an object-shaped zero from being read as the
+			// block of the arrow function rather than as its returned value.
+			e.write("() => (")
 			e.write(zero)
-			e.write(", false)")
+			e.write("), false)")
 		}
 
 		if typeArgs != "" {
