@@ -76,6 +76,7 @@ func (e *emitter) emitSelectStmt(stmt *ast.SelectStmt) error {
 		channelName := fmt.Sprintf("go2jsSelCh%d", clause.index)
 
 		e.writeIndent()
+		e.markSourceLine(channel)
 		e.write("const " + channelName + " = ")
 
 		if err := e.emitExpr(channel); err != nil {

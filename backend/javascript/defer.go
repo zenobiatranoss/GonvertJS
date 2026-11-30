@@ -198,6 +198,9 @@ func (e *emitter) emitFuncBody(body *ast.BlockStmt) error {
 		e.writeIndent()
 		e.write("go2jsPanicValue = go2jsCaught;")
 		e.newline()
+		e.writeIndent()
+		e.write("go2jsRecordPanic(go2jsCaught);")
+		e.newline()
 		e.indent--
 		e.writeIndent()
 		e.write("}")
@@ -205,6 +208,9 @@ func (e *emitter) emitFuncBody(body *ast.BlockStmt) error {
 	} else {
 		e.writeIndent()
 		e.write("go2jsPanicValue = go2jsCaught;")
+		e.newline()
+		e.writeIndent()
+		e.write("go2jsRecordPanic(go2jsCaught);")
 		e.newline()
 	}
 	e.indent--
@@ -229,10 +235,16 @@ func (e *emitter) emitFuncBody(body *ast.BlockStmt) error {
 	e.write("const go2jsPrevRecover = go2jsRecoverHook;")
 	e.newline()
 	e.writeIndent()
+	e.write("const go2jsPrevPanicActive = go2jsDeferPanicActive;")
+	e.newline()
+	e.writeIndent()
 	e.write("go2jsRecoverHook = go2jsRecover;")
 	e.newline()
 	e.writeIndent()
-	e.write("try { yield* go2jsDefers[i](); } finally { go2jsRecoverHook = go2jsPrevRecover; }")
+	e.write("go2jsDeferPanicActive = go2jsPanicValue !== undefined;")
+	e.newline()
+	e.writeIndent()
+	e.write("try { yield* go2jsDefers[i](); } finally { go2jsRecoverHook = go2jsPrevRecover; go2jsDeferPanicActive = go2jsPrevPanicActive; }")
 	e.newline()
 	e.indent--
 	e.writeIndent()
@@ -250,6 +262,9 @@ func (e *emitter) emitFuncBody(body *ast.BlockStmt) error {
 	}
 	e.writeIndent()
 	e.write("go2jsPanicValue = go2jsDeferThrown;")
+	e.newline()
+	e.writeIndent()
+	e.write("go2jsRecordPanic(go2jsDeferThrown);")
 	e.newline()
 	e.writeIndent()
 	e.write("go2jsRecovered = false;")
@@ -380,11 +395,13 @@ func (e *emitter) emitDeferStmt(stmt *ast.DeferStmt) error {
 	// function, so it is read once here and left alone by every later change.
 	var receiverNode ast.Expr
 	copyReceiver := false
+	interfaceReceiver := false
 
 	if selector, ok := ast.Unparen(stmt.Call.Fun).(*ast.SelectorExpr); ok {
 		if _, signature, kind, ok := e.selectorMethod(selector); ok && kind == gotypesstd.MethodVal {
 			receiverNode = selector.X
 			copyReceiver = e.methodValueCopiesReceiver(signature)
+			interfaceReceiver = e.isInterfaceMethod(selector)
 
 			e.write("go2jsDeferRecv0")
 
@@ -449,6 +466,11 @@ func (e *emitter) emitDeferStmt(stmt *ast.DeferStmt) error {
 	e.write(" }))(")
 
 	if receiverNode != nil {
+		if interfaceReceiver {
+			e.needsRuntime = true
+			e.write("go2jsDeferInterfaceReceiver(")
+		}
+
 		if copyReceiver {
 			e.needsRuntime = true
 			e.write("go2jsCloneValue(")
@@ -459,6 +481,10 @@ func (e *emitter) emitDeferStmt(stmt *ast.DeferStmt) error {
 		}
 
 		if copyReceiver {
+			e.write(")")
+		}
+
+		if interfaceReceiver {
 			e.write(")")
 		}
 
