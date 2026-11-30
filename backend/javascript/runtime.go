@@ -221,7 +221,11 @@ function go2jsOSHostname() {
 }
 
 function go2jsOSExecutable() {
-    return typeof process === "object" && typeof process.execPath === "string" ? process.execPath : "";
+    if (typeof process === "object" && typeof process.execPath === "string") {
+        return [process.execPath, null];
+    }
+
+    return ["", new Error("cannot find executable")];
 }
 
 function go2jsOSGetenv(name) {

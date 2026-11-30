@@ -90,6 +90,12 @@ func init() {
 		shimValueMethods["os."+name] = value
 	}
 
+	for name, value := range osFuncs {
+		if _, exists := functions[name]; !exists {
+			functions[name] = value
+		}
+	}
+
 	for name, value := range osFileConstants {
 		functions[name] = ""
 		packageConstants["os."+name] = value
@@ -725,6 +731,7 @@ function go2jsOSFileInfo(path, stats) {
 	const text = String(path);
 	const info = {
 		__go2js_type: "*os.fileStat",
+		path: text,
 		Name: function () {
 			return text.slice(text.lastIndexOf("/") + 1);
 		},
