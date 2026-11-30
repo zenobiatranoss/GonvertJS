@@ -4566,7 +4566,7 @@ func (e *emitter) emitStructMethodBody(fn *ast.FuncDecl, receiverType string, pl
 	if pointer, ok := receiver.Type.(*ast.StarExpr); ok {
 		_ = pointer
 		e.needsRuntime = true
-		e.write("go2jsRegisterMethod(")
+		e.write("go2jsRegisterPointerMethod(")
 		e.write(strconv.Quote("*" + receiverType + "." + fn.Name.Name))
 		e.write(", ")
 
