@@ -9,7 +9,8 @@ import (
 
 // A name the runtime does not answer has to stop the build with a plain
 // message, not turn into a quiet wrong answer. These check that a missing
-// standard library function and a missing package both say so.
+// standard library function and a missing package both say so. A name the
+// registry now answers is checked separately, so it no longer belongs here.
 func TestUnsupportedStdlibFunctionFailsClearly(t *testing.T) {
 	source := `package main
 
@@ -68,7 +69,7 @@ func main() {
 	}
 }
 
-func TestBigNewFloatFailsClearly(t *testing.T) {
+func TestBigNewFloatIsAvailable(t *testing.T) {
 	source := `package main
 
 import "math/big"
@@ -77,12 +78,7 @@ func main() {
 	println(big.NewFloat(1.5))
 }`
 
-	_, err := compiler.CompileFile(writeSource(t, source))
-	if err == nil {
-		t.Fatal("compiling big.NewFloat succeeded; it should fail loudly")
-	}
-
-	if !strings.Contains(err.Error(), "big.NewFloat") || !strings.Contains(err.Error(), "not available") {
-		t.Fatalf("error does not name the missing function plainly: %v", err)
+	if _, err := compiler.CompileFile(writeSource(t, source)); err != nil {
+		t.Fatalf("compiling big.NewFloat failed: %v", err)
 	}
 }

@@ -23,6 +23,7 @@ import (
 var identPath = map[string]string{
 	"atomic":       "sync/atomic",
 	"base64":       "encoding/base64",
+	"big":          "math/big",
 	"binary":       "encoding/binary",
 	"csv":          "encoding/csv",
 	"debug":        "runtime/debug",
