@@ -27,7 +27,7 @@ func (e *emitter) usesReflect() bool {
 }
 
 func (e *emitter) emitMethodSignature(key string, fn *ast.FuncDecl) {
-	if !e.usesReflect() || e.analysis == nil || fn == nil || fn.Name == nil {
+	if e.analysis == nil || fn == nil || fn.Name == nil {
 		return
 	}
 
@@ -59,4 +59,71 @@ func (e *emitter) emitMethodSignature(key string, fn *ast.FuncDecl) {
 	e.write(strconv.Quote(goTypeName(withReceiver)))
 	e.write(");")
 	e.newline()
+}
+
+type interfaceMethodSignature struct {
+	name      string
+	signature string
+}
+
+// interfaceMethodSignatures reads the methods an interface requires, including
+// their parameter and result types. The compiler knows those types even when
+// the interface is written in place, so an assertion can check more than the
+// method names a value carries.
+func (e *emitter) interfaceMethodSignatures(expr ast.Expr) []interfaceMethodSignature {
+	t := e.analyzedType(expr)
+	if t == nil {
+		return nil
+	}
+
+	iface, ok := gotypesstd.Unalias(t).Underlying().(*gotypesstd.Interface)
+	if !ok {
+		return nil
+	}
+
+	iface.Complete()
+
+	methods := make([]interfaceMethodSignature, 0, iface.NumMethods())
+
+	for i := 0; i < iface.NumMethods(); i++ {
+		method := iface.Method(i)
+		signature, ok := method.Type().(*gotypesstd.Signature)
+		if !ok {
+			continue
+		}
+
+		methods = append(methods, interfaceMethodSignature{
+			name:      method.Name(),
+			signature: goTypeName(signature),
+		})
+	}
+
+	return methods
+}
+
+// writeInterfaceMethodSignatures writes the required methods of an interface
+// assertion as runtime data. A type that is not an interface writes null, so an
+// assertion to a concrete type cannot be satisfied merely by a method set.
+func (e *emitter) writeInterfaceMethodSignatures(expr ast.Expr) {
+	methods := e.interfaceMethodSignatures(expr)
+	if methods == nil {
+		e.write("null")
+		return
+	}
+
+	e.write("[")
+
+	for i, method := range methods {
+		if i > 0 {
+			e.write(", ")
+		}
+
+		e.write("[")
+		e.write(strconv.Quote(method.name))
+		e.write(", ")
+		e.write(strconv.Quote(method.signature))
+		e.write("]")
+	}
+
+	e.write("]")
 }
