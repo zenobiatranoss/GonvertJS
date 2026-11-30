@@ -2,6 +2,7 @@ package javascript
 
 import (
 	"go/ast"
+	"go/token"
 	gotypes "go/types"
 )
 
@@ -35,6 +36,54 @@ func (e *emitter) methodValueCopiesReceiver(signature *gotypes.Signature) bool {
 
 	_, pointer := signature.Recv().Type().(*gotypes.Pointer)
 	return !pointer
+}
+
+// emitMethodValueOperand writes the receiver a method value captures. A method
+// with a pointer receiver borrows the address of a value it is asked of, while a
+// value receiver reads through a pointer it is asked of. An interface keeps its
+// own box because the call has to choose the method from what it holds.
+func (e *emitter) emitMethodValueOperand(sel *ast.SelectorExpr, signature *gotypes.Signature) error {
+	operandType := e.analyzedType(sel.X)
+
+	if operandType != nil {
+		if _, isInterface := gotypes.Unalias(operandType).Underlying().(*gotypes.Interface); isInterface {
+			return e.emitExpr(sel.X)
+		}
+	}
+
+	pointerMethod := false
+
+	if signature != nil && signature.Recv() != nil {
+		_, pointerMethod = gotypes.Unalias(signature.Recv().Type()).(*gotypes.Pointer)
+	}
+
+	_, pointerOperand := gotypes.Unalias(operandType).(*gotypes.Pointer)
+
+	if pointerMethod && !pointerOperand {
+		return e.emitExpr(&ast.UnaryExpr{Op: token.AND, X: sel.X})
+	}
+
+	// A pointer receiver already reads its own value through the dereference
+	// the emitter gives a scalar receiver name, so it must not be unwrapped a
+	// second time here.
+	receiverName := false
+
+	if ident, ok := sel.X.(*ast.Ident); ok {
+		receiverName = ident.Name == e.scalarReceiver && !e.isShadowed(ident.Name)
+	}
+
+	if !pointerMethod && pointerOperand && !receiverName {
+		e.write("go2jsDeref(")
+
+		if err := e.emitExpr(sel.X); err != nil {
+			return err
+		}
+
+		e.write(")")
+		return nil
+	}
+
+	return e.emitExpr(sel.X)
 }
 
 func (e *emitter) methodSetHas(t gotypes.Type, name string) bool {
