@@ -7503,6 +7503,32 @@ function go2jsNew(value, typeName) {
 	);
 }
 
+// A value of a zero-sized type has no storage of its own, so every address
+// taken to one of a kind is the same address. The pointer is kept by the kind
+// it points at, which is how a Go program tells one zero-sized type from
+// another while still seeing one address for each kind.
+const go2jsZeroBases = new Map();
+
+function go2jsZeroBase(value, typeName) {
+	let pointer = go2jsZeroBases.get(typeName);
+
+	if (pointer === undefined) {
+		let held = value;
+		pointer = go2jsPtr(
+			function() {
+				return held;
+			},
+			function(next) {
+				held = next;
+			},
+			typeName
+		);
+		go2jsZeroBases.set(typeName, pointer);
+	}
+
+	return pointer;
+}
+
 function go2jsNewTypeOf(value) {
 	if (value !== null && value !== undefined && value.__go2js_new_type !== undefined) {
 		return value.__go2js_new_type;
