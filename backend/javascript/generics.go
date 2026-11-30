@@ -412,6 +412,10 @@ func (e *emitter) emitGenericFunctionValue(expr ast.Expr) error {
 		return fmt.Errorf("invalid generic function instance")
 	}
 
+	previous := e.inCallFunction
+	e.inCallFunction = true
+	defer func() { e.inCallFunction = previous }()
+
 	switch x := expr.(type) {
 	case *ast.IndexExpr:
 		if err := e.emitExpr(x.X); err != nil {
@@ -437,4 +441,75 @@ func (e *emitter) emitGenericFunctionValue(expr ast.Expr) error {
 
 	e.write(")")
 	return nil
+}
+
+// inferredGenericFunctionInstance reports a bare generic function name whose
+// type arguments were worked out from the value it was given to. Go keeps that
+// answer on the identifier even though the source has no type arguments on it.
+func (e *emitter) inferredGenericFunctionInstance(expr ast.Expr) (gotypes.Instance, bool) {
+	instance, ok := e.genericInstance(expr)
+	if !ok || instance.TypeArgs == nil || instance.TypeArgs.Len() == 0 {
+		return gotypes.Instance{}, false
+	}
+
+	var object gotypes.Object
+
+	switch x := expr.(type) {
+	case *ast.Ident:
+		object = e.objectOf(x)
+	case *ast.SelectorExpr:
+		if e.analysis != nil {
+			object = e.analysis.Uses[x.Sel]
+		}
+	default:
+		return gotypes.Instance{}, false
+	}
+
+	fn, ok := object.(*gotypes.Func)
+	if !ok {
+		return gotypes.Instance{}, false
+	}
+
+	signature, ok := fn.Type().(*gotypes.Signature)
+	if !ok || signature.TypeParams() == nil || signature.TypeParams().Len() == 0 {
+		return gotypes.Instance{}, false
+	}
+
+	return instance, true
+}
+
+// emitInferredGenericFunctionValue binds the descriptors a generic function
+// needs when it is used as a value. A direct call writes the descriptors as
+// ordinary arguments instead, so a call's function is left alone.
+func (e *emitter) emitInferredGenericFunctionValue(expr ast.Expr) (bool, error) {
+	if e.inCallFunction {
+		return false, nil
+	}
+
+	instance, ok := e.inferredGenericFunctionInstance(expr)
+	if !ok {
+		return false, nil
+	}
+
+	previous := e.inCallFunction
+	e.inCallFunction = true
+	err := e.emitExpr(expr)
+	e.inCallFunction = previous
+
+	if err != nil {
+		return true, err
+	}
+
+	e.write(".bind(null, ")
+
+	for i := 0; i < instance.TypeArgs.Len(); i++ {
+		if i > 0 {
+			e.write(", ")
+		}
+
+		e.write(e.genericDescriptorForType(instance.TypeArgs.At(i)))
+	}
+
+	e.write(")")
+	return true, nil
 }
