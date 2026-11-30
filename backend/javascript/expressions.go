@@ -2391,6 +2391,13 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 		e.write(strconv.Quote(field.Name()))
 		e.write(": ")
 
+		// A blank field keeps its zero value, and the value a literal gives it
+		// is not evaluated at all.
+		if field.Name() == blankIdentifier {
+			e.write(e.zeroValue(field.Type()))
+			continue
+		}
+
 		var value ast.Expr
 
 		if i < len(positional) {
@@ -2681,12 +2688,16 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 		e.write("), {")
 	}
 
-	for i, elt := range x.Elts {
-		if i > 0 {
-			e.write(", ")
-		}
+	written := 0
 
+	for i, elt := range x.Elts {
 		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			if written > 0 {
+				e.write(", ")
+			}
+
+			written++
+
 			// JavaScript object keys may be reserved words, so the declared field
 			// name is written verbatim to match how field reads are emitted.
 			if ident, ok := kv.Key.(*ast.Ident); ok {
@@ -2711,10 +2722,21 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 			return true, fmt.Errorf("too many values in struct literal %s", named.Obj().Name())
 		}
 
-		e.write(structType.Field(i).Name())
+		field := structType.Field(i)
+		if field.Name() == blankIdentifier {
+			continue
+		}
+
+		if written > 0 {
+			e.write(", ")
+		}
+
+		written++
+
+		e.write(field.Name())
 		e.write(": ")
 
-		fieldType := structType.Field(i).Type()
+		fieldType := field.Type()
 		if isInterfaceTarget(fieldType) {
 			if err := e.emitInterfaceFieldValue(elt, fieldType); err != nil {
 				return true, err
