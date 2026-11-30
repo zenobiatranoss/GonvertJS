@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"strconv"
+	"strings"
 
 	gotypesconstant "go/constant"
 	gotypesstd "go/types"
@@ -284,6 +285,36 @@ func (e *emitter) emitUnsafeConversion(call *ast.CallExpr, target gotypesstd.Typ
 	}
 
 	return false, nil
+}
+
+// unsafeStructFieldsExpression writes the field names of a struct a pointer is
+// being rewritten to. An unsafe conversion keeps the bytes of the source, but
+// the names those bytes are read under belong to the target, so the target's
+// fields have to travel with the address.
+func unsafeStructFieldsExpression(t gotypesstd.Type) string {
+	if t == nil {
+		return ""
+	}
+
+	structure, ok := gotypesstd.Unalias(t).Underlying().(*gotypesstd.Struct)
+	if !ok {
+		return ""
+	}
+
+	var builder strings.Builder
+	builder.WriteString("[")
+
+	for i := 0; i < structure.NumFields(); i++ {
+		if i > 0 {
+			builder.WriteString(", ")
+		}
+
+		builder.WriteString(strconv.Quote(structure.Field(i).Name()))
+	}
+
+	builder.WriteString("]")
+
+	return builder.String()
 }
 
 // emitUnsafePointerExpression writes an operand that stands for an unsafe
