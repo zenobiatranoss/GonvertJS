@@ -31,6 +31,9 @@ var reflectFuncs = map[string]string{
 	"AppendSlice":      "go2jsReflectAppendSlice",
 	"Copy":             "go2jsReflectCopy",
 	"Swapper":          "go2jsReflectSwapper",
+	"MakeFunc":         "go2jsReflectMakeFunc",
+	"ChanOf":           "go2jsReflectChanOf",
+	"Select":           "go2jsReflectSelect",
 }
 
 var reflectConstants = map[string]string{
@@ -62,6 +65,12 @@ var reflectConstants = map[string]string{
 	"Slice":         `"slice"`,
 	"String":        `"string"`,
 	"Struct":        `"struct"`,
+	"BothDir":       `"both"`,
+	"SendDir":       `"send"`,
+	"RecvDir":       `"recv"`,
+	"SelectSend":    `"send"`,
+	"SelectRecv":    `"recv"`,
+	"SelectDefault": `"default"`,
 }
 
 var reflectTypes = map[string]string{
@@ -71,6 +80,7 @@ var reflectTypes = map[string]string{
 	"StructField": "go2jsReflectStructField",
 	"MapKey":      "go2jsReflectMapKey",
 	"MapIter":     "go2jsReflectMapIter",
+	"SelectCase":  "go2jsReflectSelectCase",
 }
 
 // emitReflectKindOrder writes a question about the order of two reflect.Kind
@@ -2276,6 +2286,154 @@ function go2jsReflectValueMethodByName(receiver, name) {
 	return go2jsReflectBoundMethod(receiver, name);
 }
 
+// go2jsReflectSelectCase is the record a program fills in to offer one
+// communication to reflect.Select. A case with no direction is the default one.
+function go2jsReflectSelectCase() {
+	return {Dir: "", Chan: null, Send: null};
+}
+
+// go2jsReflectSelect mirrors a select statement whose cases were built as
+// reflect.SelectCase records. It polls the same channel state the statement
+// uses and parks on the same channels when no case is ready.
+function* go2jsReflectSelect(cases) {
+	const list = cases === null || cases === undefined
+		? []
+		: (Array.isArray(cases) ? cases : [cases]);
+
+	while (true) {
+		const ready = [];
+		const sendChannels = [];
+		const recvChannels = [];
+		let fallback = -1;
+
+		for (let index = 0; index < list.length; index++) {
+			const item = list[index];
+			const dir = item !== null && item !== undefined && item.Dir !== undefined
+				? String(item.Dir)
+				: "";
+
+			if (dir === "" || dir === "default") {
+				if (fallback < 0) {
+					fallback = index;
+				}
+
+				continue;
+			}
+
+			const channel = go2jsReflectRead(item.Chan);
+
+			if (dir === "send") {
+				if (go2jsChanSendReady(channel)) {
+					ready.push(index);
+				}
+
+				sendChannels.push(channel);
+			} else {
+				if (go2jsChanRecvReady(channel)) {
+					ready.push(index);
+				}
+
+				recvChannels.push(channel);
+			}
+		}
+
+		if (ready.length === 0) {
+			if (fallback >= 0) {
+				return [fallback, go2jsReflectValue(null, null), false];
+			}
+
+			yield* go2jsSelectWait(sendChannels, recvChannels);
+			continue;
+		}
+
+		const chosen = ready[Math.floor(Math.random() * ready.length)];
+		const item = list[chosen];
+		const dir = String(item.Dir);
+		const channel = go2jsReflectRead(item.Chan);
+
+		if (dir === "send") {
+			const value = go2jsReflectRead(item.Send);
+
+			if (channel.capacity === 0 || !go2jsChanTrySend(channel, value)) {
+				yield* go2jsChanSend(channel, value);
+			}
+
+			return [chosen, go2jsReflectValue(null, null), false];
+		}
+
+		const channelType = go2jsReflectValueType(item.Chan);
+		const elementType = channelType !== null && channelType !== undefined && channelType.kind === "chan"
+			? channelType.elem
+			: null;
+		const zero = go2jsReflectRead(go2jsReflectZeroOfType(elementType));
+		const answer = go2jsChanTryRecv(channel, zero);
+
+		if (answer !== null) {
+			return [chosen, go2jsReflectValue(answer[0], elementType), answer[1]];
+		}
+
+		const pair = yield* go2jsChanRecvPair(channel, zero);
+
+		return [chosen, go2jsReflectValue(pair[0], elementType), pair[1]];
+	}
+}
+
+// go2jsReflectMakeFunc builds a function value whose body is a Go function that
+// receives the arguments as reflect.Values and hands its results back the same
+// way. The value it answers with can be called through Call or through the
+// function type the program used to describe it.
+function go2jsReflectMakeFunc(type, fn) {
+	if (type === null || type === undefined || type.kind !== "func" || typeof fn !== "function") {
+		throw new TypeError("reflect: MakeFunc of a non-function");
+	}
+
+	const ins = Array.isArray(type.ins) ? type.ins : [];
+	const outs = Array.isArray(type.outs) ? type.outs : [];
+	const call = function(...args) {
+		let passed = args;
+
+		// A variadic call hands its trailing arguments over one by one, while
+		// the function being made reads them as a single slice, so they are
+		// gathered into the slice the signature names.
+		if (type.variadic === true && ins.length > 0) {
+			const fixed = ins.length - 1;
+			const rest = go2jsSliceTyped(go2jsReflectTypeString(ins[fixed]), args.slice(fixed));
+			passed = args.slice(0, fixed).concat([rest]);
+		}
+
+		const values = passed.map((arg, index) =>
+			go2jsReflectValue(arg, ins[index] !== undefined ? ins[index] : null));
+		const answer = go2jsCallNow(fn, null, [values]);
+		const list = Array.isArray(answer) ? answer : [answer];
+
+		if (outs.length === 0) {
+			return undefined;
+		}
+
+		const result = [];
+
+		for (let index = 0; index < outs.length; index++) {
+			const item = list[index] !== undefined ? list[index] : go2jsReflectValue(null, outs[index]);
+			result.push(go2jsReflectRead(item));
+		}
+
+		return outs.length === 1 ? result[0] : result;
+	};
+
+	return go2jsReflectValue(call, type);
+}
+
+// go2jsReflectChanOf describes a channel of the direction and element type it
+// was given, keeping the direction in the literal because a channel writes
+// itself with an arrow when it can only send or only receive.
+function go2jsReflectChanOf(dir, elem) {
+	const direction = String(dir);
+	const prefix = direction === "send" ? "chan<- " : direction === "recv" ? "<-chan " : "chan ";
+	const literal = prefix + go2jsReflectTypeString(elem);
+
+	return go2jsReflectType("chan", "", elem, null, [], null, null, false, null, "", literal);
+}
+
 // go2jsReflectValueCall calls a function or bound method value, handing back
 // the results as the slice of Values Go returns. The arguments arrive as the
 // slice Call was given, so a nil slice is no arguments at all.
@@ -2771,6 +2929,16 @@ function go2jsReflectValueInterface(receiver) {
 		}
 
 		return typed;
+	}
+
+	// A function made by MakeFunc is an ordinary JavaScript function with no
+	// name of its own. Giving it the name of its Go function type lets an
+	// assertion back to that type recognise it.
+	if (typeof value === "function" && receiver !== null && receiver !== undefined &&
+		receiver.t !== null && receiver.t !== undefined && receiver.t.kind === "func") {
+		const name = go2jsReflectTypeString(receiver.t);
+
+		return go2jsInterface(value, name, name);
 	}
 
 	return value;
@@ -3364,6 +3532,7 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 		}
 	case *gotypesstd.Signature:
 		kind = "func"
+		literal = goTypeName(t)
 		outs = e.reflectTypeTuple(underlying.Results())
 		variadic = strconv.FormatBool(underlying.Variadic())
 		ins = e.reflectTypeTuple(underlying.Params())
