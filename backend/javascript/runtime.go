@@ -14980,10 +14980,16 @@ function go2jsHexDecodeString(s) {
 			return [out, go2jsHexInvalidByte(last)];
 		}
 
-		return [out, go2jsNameError(new Error("encoding/hex: odd length hex string"), "*errors.errorString")];
+		return [out, go2jsHexErrLength()];
 	}
 
 	return [out, null];
+}
+
+// go2jsHexErrLength is the one error an odd number of hex digits names. It is
+// kept as a sentinel so errors.Is can find it after a decode.
+function go2jsHexErrLength() {
+	return go2jsSentinelError("encoding/hex: odd length hex string")();
 }
 
 function go2jsHexEncodedLen(n) {
@@ -14992,6 +14998,110 @@ function go2jsHexEncodedLen(n) {
 
 function go2jsHexDecodedLen(n) {
 	return Math.trunc(Number(n) / 2);
+}
+
+// go2jsHexNewEncoder wraps a writer with one that turns every byte it is given
+// into two lowercase hex digits before passing them on. A short write to the
+// writer below counts as half as many source bytes, the way Go reports it.
+function go2jsHexNewEncoder(writer) {
+	const target = go2jsHexDestination(writer);
+	let failure = null;
+
+	return {
+		__go2js_hex_encoder: true,
+		Write(p) {
+			if (failure !== null && failure !== undefined) {
+				return [0, failure];
+			}
+
+			const bytes = go2jsHexBytes(p);
+			const encoded = [];
+
+			for (const byte of bytes) {
+				encoded.push(byte.toString(16).padStart(2, "0").charCodeAt(0), byte.toString(16).padStart(2, "0").charCodeAt(1));
+			}
+
+			let written = 0;
+
+			if (target !== null && target !== undefined && typeof target.Write === "function") {
+				const answer = go2jsCallNow(target.Write, target, [encoded]);
+
+				written = Number(Array.isArray(answer) ? answer[0] : answer);
+				failure = Array.isArray(answer) ? answer[1] : null;
+			} else if (target !== null && target !== undefined && target.length !== undefined) {
+				const count = Math.min(encoded.length, target.length);
+
+				for (let index = 0; index < count; index++) {
+					target[index] = encoded[index];
+				}
+
+				written = count;
+			}
+
+			return [Math.trunc(written / 2), failure === undefined ? null : failure];
+		}
+	};
+}
+
+// go2jsHexNewDecoder wraps a reader with one that reads pairs of hex digits
+// and hands back the bytes they stand for. An odd final digit is a short
+// encoding rather than an ordinary end of the stream, and a bad digit stops
+// the reading with the bytes decoded before it.
+function go2jsHexNewDecoder(reader) {
+	const source = go2jsHexDestination(reader);
+	let pending = [];
+	let failure = null;
+
+	return {
+		__go2js_hex_decoder: true,
+		Read(p) {
+			const target = p !== null && p !== undefined && p.length !== undefined ? p : new Array(512);
+
+			if (pending.length < 2 && (failure === null || failure === undefined)) {
+				const buffer = new Array(Math.max(512, 2 - pending.length));
+				const answer = go2jsCallNow(source.Read, source, [buffer]);
+				const count = Number(Array.isArray(answer) ? answer[0] : answer);
+				const err = Array.isArray(answer) ? answer[1] : null;
+
+				for (let index = 0; index < count; index++) {
+					pending.push(buffer[index]);
+				}
+
+				failure = err === undefined ? null : err;
+
+				if (go2jsErrorsIs(failure, go2jsIOEOF()) && pending.length % 2 !== 0) {
+					const last = pending[pending.length - 1];
+					failure = go2jsHexValue(last) < 0 ? go2jsHexInvalidByte(last) : go2jsSentinelError("unexpected EOF")();
+				}
+			}
+
+			const available = Math.floor(pending.length / 2);
+			const wanted = Math.min(target.length, available);
+			let decoded = 0;
+			let stopped = false;
+
+			for (; decoded < wanted; decoded++) {
+				const high = go2jsHexValue(pending[decoded * 2]);
+				const low = go2jsHexValue(pending[decoded * 2 + 1]);
+
+				if (high < 0 || low < 0) {
+					failure = go2jsHexInvalidByte(high < 0 ? pending[decoded * 2] : pending[decoded * 2 + 1]);
+					stopped = true;
+					break;
+				}
+
+				target[decoded] = (high << 4) | low;
+			}
+
+			if (stopped) {
+				pending = [];
+			} else {
+				pending = pending.slice(decoded * 2);
+			}
+
+			return [decoded, failure === undefined ? null : failure];
+		}
+	};
 }
 
 function go2jsHexDump(src) {

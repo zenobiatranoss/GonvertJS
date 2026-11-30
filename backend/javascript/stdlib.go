@@ -270,6 +270,8 @@ var mathFuncs = map[string]string{
 }
 
 var hexFuncs = map[string]string{
+	"NewEncoder":     "go2jsHexNewEncoder",
+	"NewDecoder":     "go2jsHexNewDecoder",
 	"Encode":         "go2jsHexEncode",
 	"EncodeToString": "go2jsHexEncodeToString",
 	"DecodeString":   "go2jsHexDecodeString",
