@@ -557,13 +557,13 @@ A number, measured rather than guessed. Go ships its own conformance suite in
 cleanly) and say exactly what correct looks like. go2js compiles every one,
 runs it under Node, and compares with Go's own expected output:
 
-> **111 of 138 pass — 80.4%** (Go 1.24.4, the top-level `// run` programs).
+> **112 of 138 pass — 81.2%** (Go 1.24.4, the top-level `// run` programs).
 
 The full table, test by test, is in
 [tests/goroot/corpus/RESULTS.md](tests/goroot/corpus/RESULTS.md), and anyone can
 reproduce it: `GO2JS=bin/go2js python3 tests/goroot/corpus/run.py`.
 
-What the 27 that fail are, grouped by cause:
+What the 26 that fail are, grouped by cause:
 
 | Cause | Tests | Fixable? |
 |---|---|---|
@@ -572,13 +572,13 @@ What the 27 that fail are, grouped by cause:
 | Stack liveness and stack objects | 3 | No — there is no Go stack |
 | Linker tests (`linkobj`, `linkx_run`, ...) | 3 | No — they need the Go toolchain's object files |
 | Too slow — 64-bit integer arithmetic goes through `BigInt` | 4 | Partly (performance work) |
-| Real gaps (nil embedded pointers, methods promoted through anonymous structs, and `reflect.MakeFunc`) | 12 | Yes |
+| Real gaps (nil embedded pointers, methods promoted through anonymous structs, and `reflect.MakeFunc`) | 11 | Yes |
 
-So **11 of the 27 failures are things a JavaScript target cannot do by design**,
-and the other 16 are within reach. Read that way: of the 127 programs a
-transpiler can in principle run, go2js runs about **87%**.
+So **11 of the 26 failures are things a JavaScript target cannot do by design**,
+and the other 15 are within reach. Read that way: of the 127 programs a
+transpiler can in principle run, go2js runs about **88%**.
 
-What this number is **not**: it is not "80% of Go programs work". These tests
+What this number is **not**: it is not "81% of Go programs work". These tests
 are deliberately nasty — they probe the corners of the language, the runtime
 and the garbage collector. Ordinary programs (structs, interfaces, generics,
 goroutines, channels, `fmt`, `strings`, `sort`, `encoding/json` ...) are the
