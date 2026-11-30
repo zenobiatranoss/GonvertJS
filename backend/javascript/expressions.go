@@ -3284,7 +3284,7 @@ func constantLiteral(value constant.Value) (string, bool) {
 	case constant.Bool:
 		return strconv.FormatBool(constant.BoolVal(value)), true
 	case constant.String:
-		return strconv.Quote(constant.StringVal(value)), true
+		return javaScriptStringLiteral(constant.StringVal(value)), true
 	case constant.Int:
 		if i, exact := constant.Int64Val(value); exact {
 			if i > 1<<53 || i < -(1<<53) {
