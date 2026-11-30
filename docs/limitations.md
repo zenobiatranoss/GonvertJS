@@ -5,7 +5,7 @@ corners. Read these before you promise a deadline around it.
 
 ## Measured against Go's own tests
 
-107 of the 138 top-level `// run` programs of Go 1.24.4's test suite pass (77.5%); the
+108 of the 138 top-level `// run` programs of Go 1.24.4's test suite pass (78.3%); the
 rest, and why, are in [tests/goroot/corpus/RESULTS.md](../tests/goroot/corpus/RESULTS.md).
 
 ## Where the semantics bend
