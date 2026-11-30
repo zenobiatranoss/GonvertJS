@@ -638,9 +638,12 @@ short version:
   reply on a terminal sees the reply when the line is finished, as usual, but
   one that mixes `fmt.Scan` with its own reads of `os.Stdin` should read through
   one of them.
-- **`unsafe` is mostly not there.** A conversion to or from `unsafe.Pointer`,
-  `reflect.StringHeader` and friends is refused with a compile error; only
-  `unsafe.Sizeof`, `Offsetof` and `Alignof` work, because they are constants.
+- **`unsafe` has no raw bytes.** `unsafe.Sizeof`, `Offsetof` and `Alignof` are
+  constants. `Pointer` and `Uintptr` conversions carry a stable address token,
+  and `Slice`, `SliceData`, `String` and `StringData` rebuild views from the run
+  an address came from; `unsafe.Add` is refused because JavaScript values have
+  no bytes to step over. An address-shaped value still cannot match the digits
+  a Go process prints.
 - **Finalizers and the garbage collector can't be observed.** `runtime.GC`
   runs, but `runtime.SetFinalizer` callbacks are not promised to ever fire.
 - **Two zero-size values may not compare equal by address,** and an invalid
