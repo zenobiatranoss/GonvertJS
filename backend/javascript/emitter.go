@@ -1207,6 +1207,7 @@ func runtimeSourceParts() []string {
 		syscallRuntimeSource(),
 		syscallGeneratedRuntimeSource(),
 		unicodeTableRuntimeSource(),
+		unicodeGeneratedRuntimeSource(),
 		netHTTPRuntimeSource(),
 		netHTTPGeneratedRuntimeSource(),
 		osEnvironRuntimeSource(),
