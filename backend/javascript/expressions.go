@@ -533,7 +533,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.writeBlankIdentifier(x)
 		} else if x.Name == e.aggregateReceiver && !e.isShadowed(x.Name) {
 			e.write(x.Name)
-		} else if x.Name == e.receiver && !e.isShadowed(x.Name) {
+		} else if x.Name == e.receiver && !e.isShadowed(x.Name) && !e.namesOtherThanReceiver(x) {
 			if e.receiverBinding != "" && (e.funcLitDepth > 0 || e.receiverMutable || e.receiverUnwrap) {
 				e.write(e.receiverBinding)
 
