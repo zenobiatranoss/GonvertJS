@@ -51,9 +51,12 @@ rest, and why, are in [tests/goroot/corpus/RESULTS.md](../tests/goroot/corpus/RE
   exact. A program that tests one of the inexact functions for exact equality
   against a `go run` built for a different architecture can still see a
   difference.
-- **`unsafe` is refused loudly.** `unsafe.Sizeof`, `Alignof` and `Offsetof`
-  are compile-time constants; `unsafe.Add`, `Pointer`, `Uintptr`, `String`,
-  `Slice` and their `Data` helpers are refused with a "not available" error.
+- **`unsafe` has no raw bytes.** `unsafe.Sizeof`, `Alignof` and `Offsetof` are
+  compile-time constants. `Pointer` and `Uintptr` conversions carry a stable
+  address token, and `Slice`, `SliceData`, `String` and `StringData` rebuild a
+  view from the run an address came from, so the values agree with Go but the
+  digits of an address do not. `unsafe.Add` is refused with a "not available"
+  error because a JavaScript value has no bytes to step over.
 - **`regexp` accepts RE2 only.** A pattern the Go regexp engine would reject
   is refused rather than quietly mis-compiled, and ECMAScript-only syntax never
   makes it into the compiled program. The refusal is not always worded the way
