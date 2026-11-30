@@ -608,6 +608,9 @@ var encodingFuncs = map[string]string{
 }
 
 var fmtFuncs = map[string]string{
+	"Append":   "go2jsAppendFormat",
+	"Appendf":  "go2jsAppendFormatf",
+	"Appendln": "go2jsAppendFormatln",
 	"Sprintf":  "go2jsSprintf",
 	"Errorf":   "go2jsErrorf",
 	"Sprint":   "go2jsSprint",
