@@ -2,7 +2,30 @@ package javascript
 
 func genericRuntimeSource() string {
 	return `
+function go2jsSliceArgs(value) {
+	value = go2jsUnwrap(value);
+
+	if (value === null || value === undefined) {
+		return [];
+	}
+
+	if (Array.isArray(value)) {
+		return value;
+	}
+
+	const state = go2jsSliceState(value);
+	if (state !== null) {
+		return state.data.slice(state.offset, state.offset + state.length);
+	}
+
+	return Array.from(value);
+}
+
 function go2jsZero(type) {
+	if (type !== null && typeof type === "object" && typeof type.zero === "function") {
+		return type.zero()
+	}
+
 	switch (type) {
 	case "bool":
 		return false
@@ -41,6 +64,10 @@ function go2jsZero(type) {
 }
 
 function go2jsConvert(type, value) {
+	if (type !== null && typeof type === "object") {
+		return typeof type.convert === "function" ? type.convert(value) : value;
+	}
+
 	switch (type) {
 	case "bool":
 		return Boolean(value)
@@ -57,6 +84,10 @@ function go2jsConvert(type, value) {
 	case "uint32":
 	case "uint64":
 	case "uintptr":
+		if (typeof value === "bigint") {
+			return go2jsWideWrap(value, type);
+		}
+
 		return Math.trunc(value)
 	case "float32":
 	case "float64":
