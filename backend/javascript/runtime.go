@@ -7441,23 +7441,45 @@ function go2jsEmbedProxy(target, embedded) {
                 return Reflect.get(target, property, receiver);
             }
 
-            for (const entry of embedded) {
-                const promoted = go2jsPromotedMethod(target, entry, property);
+            // Go takes a promoted member from the shallowest embedded field
+            // that has it. Looking through the first field and descending as
+            // soon as it is not found would let a deeper one win over a field
+            // beside it, so every field at one depth is tried first.
+            for (let pass = 0; pass < 2; pass++) {
+                for (const entry of embedded) {
+                    const promoted = go2jsPromotedMethod(target, entry, property);
 
-                if (promoted !== undefined) {
-                    return promoted;
-                }
+                    if (promoted !== undefined) {
+                        return promoted;
+                    }
 
-                const current = typeof entry === "string" ? target[entry] : entry;
+                    const current = typeof entry === "string" ? target[entry] : entry;
 
-                if (current === null || current === undefined) {
-                    continue;
-                }
+                    if (current === null || current === undefined) {
+                        continue;
+                    }
 
-                const value = go2jsLookupMember(current, property);
+                    if (pass === 0) {
+                        let direct = current;
 
-                if (value !== undefined) {
-                    return value;
+                        if (direct.__go2js_pointer === true) {
+                            direct = direct[go2jsPointerGet]();
+                        }
+
+                        if (direct !== null && direct !== undefined &&
+                            Object.prototype.hasOwnProperty.call(Object(direct), property)) {
+                            const value = direct[property];
+                            return typeof value === "function" ? value.bind(direct) : value;
+                        }
+
+                        continue;
+                    }
+
+                    const value = go2jsLookupMember(current, property);
+
+                    if (value !== undefined) {
+                        return value;
+                    }
                 }
             }
 
