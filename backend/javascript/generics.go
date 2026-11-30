@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	gotypes "go/types"
 	"strconv"
+	"strings"
 )
 
 func genericTypeParams(signature *gotypes.Signature) []*gotypes.TypeParam {
@@ -13,6 +14,24 @@ func genericTypeParams(signature *gotypes.Signature) []*gotypes.TypeParam {
 	}
 
 	params := signature.TypeParams()
+	result := make([]*gotypes.TypeParam, params.Len())
+
+	for i := 0; i < params.Len(); i++ {
+		result[i] = params.At(i)
+	}
+
+	return result
+}
+
+// genericReceiverTypeParams reads the type parameters a method declares on its
+// receiver. A method has no parameters of its own, so these are the ones that
+// give its body the meaning of a name such as T.
+func genericReceiverTypeParams(signature *gotypes.Signature) []*gotypes.TypeParam {
+	if signature == nil || signature.RecvTypeParams() == nil {
+		return nil
+	}
+
+	params := signature.RecvTypeParams()
 	result := make([]*gotypes.TypeParam, params.Len())
 
 	for i := 0; i < params.Len(); i++ {
@@ -40,6 +59,151 @@ func genericTypeParamIndex(signature *gotypes.Signature, target *gotypes.TypePar
 
 func genericTypeDescriptorName(index int) string {
 	return "__go2js_type" + strconv.Itoa(index)
+}
+
+// genericTypeSpecParams reads the type parameters a type declaration names. A
+// generic type gives every instance its own set of type arguments, which the
+// constructor has to keep for the methods of that instance.
+func (e *emitter) genericTypeSpecParams(spec *ast.TypeSpec) []*gotypes.TypeParam {
+	if spec == nil || spec.TypeParams == nil {
+		return nil
+	}
+
+	var params []*gotypes.TypeParam
+
+	for _, field := range spec.TypeParams.List {
+		for _, name := range field.Names {
+			var object gotypes.Object
+			if e.semantic != nil && e.semantic.Valid() {
+				object = e.semantic.Object(name)
+			} else if e.analysis != nil {
+				object = e.analysis.Defs[name]
+				if object == nil {
+					object = e.analysis.Uses[name]
+				}
+			}
+
+			if object != nil {
+				if param, ok := object.Type().(*gotypes.TypeParam); ok {
+					params = append(params, param)
+				}
+			}
+		}
+	}
+
+	return params
+}
+
+// genericNamedTypeArgsExpression writes the descriptors of a type's type
+// arguments in the order the type declared them. They are passed to the class
+// constructor of a struct and kept on the value of a named collection.
+func (e *emitter) genericNamedTypeArgsExpression(named *gotypes.Named) string {
+	if named == nil || named.TypeArgs() == nil || named.TypeArgs().Len() == 0 {
+		return ""
+	}
+
+	args := named.TypeArgs()
+	parts := make([]string, args.Len())
+
+	for i := range parts {
+		parts[i] = e.genericDescriptorForType(args.At(i))
+	}
+
+	return strings.Join(parts, ", ")
+}
+
+// genericReceiverPrologue declares the descriptor names a method's body needs
+// from the value it was called on. A method on a generic type shares its
+// JavaScript function between all instances, so the instance carries the
+// descriptors and the body reads them back at the start.
+func (e *emitter) genericReceiverPrologue(source string) []string {
+	params := genericReceiverTypeParams(e.currentSignature)
+	if len(params) == 0 {
+		return nil
+	}
+
+	offset := len(genericTypeParams(e.currentSignature))
+	lines := make([]string, len(params))
+
+	for i := range params {
+		name := genericTypeDescriptorName(offset + i)
+		lines[i] = "const " + name + " = go2jsTypeArg(" + source + ", " + strconv.Itoa(i) + ");"
+	}
+
+	e.needsRuntime = true
+	return lines
+}
+
+// genericReceiverPrologueArgs is the scalar counterpart of
+// genericReceiverPrologue. A named scalar is an ordinary JavaScript value with
+// nowhere to keep descriptors, so the call passes them beside the receiver.
+func (e *emitter) genericReceiverPrologueArgs(param string, count int) []string {
+	offset := len(genericTypeParams(e.currentSignature))
+	lines := make([]string, count)
+
+	for i := range lines {
+		name := genericTypeDescriptorName(offset + i)
+		lines[i] = "const " + name + " = " + param + "[" + strconv.Itoa(i) + "];"
+	}
+
+	return lines
+}
+
+// genericReceiverTypeParamCount reads how many type parameters a receiver
+// declares, from the method signature when it is known and from the receiver's
+// written type when the signature is not at hand.
+func genericReceiverTypeParamCount(typeExpr ast.Expr, signature *gotypes.Signature) int {
+	if count := len(genericReceiverTypeParams(signature)); count > 0 {
+		return count
+	}
+
+	switch t := typeExpr.(type) {
+	case *ast.IndexExpr:
+		return 1
+	case *ast.IndexListExpr:
+		return len(t.Indices)
+	}
+
+	return 0
+}
+
+// genericNamedArgList writes the descriptors of a named type as a hidden call
+// argument. It is empty for a type with no type arguments.
+func (e *emitter) genericNamedArgList(named *gotypes.Named) string {
+	if named == nil {
+		return ""
+	}
+
+	if args := e.genericNamedTypeArgsExpression(named); args != "" {
+		return ", [" + args + "]"
+	}
+
+	return ""
+}
+
+// genericSelectorArgList writes the hidden descriptor argument of a method call
+// from the static type of its receiver. A pointer receiver gives the named type
+// it points at.
+func (e *emitter) genericSelectorArgList(selector *ast.SelectorExpr) string {
+	if selector == nil {
+		return ""
+	}
+
+	t := e.analyzedType(selector.X)
+	if t == nil {
+		return ""
+	}
+
+	if pointer, ok := gotypes.Unalias(t).(*gotypes.Pointer); ok {
+		t = pointer.Elem()
+	}
+
+	named, ok := gotypes.Unalias(t).(*gotypes.Named)
+	if !ok {
+		return ""
+	}
+
+	return e.genericNamedArgList(named)
 }
 
 func isTypeParameter(t gotypes.Type) bool {
@@ -88,8 +252,15 @@ func (e *emitter) genericZeroExpression(t gotypes.Type) string {
 func (e *emitter) genericCompositeDescriptor(t gotypes.Type, kind string) string {
 	e.needsRuntime = true
 	zero := e.genericZeroExpression(t)
+	name := gotypes.TypeString(t, func(p *gotypes.Package) string {
+		if p == nil {
+			return ""
+		}
+		return p.Name()
+	})
 
-	return `{"kind":` + strconv.Quote(kind) + `,"zero":() => (` + zero + `),"convert":(value) => value}`
+	return `{"kind":` + strconv.Quote(kind) + `,"name":` + strconv.Quote(name) +
+		`,"zero":() => (` + zero + `),"convert":(value) => value}`
 }
 
 func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
