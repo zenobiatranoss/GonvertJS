@@ -80,10 +80,10 @@ covered column is not by itself a promise that it compiles.
 | text/tabwriter | 9       | 9     | 100  % | none |
 | text/template | 16      | 16    | 100  % | none |
 | time         | 72      | 73    | 98   % | LoadLocationFromTZData |
-| unicode      | 269     | 291   | 92   % | AzeriCase, CaseRange, CaseRanges, Categories, FoldCategory, FoldScript, GraphicRanges, LowerCase, MaxCase, PrintRanges, Properties, Range16, … |
+| unicode      | 291     | 291   | 100  % | none |
 | unicode/utf16 | 7       | 7     | 100  % | none |
 | unsafe       | 5       | 9     | 55   % | Slice, SliceData, String, StringData |
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4187 of 4241 package-level exported names (98%) covered across 74 packages.**
+**Total: 4209 of 4241 package-level exported names (99%) covered across 74 packages.**
