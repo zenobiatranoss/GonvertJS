@@ -557,29 +557,28 @@ A number, measured rather than guessed. Go ships its own conformance suite in
 cleanly) and say exactly what correct looks like. go2js compiles every one,
 runs it under Node, and compares with Go's own expected output:
 
-> **101 of 138 pass — 73.2%** (Go 1.24.7, the top-level `// run` programs).
+> **107 of 138 pass — 77.5%** (Go 1.24.4, the top-level `// run` programs).
 
 The full table, test by test, is in
 [tests/goroot/corpus/RESULTS.md](tests/goroot/corpus/RESULTS.md), and anyone can
 reproduce it: `GO2JS=bin/go2js python3 tests/goroot/corpus/run.py`.
 
-What the 37 that fail are, grouped by cause:
+What the 31 that fail are, grouped by cause:
 
 | Cause | Tests | Fixable? |
 |---|---|---|
-| `unsafe` and raw memory (`unsafe.Pointer` casts, `StringHeader`, `SliceHeader`, `uintptr` arithmetic) | 13 | No — JavaScript has no addressable memory |
-| Garbage collector and finalizers (`runtime.SetFinalizer`, `MemProfileRate`) | 6 | No — a JavaScript heap can't be observed the way Go's can |
+| `unsafe.Add` and raw memory (`unsafe.Pointer` casts, `StringHeader`, `SliceHeader`, `uintptr` arithmetic) | 1 | No — JavaScript has no addressable memory |
+| Garbage collector and finalizers (`runtime.SetFinalizer`, `MemProfileRate`) | 4 | No — a JavaScript heap can't be observed the way Go's can |
 | Stack liveness and stack objects | 3 | No — there is no Go stack |
 | Linker tests (`linkobj`, `linkx_run`, ...) | 3 | No — they need the Go toolchain's object files |
-| Too slow — 64-bit integer arithmetic goes through `BigInt` | 3 | Partly (performance work) |
-| `syscall.Mmap`/`Mprotect` (memory protection faults), `reflect.MakeFunc` | 2 | Partly (`Kill`, `Getpid`, named signals and a few errno sentinels exist) |
-| Real gaps (nil embedded pointers, methods promoted through anonymous structs, zero-size pointer identity, invalid UTF-8 string literals, a timing test) | 7 | Yes |
+| Too slow — 64-bit integer arithmetic goes through `BigInt` | 4 | Partly (performance work) |
+| Real gaps (nil embedded pointers, methods promoted through anonymous structs, zero-size pointer identity, invalid UTF-8 string literals, and `reflect.MakeFunc`) | 16 | Yes |
 
-So **25 of the 37 failures are things a JavaScript target cannot do by design**,
-and the other 12 are within reach. Read that way: of the 113 programs a
-transpiler can in principle run, go2js runs about **89%**.
+So **11 of the 31 failures are things a JavaScript target cannot do by design**,
+and the other 20 are within reach. Read that way: of the 127 programs a
+transpiler can in principle run, go2js runs about **84%**.
 
-What this number is **not**: it is not "73% of Go programs work". These tests
+What this number is **not**: it is not "78% of Go programs work". These tests
 are deliberately nasty — they probe the corners of the language, the runtime
 and the garbage collector. Ordinary programs (structs, interfaces, generics,
 goroutines, channels, `fmt`, `strings`, `sort`, `encoding/json` ...) are the
