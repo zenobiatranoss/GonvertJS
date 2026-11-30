@@ -907,6 +907,14 @@ func (e *emitter) splitTupleAssignment(stmt *ast.AssignStmt) *ast.BlockStmt {
 		temp := ast.NewIdent(e.nextTemp("pair"))
 		temps[i] = temp
 
+		// The temporary stands for one result of the call, so it has the type of that
+		// result; without it the assignment would not know what it is storing.
+		if e.analysis != nil && len(stmt.Rhs) == 1 {
+			if tuple, ok := e.typeOfExpression(stmt.Rhs[0]).(*gotypesstd.Tuple); ok && i < tuple.Len() {
+				e.analysis.Types[temp] = gotypesstd.TypeAndValue{Type: tuple.At(i).Type()}
+			}
+		}
+
 		assignments = append(assignments, &ast.AssignStmt{
 			Lhs:    []ast.Expr{target},
 			TokPos: target.Pos(),
