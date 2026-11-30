@@ -182,15 +182,68 @@ function go2jsBufioSeparator(separator) {
 // the reader it makes is the same reader, the way Go's reader of a given size
 // reads the same things a reader of any other size does.
 function go2jsBufioNewReaderSize(source, size) {
-	return go2jsBufioNewReader(source);
+	const wanted = Math.trunc(Number(size));
+
+	return go2jsBufioNewReader(source, wanted > 0 ? wanted : 4096);
 }
 
-function go2jsBufioNewReader(source) {
-	const bytes = go2jsStringToBytes(go2jsBufioText(source));
+function go2jsBufioNewReader(source, size) {
+	let bytes = go2jsStringToBytes(go2jsBufioText(source));
+	let bufferSize = Math.trunc(Number(size));
+
+	if (!(bufferSize > 0)) {
+		bufferSize = 4096;
+	} else if (bufferSize < 16) {
+		bufferSize = 16;
+	}
+
 	let position = 0;
+	let buffered = 0;
 	let unreadByteAllowed = false;
 	let unreadRuneAllowed = false;
 	let lastRuneSize = 0;
+
+	function fillBuffer() {
+		if (buffered > 0 || position >= bytes.length) {
+			return;
+		}
+
+		buffered = Math.min(bufferSize, bytes.length - position);
+	}
+
+	function loadAll() {
+		buffered = bytes.length - position;
+	}
+
+	function consume(count) {
+		position += count;
+		buffered = Math.max(0, buffered - count);
+	}
+
+	function findSeparator(separator) {
+		loadAll();
+
+		const needle = go2jsStringToBytes(go2jsBufioSeparator(separator));
+		const window = bytes.slice(position, position + buffered);
+		let stop = -1;
+
+		if (needle.length === 0) {
+			stop = position;
+		} else {
+			walk: for (let at = 0; at + needle.length <= window.length; at++) {
+				for (let index = 0; index < needle.length; index++) {
+					if (window[at + index] !== needle[index]) {
+						continue walk;
+					}
+				}
+
+				stop = position + at;
+				break;
+			}
+		}
+
+		return stop;
+	}
 
 	function fill(target) {
 		const slot = go2jsBytesReadSlot(target);
@@ -199,55 +252,53 @@ function go2jsBufioNewReader(source) {
 			return [0, null];
 		}
 
-		if (position >= bytes.length) {
+		fillBuffer();
+
+		if (buffered <= 0) {
 			return [0, go2jsIOEOF()];
 		}
 
-		const count = Math.min(slot.length, bytes.length - position);
+		const count = Math.min(slot.length, buffered);
 
 		for (let index = 0; index < count; index++) {
 			go2jsBytesStoreByte(target, index, bytes[position + index]);
 		}
 
-		position += count;
+		consume(count);
 		unreadByteAllowed = true;
 		unreadRuneAllowed = false;
+
 		return [count, null];
-	}
-
-	function findSeparator(separator) {
-		const needle = go2jsStringToBytes(go2jsBufioSeparator(separator));
-		let stop = -1;
-
-		if (needle.length === 0) {
-			stop = position;
-		} else {
-			walk: for (let at = position; at + needle.length <= bytes.length; at++) {
-				for (let index = 0; index < needle.length; index++) {
-					if (bytes[at + index] !== needle[index]) {
-						continue walk;
-					}
-				}
-
-				stop = at;
-				break;
-			}
-		}
-
-		return stop;
 	}
 
 	return {
 		Read: fill,
-		ReadByte() {
-			unreadByteAllowed = true;
+		Size() {
+			return bufferSize;
+		},
+		Reset(target) {
+			bytes = go2jsStringToBytes(go2jsBufioText(target));
+			position = 0;
+			buffered = 0;
+			unreadByteAllowed = false;
 			unreadRuneAllowed = false;
+			lastRuneSize = 0;
 
-			if (position >= bytes.length) {
+			return null;
+		},
+		ReadByte() {
+			fillBuffer();
+
+			if (buffered <= 0) {
 				return [0, go2jsIOEOF()];
 			}
 
-			return [bytes[position++], null];
+			const value = bytes[position];
+			consume(1);
+			unreadByteAllowed = true;
+			unreadRuneAllowed = false;
+
+			return [value, null];
 		},
 		UnreadByte() {
 			if (!unreadByteAllowed || position <= 0) {
@@ -255,25 +306,31 @@ function go2jsBufioNewReader(source) {
 			}
 
 			position--;
+			buffered++;
 			unreadByteAllowed = false;
 			unreadRuneAllowed = false;
+
 			return null;
 		},
 		ReadRune() {
-			if (position >= bytes.length) {
+			fillBuffer();
+
+			if (buffered <= 0) {
 				unreadByteAllowed = false;
 				unreadRuneAllowed = false;
+
 				return [0, 0, go2jsIOEOF()];
 			}
 
 			const decoded = go2jsDecodeUTF8Rune(bytes, position);
-			const size = decoded[1];
+			const runeSize = decoded[1];
 
-			position += size;
-			lastRuneSize = size;
+			consume(runeSize);
+			lastRuneSize = runeSize;
 			unreadByteAllowed = true;
 			unreadRuneAllowed = true;
-			return [decoded[0], size, null];
+
+			return [decoded[0], runeSize, null];
 		},
 		UnreadRune() {
 			if (!unreadRuneAllowed || position <= 0) {
@@ -281,12 +338,14 @@ function go2jsBufioNewReader(source) {
 			}
 
 			position -= lastRuneSize;
+			buffered += lastRuneSize;
 			unreadByteAllowed = false;
 			unreadRuneAllowed = false;
+
 			return null;
 		},
 		Buffered() {
-			return bytes.length - position;
+			return buffered;
 		},
 		Peek(count) {
 			count = Math.trunc(Number(count));
@@ -295,23 +354,23 @@ function go2jsBufioNewReader(source) {
 				return [null, go2jsErrorsNew("bufio: negative count")];
 			}
 
-			if (count > bytes.length - position) {
-				// Looking further than there is left reads the rest and comes to
-				// the end of the text, which is why the error is the one the end
-				// of the text reports rather than the one a full buffer does.
-				return [bytes.slice(position), go2jsIOEOF()];
+			loadAll();
+
+			if (count > buffered) {
+				return [bytes.slice(position, position + buffered), go2jsIOEOF()];
 			}
 
 			return [bytes.slice(position, position + count), null];
 		},
 		ReadString(separator) {
-			const stop = findSeparator(separator, true);
+			const stop = findSeparator(separator);
 
 			if (stop === -1) {
-				const chunk = bytes.slice(position);
-				position = bytes.length;
+				const chunk = bytes.slice(position, position + buffered);
+				consume(buffered);
 				unreadByteAllowed = true;
 				unreadRuneAllowed = false;
+
 				return [new TextDecoder().decode(Uint8Array.from(chunk)), go2jsIOEOF()];
 			}
 
@@ -319,29 +378,33 @@ function go2jsBufioNewReader(source) {
 			const end = stop + needle.length;
 			const chunk = bytes.slice(position, end);
 
-			position = end;
+			consume(end - position);
 			unreadByteAllowed = true;
 			unreadRuneAllowed = false;
+
 			return [new TextDecoder().decode(Uint8Array.from(chunk)), null];
 		},
 		ReadLine() {
-			if (position >= bytes.length) {
+			fillBuffer();
+
+			if (buffered <= 0) {
 				return [null, false, go2jsIOEOF()];
 			}
 
-			const stop = findSeparator("\n", false);
+			const stop = findSeparator("\n");
 			let end = stop;
 
 			if (stop === -1) {
-				end = bytes.length;
+				end = position + buffered;
 			}
 
 			const chunk = bytes.slice(position, end);
 			const line = chunk[chunk.length - 1] === 13 ? chunk.slice(0, -1) : chunk;
 
-			position = end + (stop === -1 ? 0 : 1);
+			consume(end - position + (stop === -1 ? 0 : 1));
 			unreadByteAllowed = true;
 			unreadRuneAllowed = false;
+
 			return [line, false, null];
 		},
 		Discard(count) {
@@ -351,22 +414,24 @@ function go2jsBufioNewReader(source) {
 				return [0, go2jsErrorsNew("bufio: negative count")];
 			}
 
-			const skipped = Math.min(count, bytes.length - position);
+			loadAll();
+			const skipped = Math.min(count, buffered);
 
-			position += skipped;
+			consume(skipped);
 			unreadByteAllowed = false;
 			unreadRuneAllowed = false;
 
 			return [skipped, skipped < count ? go2jsIOEOF() : null];
 		},
 		ReadSlice(separator) {
-			const stop = findSeparator(separator, true);
+			const stop = findSeparator(separator);
 
 			if (stop === -1) {
-				const chunk = bytes.slice(position);
-				position = bytes.length;
+				const chunk = bytes.slice(position, position + buffered);
+				consume(buffered);
 				unreadByteAllowed = true;
 				unreadRuneAllowed = false;
+
 				return [chunk, go2jsIOEOF()];
 			}
 
@@ -374,9 +439,10 @@ function go2jsBufioNewReader(source) {
 			const end = stop + needle.length;
 			const chunk = bytes.slice(position, end);
 
-			position = end;
+			consume(end - position);
 			unreadByteAllowed = true;
 			unreadRuneAllowed = false;
+
 			return [chunk, null];
 		},
 		ReadBytes(separator) {
@@ -400,8 +466,7 @@ function go2jsBufioNewWriter(destination) {
 }
 
 function go2jsBufioNewWriterWithSize(destination, size) {
-	const target = go2jsUnwrap(destination);
-
+	let target = go2jsUnwrap(destination);
 	let pending = "";
 
 	function held() {
@@ -422,7 +487,15 @@ function go2jsBufioNewWriterWithSize(destination, size) {
 			return this.WriteString(String.fromCodePoint(Number(value)));
 		},
 		WriteByte: function (value) {
-			return this.WriteString(String.fromCharCode(Number(value) & 255));
+			pending += String.fromCharCode(Number(value) & 255);
+
+			return null;
+		},
+		Reset: function (target) {
+			destination = go2jsUnwrap(target);
+			pending = "";
+
+			return null;
 		},
 		Buffered: held,
 		Available: function () {
@@ -446,6 +519,33 @@ function go2jsBufioNewWriterWithSize(destination, size) {
 	};
 }
 
+// go2jsBufioNewReadWriter makes one value with the reader and the writer a
+// program handed over. The methods of both ends are reached through the one
+// value, the way the embedded fields of a Go ReadWriter promote them.
+function go2jsBufioNewReadWriter(reader, writer) {
+	const input = go2jsUnwrap(reader);
+	const output = go2jsUnwrap(writer);
+	const combined = {
+		__go2js_type_name: "*bufio.ReadWriter",
+		Reader: input,
+		Writer: output
+	};
+
+	for (const part of [input, output]) {
+		if (part === null || part === undefined) {
+			continue;
+		}
+
+		for (const name of Object.keys(part)) {
+			if (typeof part[name] === "function" && typeof combined[name] !== "function") {
+				combined[name] = part[name].bind(part);
+			}
+		}
+	}
+
+	return combined;
+}
+
 // go2jsBufioNewScanner reads through everything the reader has and hands it out
 // a piece at a time, the piece being whatever the split function it is given
 // says one is. The split function is one of the package's own until a program
@@ -456,6 +556,7 @@ function go2jsBufioNewScanner(source) {
 	let token = null;
 	let err = null;
 	let split = go2jsBufioScanLines;
+	let maxTokenSize = 65536;
 
 	return {
 		Split: function (fn) {
@@ -497,8 +598,14 @@ function go2jsBufioNewScanner(source) {
 		Bytes: function () {
 			return token === null ? [] : token;
 		},
-		Buffer: function () {
-			return token === null ? [] : token;
+		Buffer: function (buffer, maximum) {
+			const limit = Math.trunc(Number(maximum));
+
+			if (limit > maxTokenSize) {
+				maxTokenSize = limit;
+			}
+
+			return null;
 		},
 		Err: function () {
 			return err;
