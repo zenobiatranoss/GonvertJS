@@ -88,7 +88,7 @@ func (e *emitter) emitUnsafeSliceCall(call *ast.CallExpr, helper string) (bool, 
 	e.write(helper)
 	e.write("(")
 
-	if err := e.emitExpr(call.Args[0]); err != nil {
+	if err := e.emitUnsafePointerExpression(call.Args[0]); err != nil {
 		return true, err
 	}
 

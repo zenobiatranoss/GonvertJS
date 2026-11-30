@@ -220,8 +220,55 @@ function go2jsReflectKindOrder(kind) {
 // header without pretending that a JavaScript value has bytes of its own.
 const go2jsUnsafeAddressRegistry = new Map();
 let go2jsUnsafeAddressNext = 1;
+const go2jsUnsafeBoxes = new WeakMap();
+const go2jsUnsafeTextBoxes = new Map();
+const go2jsUnsafeTextBytes = new Map();
+
+function go2jsUnsafeDataPointer(value, source, offset) {
+	const run = typeof source === "function" ? source() : null;
+	const at = Math.trunc(Number(offset));
+	let boxes = null;
+
+	if (run !== null && typeof run === "object") {
+		boxes = go2jsUnsafeBoxes.get(run);
+		if (boxes === undefined) {
+			boxes = new Map();
+			go2jsUnsafeBoxes.set(run, boxes);
+		}
+	} else if (typeof run === "string") {
+		boxes = go2jsUnsafeTextBoxes;
+	}
+
+	const key = typeof run === "string" ? "text:" + run : at;
+	if (boxes !== null && boxes.has(key)) {
+		return boxes.get(key);
+	}
+
+	const box = go2jsUnsafePointer(value, source, at);
+	if (boxes !== null) {
+		boxes.set(key, box);
+	}
+
+	return box;
+}
+
+function go2jsUnsafeStringBytes(value) {
+	const text = go2jsRawText(value);
+	let bytes = go2jsUnsafeTextBytes.get(text);
+
+	if (bytes === undefined) {
+		bytes = go2jsStringToBytes(text);
+		go2jsUnsafeTextBytes.set(text, bytes);
+	}
+
+	return bytes;
+}
 
 function go2jsUnsafePointer(value, source, offset) {
+	if (value !== null && value !== undefined && value.__go2js_unsafe === true && source === null) {
+		return value;
+	}
+
 	return {
 		__go2js_unsafe: true,
 		pointer: value,
@@ -237,11 +284,13 @@ function go2jsUnsafeContainerPointer(value, source, container) {
 
 	address.container = container;
 
-	if (container === "slice") {
-		address.data = go2jsUnsafePointer(go2jsPtr(
-			() => source()[0],
-			next => { source()[0] = next; }
-		), source, 0);
+	if (container === "slice" || container === "string") {
+		const data = container === "slice" ? source() : go2jsUnsafeStringBytes(source());
+
+		address.data = go2jsUnsafeDataPointer(go2jsPtr(
+			() => data[0],
+			next => { data[0] = next; }
+		), () => data, 0);
 	}
 
 	return address;
@@ -308,16 +357,13 @@ function go2jsUnsafeRunOffset(value) {
 
 function go2jsUnsafeTarget(value) {
 	const box = go2jsUnsafeBox(value);
+	const target = box !== null ? box.pointer : value;
 
-	if (box !== null) {
-		return box.pointer;
+	if (target !== null && target !== undefined && go2jsPointerAccessor(target, go2jsPointerGet)) {
+		return target[go2jsPointerGet]();
 	}
 
-	if (value !== null && value !== undefined && go2jsPointerAccessor(value, go2jsPointerGet)) {
-		return value[go2jsPointerGet]();
-	}
-
-	return value;
+	return target;
 }
 
 function go2jsUnsafeRunBytes(value) {
@@ -327,7 +373,7 @@ function go2jsUnsafeRunBytes(value) {
 		return null;
 	}
 
-	const bytes = typeof run === "string" ? go2jsStringToBytes(run) : go2jsToArray(run);
+	const bytes = typeof run === "string" ? go2jsUnsafeStringBytes(run) : go2jsToArray(run);
 
 	return bytes.slice(go2jsUnsafeRunOffset(value));
 }
@@ -355,20 +401,31 @@ function go2jsUnsafeString(pointer, length) {
 }
 
 function go2jsUnsafeSliceData(value) {
-	const run = go2jsToArray(value);
+	const state = typeof go2jsSliceState === "function" ? go2jsSliceState(value) : null;
+	const run = state ? state.data : go2jsToArray(value);
+	const offset = state ? state.offset : 0;
+
+	if (state ? offset >= state.capacity : run.length === 0) {
+		return null;
+	}
+
+	return go2jsUnsafeDataPointer(go2jsPtr(
+		() => run[offset],
+		next => { run[offset] = next; }
+	), () => run, offset);
+}
+
+function go2jsUnsafeStringData(value) {
+	const run = go2jsUnsafeStringBytes(value);
 
 	if (run.length === 0) {
 		return null;
 	}
 
-	return go2jsUnsafePointer(go2jsPtr(
+	return go2jsUnsafeDataPointer(go2jsPtr(
 		() => run[0],
 		next => { run[0] = next; }
 	), () => run, 0);
-}
-
-function go2jsUnsafeStringData(value) {
-	return go2jsUnsafeSliceData(go2jsStringToBytes(go2jsRawText(value)));
 }
 
 // go2jsReflectHeaderFromUnsafe builds one of the two reflect header structs
@@ -395,11 +452,13 @@ function go2jsReflectHeaderFromUnsafe(kind, value) {
 		};
 		Object.defineProperty(header, "__go2js_reflectHeader", {value: "slice"});
 	} else {
-		const text = run === null || run === undefined ? "" : go2jsStringify(run);
+		const length = Array.isArray(run)
+			? run.length
+			: go2jsStringByteLength(run === null || run === undefined ? "" : go2jsStringify(run));
 
 		header = {
 			Data: data,
-			Len: Math.max(0, go2jsStringByteLength(text) - offset)
+			Len: Math.max(0, length - offset)
 		};
 		Object.defineProperty(header, "__go2js_reflectHeader", {value: "string"});
 	}
