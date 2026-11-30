@@ -55,7 +55,7 @@ covered column is not by itself a promise that it compiles.
 | log          | 27      | 27    | 100  % | none |
 | log/slog     | 72      | 72    | 100  % | none |
 | maps         | 10      | 10    | 100  % | none |
-| math         | 90      | 97    | 92   % | J0, J1, Jn, Lgamma, Y0, Y1, Yn |
+| math         | 97      | 97    | 100  % | none |
 | math/bits    | 50      | 50    | 100  % | none |
 | math/rand    | 23      | 23    | 100  % | none |
 | net          | 102     | 102   | 100  % | none |
@@ -86,4 +86,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4209 of 4241 package-level exported names (99%) covered across 74 packages.**
+**Total: 4216 of 4241 package-level exported names (99%) covered across 74 packages.**
