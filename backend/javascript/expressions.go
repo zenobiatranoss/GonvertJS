@@ -1622,7 +1622,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 			// Go forwards a multi-value call used as the sole argument of a
 			// call whose parameters match those results.
-			if len(x.Args) == 1 && e.spreadsMultiValueCall(x, arg) {
+			if len(x.Args) == 1 && (e.spreadsMultiValueCall(x, arg) || e.builtinSpreadsMultiValueCall(x, arg)) {
 				e.write("...(")
 
 				if err := e.emitExpr(arg); err != nil {
@@ -2761,6 +2761,12 @@ func (e *emitter) isMultiReturnCall(expr ast.Expr) bool {
 		return false
 	}
 
+	// A function written where it is called has no declaration to look up, so
+	// its own result list says whether it answers with several values.
+	if literal, ok := unparen(call.Fun).(*ast.FuncLit); ok {
+		return funcTypeResultCount(literal.Type) > 1
+	}
+
 	if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
 		if selection := e.analysis.Selections[selector]; selection != nil {
 			if method, ok := selection.Obj().(*gotypes.Func); ok {
@@ -3098,6 +3104,26 @@ func implementsErrorType(t gotypes.Type) bool {
 	// errors.As does not take the address for the caller, so a type whose
 	// Error method has a pointer receiver is not a type it can fill in.
 	return gotypes.Implements(t, iface)
+}
+
+func (e *emitter) builtinSpreadsMultiValueCall(call *ast.CallExpr, arg ast.Expr) bool {
+	if call.Ellipsis.IsValid() || !e.isMultiValueCall(arg) {
+		return false
+	}
+
+	name, ok := e.builtinName(call)
+	if !ok {
+		return false
+	}
+
+	switch name {
+	case "go2jsAppend", "go2jsBuiltinPrint", "go2jsBuiltinPrintln", "go2jsPrint", "go2jsPrintln", "go2jsMin", "go2jsMax", "go2jsSprintf":
+		return true
+	case "go2jsComplex", "go2jsSliceCopy", "go2jsMapDelete":
+		return e.callResultCount(arg) == 2
+	default:
+		return false
+	}
 }
 
 func (e *emitter) spreadsMultiValueCall(call *ast.CallExpr, arg ast.Expr) bool {

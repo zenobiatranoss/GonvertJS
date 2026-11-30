@@ -7,6 +7,18 @@ import (
 	gotypesstd "go/types"
 )
 
+func valueSpecTargets(spec *ast.ValueSpec) []ast.Expr {
+	targets := make([]ast.Expr, len(spec.Names))
+	for i, name := range spec.Names {
+		targets[i] = name
+	}
+	return targets
+}
+
+func (e *emitter) multiValueSpec(spec *ast.ValueSpec) bool {
+	return len(spec.Names) > 1 && len(spec.Values) == 1 && e.isMultiReturnCall(spec.Values[0])
+}
+
 func (e *emitter) emitConstDecl(decl *ast.GenDecl) error {
 	if e.analysis == nil {
 		return fmt.Errorf("constant declaration requires type analysis")
