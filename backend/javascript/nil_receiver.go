@@ -20,7 +20,11 @@ func (e *emitter) emitNilSafeMethodValue(sel *ast.SelectorExpr) (bool, error) {
 	}
 
 	exprType := e.analysis.TypeOf(sel.X)
-	if _, ok := exprType.(*gotypes.Pointer); !ok {
+	if exprType == nil {
+		return false, nil
+	}
+
+	if _, ok := gotypes.Unalias(exprType).(*gotypes.Pointer); !ok {
 		return false, nil
 	}
 
@@ -29,12 +33,12 @@ func (e *emitter) emitNilSafeMethodValue(sel *ast.SelectorExpr) (bool, error) {
 		return false, nil
 	}
 
-	pointer, ok := signature.Recv().Type().(*gotypes.Pointer)
+	pointer, ok := gotypes.Unalias(signature.Recv().Type()).(*gotypes.Pointer)
 	if !ok {
 		return false, nil
 	}
 
-	named, ok := pointer.Elem().(*gotypes.Named)
+	named, ok := gotypes.Unalias(pointer.Elem()).(*gotypes.Named)
 	if !ok {
 		return false, nil
 	}
@@ -73,7 +77,11 @@ func (e *emitter) emitNilSafeMethodCall(call *ast.CallExpr, sel *ast.SelectorExp
 	// Only a receiver that is already a pointer can be nil. A value receiver is
 	// addressable but never nil, so it keeps the ordinary call.
 	exprType := e.analysis.TypeOf(sel.X)
-	if _, ok := exprType.(*gotypes.Pointer); !ok {
+	if exprType == nil {
+		return false, nil
+	}
+
+	if _, ok := gotypes.Unalias(exprType).(*gotypes.Pointer); !ok {
 		return false, nil
 	}
 
@@ -83,13 +91,13 @@ func (e *emitter) emitNilSafeMethodCall(call *ast.CallExpr, sel *ast.SelectorExp
 	}
 
 	// Only pointer receiver methods may run with a nil receiver.
-	pointer, ok := signature.Recv().Type().(*gotypes.Pointer)
+	pointer, ok := gotypes.Unalias(signature.Recv().Type()).(*gotypes.Pointer)
 	if !ok {
 		return false, nil
 	}
 
 	// A nil receiver only carries a prototype for class backed named types.
-	named, ok := pointer.Elem().(*gotypes.Named)
+	named, ok := gotypes.Unalias(pointer.Elem()).(*gotypes.Named)
 	if !ok {
 		return false, nil
 	}

@@ -4657,9 +4657,17 @@ func (e *emitter) emitStructMethodBody(fn *ast.FuncDecl, receiverType string, pl
 		e.emitMethodSignature("*"+receiverType+"."+fn.Name.Name, fn)
 	} else {
 		e.needsRuntime = true
+		qualified, short := e.methodReceiverNames(fn, receiverType)
+
 		e.write("go2jsRegisterMethod(")
 		e.write(strconv.Quote(receiverType + "." + fn.Name.Name))
-		e.write(", function*(receiver, ...args) { return yield* ")
+		e.write(", function*(receiver, ...args) { if (go2jsNilMethodReceiver(receiver)) { go2jsNilValueMethodFault(")
+		e.write(strconv.Quote(qualified))
+		e.write(", ")
+		e.write(strconv.Quote(short))
+		e.write(", ")
+		e.write(strconv.Quote(fn.Name.Name))
+		e.write("); } return yield* ")
 		e.write(receiverType)
 		e.write(".prototype.")
 		e.write(fn.Name.Name)
