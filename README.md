@@ -180,8 +180,9 @@ There are two pages in this repository, and they are not the same thing.
 The main site is generated from the files of this repository by
 [`tools/sitegen`](tools/sitegen) (standard library only): the landing page, the
 guide (this README), every document in [`docs/`](docs), the examples with their
-output, a comparison with GopherJS and WebAssembly, and an install page. Because
-the documents are the pages, the site cannot drift from them. It is published at:
+output, a comparison with GopherJS and WebAssembly, and an install page. Pages are
+generated from the Markdown as checked in; CI checks that the generated support
+report stays in step with the runtime. It is published at:
 
 **https://zenobiatranoss.github.io/GonvertJS/**
 
@@ -267,6 +268,17 @@ go2js version
 
 Prints the version this build is, such as `v0.3.0`. The same answer is there as
 `-version` or `--version`.
+
+### Serving while you edit
+
+```
+go2js serve [options] <file.go|directory>
+```
+
+A dev server compiles the program, serves it at `127.0.0.1:8080` as `main.js`,
+and rebuilds it when a `.go` file or `go.mod` in the watched directory changes.
+`-addr` changes the address and `-module` chooses `esm` (the default) or
+`commonjs`.
 
 ### Running tests
 
@@ -409,7 +421,7 @@ and adds a mesh runs against the real three.js, and a Matter.js physics world st
 A binding of the browser ships with the tool (`go2js -with dom -o game.html main.go`: document, 2D canvas,
 keyboard, mouse and touch events, images, audio, WebGL), so a game or an app that draws is Go from the first line.
 Tried so far: three.js, Matter.js, dayjs, nanoid in Node, and in Chromium a canvas loop with keyboard events and a WebGL triangle drawn from Go;
-the declarations of uuid, axios, zod, Howler, p5 and Chart.js are read but programs on them were not run.
+uuid, axios and zod also run in Node (axios: a typed response and a failed request against a local server); Howler, p5 and Chart.js are declarations only.
 See [docs/bind.md](docs/bind.md), [docs/compat.md](docs/compat.md) and the Go-only game in [examples/browser-game](examples/browser-game).
 
 ### Third-party libraries that were tried
@@ -421,7 +433,7 @@ Compiled from source and run under Node, with the output compared to Go's:
 | `github.com/shopspring/decimal` | works, same output as Go |
 | `github.com/dustin/go-humanize` | works, same output as Go |
 | `github.com/google/uuid` | works, same output as Go |
-| `github.com/BurntSushi/toml` | compiles; decoding into a struct fails, because `reflect` on a pointer to a struct is not complete yet |
+| `github.com/BurntSushi/toml` | works, same output as Go (structs with maps of structs, slices and nested structs) |
 
 This is a short list, not a promise: a pure-Go library works when everything it uses from the
 standard library does. If one fails, the error names what is missing.
@@ -477,8 +489,9 @@ its package-level exported names:
 ```
 strings    bytes      strconv    sort     slices     cmp       maps
 errors     path       path/filepath        container/heap
-math       unicode/utf16        unicode/utf8        text/tabwriter
-log        os/exec
+math       math/bits  unicode/utf16        unicode/utf8
+text/tabwriter       log        os/exec
+html       os/signal  sync
 crypto/hmac        crypto/md5   crypto/sha1   crypto/sha256   crypto/sha512
 hash/...   (hash/adler32, hash/crc32, hash/crc64, hash/fnv)
 ```
@@ -489,7 +502,7 @@ runtime as the rest of the standard library, while `crypto/md5`, `crypto/sha1`,
 and `crypto/sha256` are written against JavaScript libraries of the same name.
 
 Many more packages — `fmt`, `os`, `io`, `time`, `net/http`, `encoding/json`,
-`context`, `sync`, `flag`, and others — are **partly** implemented. The names
+`context`, `flag`, and others — are **partly** implemented. The names
 they do answer are answered correctly, and a name they don't is refused with a
 clear "not available" error rather than compiled wrong. They are simply not yet
 deep enough to be listed as supported here. The generated report names exactly
@@ -559,7 +572,7 @@ What the 37 that fail are, grouped by cause:
 | Stack liveness and stack objects | 3 | No — there is no Go stack |
 | Linker tests (`linkobj`, `linkx_run`, ...) | 3 | No — they need the Go toolchain's object files |
 | Too slow — 64-bit integer arithmetic goes through `BigInt` | 3 | Partly (performance work) |
-| `syscall.Mmap`/`Mprotect` (memory protection faults), `reflect.MakeFunc` | 2 | Partly (only `syscall.Kill` and `Getpid` exist) |
+| `syscall.Mmap`/`Mprotect` (memory protection faults), `reflect.MakeFunc` | 2 | Partly (`Kill`, `Getpid`, named signals and a few errno sentinels exist) |
 | Real gaps (nil embedded pointers, methods promoted through anonymous structs, zero-size pointer identity, invalid UTF-8 string literals, a timing test) | 7 | Yes |
 
 So **25 of the 37 failures are things a JavaScript target cannot do by design**,
@@ -632,10 +645,11 @@ short version:
   runs, but `runtime.SetFinalizer` callbacks are not promised to ever fire.
 - **Two zero-size values may not compare equal by address,** and an invalid
   UTF-8 byte in a string literal can't be represented as it is.
-- **Some of the standard library isn't there.** `os/signal`, `encoding/xml`,
-  `html`, `text/scanner`, `math/cmplx`, `container/ring`, `io.Pipe` and
-  `syscall` are refused with a "not available" error rather than compiled
-  wrong; `docs/stdlib-support.md` says what each package answers.
+- **Some of the standard library isn't there.** `encoding/xml`,
+  `text/scanner`, `math/cmplx`, `container/ring` and `io.Pipe` are refused with
+  a "not available" error; `html/template` is refused on purpose (no contextual
+  escaping), while `html` and `os/signal` are supported and `syscall` offers
+  only a small subset. `docs/stdlib-support.md` says what each package answers.
 
 ## Testing: how go2js tests go2js
 
@@ -697,7 +711,7 @@ examples/           programs compiled as plenty of JavaScript
 tests/              compiler tests, runtime tests, and the integration parity tests
 runtime/            runtime support types used by the generated code
 types/              compiler-internal type machinery
-tools/              dev tools (stdlib-gaps: the standard library gap report)
+tools/              dev tools (stdlib-gaps, sitegen, jsmin, parity)
 scripts/            the build/check/smoke/release scripts (no dependencies)
 docs/               how it works, the limitations, the release process,
                     troubleshooting, the roadmap, and the stdlib support table
