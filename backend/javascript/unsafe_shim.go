@@ -136,25 +136,12 @@ func (e *emitter) emitUnsafeOffset(call *ast.CallExpr) (bool, error) {
 	return true, nil
 }
 
-// emitUnsafePointerArithmetic answers unsafe.Add, which is pointer arithmetic: it
-// moves a pointer along by a number of bytes. A pointer here is the value it
-// stands for, so the whole of it is that the answer is the value.
+// emitUnsafePointerArithmetic refuses unsafe.Add. A pointer here is the value it
+// stands for and carries no bytes, so stepping over bytes would have no meaning;
+// writing a call for it would only produce malformed JavaScript.
 func (e *emitter) emitUnsafePointerArithmetic(call *ast.CallExpr) (bool, error) {
-	if len(call.Args) != 2 {
-		return false, nil
-	}
-
-	if err := e.emitExpr(call.Args[0]); err != nil {
-		return true, err
-	}
-
-	e.write(", ")
-	if err := e.emitExpr(call.Args[1]); err != nil {
-		return true, err
-	}
-
-	e.write(")")
-	return true, nil
+	return true, e.unsupportedStdlibError(e.positionOf(call),
+		"unsafe.Add is not available in the JavaScript standard library: JavaScript values have no bytes to step over")
 }
 
 // underlyingStruct is the structure behind a type, looking through the pointers

@@ -839,8 +839,8 @@ function go2jsTimeZoneOffsetSeconds(name, date) {
         return 0;
     }
 
-    const asRead = Date.UTC(read.year, read.month - 1, read.day, read.hour, read.minute || 0, read.second || 0);
-    const asUTC = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
+    const asRead = go2jsDateUTC(read.year, read.month - 1, read.day, read.hour, read.minute || 0, read.second || 0);
+    const asUTC = go2jsDateUTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
         date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds());
 
     // A zone east of UTC reads the moment later than UTC does, so the wall clock
@@ -1004,6 +1004,23 @@ function go2jsTimeLocationName(location) {
     return String(location);
 }
 
+// go2jsDateUTC builds the same instant as Date.UTC without treating years from
+// zero to ninety-nine as years in the nineteen hundreds. JavaScript reads those
+// two digits as an offset, while Go means the year that was written down.
+function go2jsDateUTC(year, month, day, hour, minute, second, millisecond) {
+    const date = new Date(0);
+
+    date.setUTCFullYear(Number(year), Number(month), Number(day));
+    date.setUTCHours(
+        hour === undefined ? 0 : Number(hour),
+        minute === undefined ? 0 : Number(minute),
+        second === undefined ? 0 : Number(second),
+        millisecond === undefined ? 0 : Number(millisecond)
+    );
+
+    return date.getTime();
+}
+
 // go2jsTimeZero is the zero time, which is January 1 of year 1 at midnight UTC.
 // The year is out of the range that Date.UTC maps straight onto, so the
 // instant is given as the number of milliseconds before the epoch instead.
@@ -1072,9 +1089,9 @@ function go2jsTimeValue(date) {
         YearDay: function() {
             const local = fields(this);
             const year = local.getUTCFullYear();
-            const start = Date.UTC(year, 0, 1);
+            const start = go2jsDateUTC(year, 0, 1);
 
-            return Math.floor((Date.UTC(year, local.getUTCMonth(), local.getUTCDate()) - start) / 86400000) + 1;
+            return Math.floor((go2jsDateUTC(year, local.getUTCMonth(), local.getUTCDate()) - start) / 86400000) + 1;
         },
         Weekday: function() {
             return fields(this).getUTCDay();
@@ -1085,9 +1102,9 @@ function go2jsTimeValue(date) {
             // the whole week belongs to.
             const local = fields(this);
             const day = (local.getUTCDay() + 6) % 7;
-            const thursday = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + (3 - day)));
+            const thursday = new Date(go2jsDateUTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + (3 - day)));
             const year = thursday.getUTCFullYear();
-            const dayOfYear = Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / 86400000) + 1;
+            const dayOfYear = Math.floor((thursday.getTime() - go2jsDateUTC(year, 0, 1)) / 86400000) + 1;
 
             return [year, Math.floor((dayOfYear - 1) / 7) + 1];
         },
@@ -1161,7 +1178,7 @@ function go2jsTimeValue(date) {
             return go2jsNarrow(BigInt(go2jsTimeQuotient(this.value.getTime(), 1000)) * 1000n + BigInt(Math.trunc(go2jsTimeNanos(this) / 1000000)));
         },
         IsZero: function() {
-            return this.value.getTime() === 0 || this.__go2js_time_zero === true;
+            return this.value.getTime() === -62135596800000 && go2jsTimeNanos(this) === 0;
         },
         Before: function(other) {
             return this.Compare(other) < 0;
@@ -1586,7 +1603,7 @@ function go2jsTimeFormat(date, layout, location) {
 
     // The day of the year is a count of days from the first of January, which
     // the two pieces that ask for it write out.
-    const yearDay = Math.floor((Date.UTC(year, month, day) - Date.UTC(year, 0, 1)) / 86400000) + 1;
+    const yearDay = Math.floor((go2jsDateUTC(year, month, day) - go2jsDateUTC(year, 0, 1)) / 86400000) + 1;
 
     let out = "";
     let index = 0;
@@ -7673,7 +7690,13 @@ function go2jsPointerTargets(pointer) {
 	return value !== null && value !== undefined && typeof value === "object";
 }
 
-function go2jsInterface(value, typeName, displayName, uncomparable) {
+function go2jsInterface(value, typeName, displayName, kindOrUncomparable, uncomparable) {
+	const kind = typeof kindOrUncomparable === "string" ? kindOrUncomparable : "";
+
+	if (typeof kindOrUncomparable === "boolean") {
+		uncomparable = kindOrUncomparable;
+	}
+
 	// An interface names no type of its own, so the type of the value it holds
 	// is the one that has to be written down. Reading the name of the interface
 	// back off the wrapper would claim that every value stored in one has the
@@ -7713,6 +7736,10 @@ function go2jsInterface(value, typeName, displayName, uncomparable) {
 
 	if (typeof displayName === "string" && displayName !== "" && displayName !== typeName) {
 		wrapper.__go2js_type_name = displayName;
+	}
+
+	if (kind !== "") {
+		wrapper.kind = kind;
 	}
 
 	if (typeName !== undefined && typeName !== null && typeName !== "" && value !== null && value !== undefined && typeof value === "object") {
@@ -8705,6 +8732,14 @@ function go2jsClear(value, zero) {
 
 	if (target instanceof go2jsNativeMap) {
 		target.clear();
+
+		return null;
+	}
+
+	if (Array.isArray(target)) {
+		for (let index = 0; index < target.length; index++) {
+			target[index] = typeof zero === "function" ? zero() : zero;
+		}
 
 		return null;
 	}
@@ -12303,7 +12338,8 @@ function go2jsFormatValue(verb, spec, value, raw, nested) {
 		return typeof value.String === "function" ? value.String() : "";
 	}
 
-	const kind = go2jsTypedKind(original);
+	const kind = go2jsTypedKind(original) ||
+		(original !== null && original !== undefined && original.__go2js_interface === true && typeof original.kind === "string" ? original.kind : null);
 	const shape = go2jsTypedShape(original);
 	const tagName = tagged || boxedType;
 
@@ -12363,24 +12399,6 @@ function go2jsFormatValue(verb, spec, value, raw, nested) {
 
 	const accepted = kind || go2jsInferTypeName(value, tagName);
 
-	if (verb !== "%" && !go2jsVerbAccepts(verb, accepted)) {
-		// A nil operand has no value to show, so fmt names the type alone.
-		if (accepted === "<nil>") {
-			return "%!" + verb + "(<nil>)";
-		}
-
-		// fmt shows the rejected operand with %v while keeping the width and the
-		// precision the verb was written with, and without asking it to write
-		// itself, because an operand reporting a fault is not the place to look
-		// for it. The type named is the one the value was declared as, so a
-		// named kind reads as its own name rather than as the kind under it. A
-		// rune is named int32, because that is the type fmt reflects on.
-		const refusalName = go2jsDeclaredTypeName(tagName) !== "" ? go2jsDeclaredTypeName(tagName) : accepted;
-
-		return "%!" + verb + "(" + (refusalName === "rune" ? "int32" : refusalName) + "=" +
-			go2jsFormatValue("v", spec.replace(verb + "$", "v"), value, true) + ")";
-	}
-
 	// A type that formats itself is asked to, and what it writes is what the
 	// verb produces. It goes before the verb's own case, because a type that
 	// takes the work over has the last word on how it is written. A width or a
@@ -12411,6 +12429,32 @@ function go2jsFormatValue(verb, spec, value, raw, nested) {
 		if (text !== null) {
 			return go2jsFormatValue(verb, spec, text);
 		}
+	}
+
+	// A verb that a value cannot take is refused only after anything the value
+	// was asked to write for itself had its say, since a Stringer answers a
+	// string verb even when the type underneath is a number.
+	if (verb !== "%" && !go2jsVerbAccepts(verb, accepted)) {
+		// A nil operand has no value to show, so fmt names the type alone.
+		if (accepted === "<nil>") {
+			return "%!" + verb + "(<nil>)";
+		}
+
+		// fmt shows the rejected operand with %v while keeping the width and the
+		// precision the verb was written with, and without asking it to write
+		// itself, because an operand reporting a fault is not the place to look
+		// for it. The type named is the one the value was declared as, so a
+		// named kind reads as its own name rather than as the kind under it. A
+		// rune is named int32, because that is the type fmt reflects on.
+		const declared = go2jsDeclaredTypeName(tagName);
+		const display = original !== null && original !== undefined && original.__go2js_interface === true &&
+			typeof original.__go2js_type_name === "string" && original.__go2js_type_name !== ""
+			? original.__go2js_type_name
+			: "";
+		const refusalName = display !== "" ? display : (declared !== "" ? declared : accepted);
+
+		return "%!" + verb + "(" + (refusalName === "rune" ? "int32" : refusalName) + "=" +
+			go2jsFormatValue("v", spec.replace(verb + "$", "v"), value, true) + ")";
 	}
 
 	// Renders the sign prefix and zero-pads the digits that follow it. A body
@@ -12933,11 +12977,15 @@ function go2jsBigintFormat(value, parsed, typeName, kind) {
 	const precision = spec.precision === undefined ? null : spec.precision;
 	const accepted = typeName || kind || "int";
 
-	// a number of this size is a whole number, so the verbs written for a float
-	// take it as one, and the ones that only a float answers say so
-	if (go2jsVerbInSet(verb, "efgEFG")) {
-		return go2jsFormatValue(verb, spec.width > 0 ? "%" + flags + spec.width + (precision === null ? "" : "." + precision) + verb : "%" + flags + verb,
-			go2jsTyped(Number(value), "float64"));
+	// A whole number keeps the verbs of a whole number even when it is too wide
+	// for a double. A verb written for a float is refused here rather than being
+	// handed to a rounded number, which would answer as though the value were a
+	// float64 when fmt names the integer instead.
+	if (verb !== "%" && !go2jsVerbAccepts(verb, accepted)) {
+		const declared = go2jsDeclaredTypeName(typeName);
+		const name = declared !== "" ? declared : accepted;
+
+		return "%!" + verb + "(" + (name === "rune" ? "int32" : name) + "=" + value.toString(10) + ")";
 	}
 
 	if (verb === "T") {
