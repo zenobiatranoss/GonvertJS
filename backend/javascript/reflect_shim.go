@@ -4361,6 +4361,14 @@ func (e *emitter) reflectTypeDescriptor(t gotypesstd.Type) (string, error) {
 		}
 	}
 
+	// unsafe.Pointer is a basic type, yet Go gives it the import path of the
+	// package that declares it and spells it with that package's name.
+	if basic, ok := t.(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.UnsafePointer {
+		name = strconv.Quote("Pointer")
+		literal = "unsafe.Pointer"
+		pkgPath = "unsafe"
+	}
+
 	switch underlying := t.Underlying().(type) {
 	case *gotypesstd.Pointer:
 		elem, err = e.reflectTypeDescriptor(underlying.Elem())
