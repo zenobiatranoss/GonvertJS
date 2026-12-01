@@ -7347,6 +7347,63 @@ function go2jsLookupMember(target, name) {
 	return typeof value === "function" ? value.bind(target) : value;
 }
 
+// go2jsPromotedMethod resolves a method through an embedded field even when the
+// field holds a nil pointer. Go still takes the method from the type named in
+// the field, so a nil embedded pointer does not by itself hide the method.
+function go2jsPromotedMethod(target, field, method) {
+	if (typeof field !== "string" || typeof method !== "string") {
+		return undefined;
+	}
+
+	const typeName = go2jsTypeOf(target);
+	const names = [typeName, go2jsShortTypeName(typeName)];
+	let descriptor = null;
+
+	for (const candidate of names) {
+		const descriptors = candidate !== "" ? go2jsStructFields[candidate] : undefined;
+
+		if (!Array.isArray(descriptors)) {
+			continue;
+		}
+
+		for (const entry of descriptors) {
+			if (entry !== null && entry !== undefined && entry.Name === field && entry.Anonymous === true) {
+				descriptor = entry;
+				break;
+			}
+		}
+
+		if (descriptor !== null) {
+			break;
+		}
+	}
+
+	if (descriptor === null || typeof descriptor.Type !== "string" || descriptor.Type === "") {
+		return undefined;
+	}
+
+	const binding = go2jsRegisteredMethodBinding(descriptor.Type, method);
+
+	if (binding === null) {
+		return undefined;
+	}
+
+	let receiver = target[field];
+
+	if (!binding.pointer && receiver !== null && receiver !== undefined && receiver.__go2js_pointer === true) {
+		receiver = go2jsDeref(receiver);
+	}
+
+	// A value receiver has to be copied out of the embedded field when the
+	// method is taken, so a nil embedded pointer cannot supply one. A pointer
+	// receiver is allowed to keep the nil pointer as its receiver.
+	if (!binding.pointer && (receiver === null || receiver === undefined)) {
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+	}
+
+	return function* (...args) { return yield* go2jsCall(binding.fn, null, [receiver, ...args]); };
+}
+
 function go2jsEmbedProxy(target, embedded) {
     return new Proxy(target, {
         get(target, property, receiver) {
@@ -7366,6 +7423,12 @@ function go2jsEmbedProxy(target, embedded) {
             }
 
             for (const entry of embedded) {
+                const promoted = go2jsPromotedMethod(target, entry, property);
+
+                if (promoted !== undefined) {
+                    return promoted;
+                }
+
                 const current = typeof entry === "string" ? target[entry] : entry;
 
                 if (current === null || current === undefined) {
