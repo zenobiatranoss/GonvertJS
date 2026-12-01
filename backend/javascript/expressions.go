@@ -2194,7 +2194,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 						last = index
 					}
 
-					e.write(javaScriptIdentifier(name.Name))
+					e.write(e.parameterJavaScriptName(name.Name))
 					first = false
 				}
 			}

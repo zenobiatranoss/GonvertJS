@@ -1,6 +1,7 @@
 package javascript
 
 import (
+	"fmt"
 	"go/ast"
 	gotypes "go/types"
 
@@ -226,6 +227,18 @@ func (e *emitter) resultNeedsTuple(fn *ast.FuncDecl) bool {
 	return e.functionResultCount(fn) > 1
 }
 
+// parameterJavaScriptName gives a parameter a binding JavaScript can spell.
+// Go may write the blank identifier more than once in one signature, while
+// JavaScript refuses a repeated parameter name, so each blank gets its own.
+func (e *emitter) parameterJavaScriptName(name string) string {
+	if name != blankIdentifier {
+		return javaScriptIdentifier(name)
+	}
+
+	e.blankCount++
+	return fmt.Sprintf("_$%d", e.blankCount)
+}
+
 func (e *emitter) emitFunctionParameters(fn *ast.FuncDecl) {
 	first := true
 
@@ -240,20 +253,28 @@ func (e *emitter) emitFunctionParameters(fn *ast.FuncDecl) {
 		}
 	}
 
-	parameters := e.functionParameters(fn)
-	variadic := e.functionIsVariadic(fn)
+	if fn == nil || fn.Type == nil || fn.Type.Params == nil {
+		return
+	}
 
-	for i, name := range parameters {
-		if !first {
-			e.write(", ")
+	// Walk the fields rather than the collected names so a blank parameter is
+	// still seen here: the collected list is also used for scope bookkeeping,
+	// where blanks must stay blank.
+	for _, field := range fn.Type.Params.List {
+		_, variadic := field.Type.(*ast.Ellipsis)
+
+		for _, name := range field.Names {
+			if !first {
+				e.write(", ")
+			}
+
+			if variadic {
+				e.write("...")
+			}
+
+			e.write(e.parameterJavaScriptName(name.Name))
+			first = false
 		}
-
-		if variadic && i == len(parameters)-1 {
-			e.write("...")
-		}
-
-		e.write(javaScriptIdentifier(name))
-		first = false
 	}
 }
 
