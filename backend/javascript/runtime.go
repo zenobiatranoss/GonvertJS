@@ -8791,6 +8791,18 @@ function go2jsInterfaceCallNow(value, method, ...args) {
 	return go2jsRunNow(go2jsInterfaceCall(value, method, ...args));
 }
 
+// go2jsDeferInterfaceReceiver takes the receiver of a deferred interface call
+// the moment the defer is met. Go reads the method value then, and a nil
+// interface has no method to read, so it panics there rather than when the
+// deferred call runs. A settled interface is handed back as it is.
+function go2jsDeferInterfaceReceiver(value) {
+	if (value === null || value === undefined) {
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+	}
+
+	return value;
+}
+
 function* go2jsInterfaceCall(value, method, ...args) {
 	if (value === null || value === undefined) {
 		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
