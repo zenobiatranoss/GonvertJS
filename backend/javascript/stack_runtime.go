@@ -19,6 +19,57 @@ function go2jsSetPackageName(name) {
 	go2jsPackageName = String(name);
 }
 
+// go2jsRecoverPanicFrames are the frames a recovered panic was raised on. A
+// deferred call runs after the frames it unwound are gone, so the frames are
+// kept here to be stood on again while its defers run.
+let go2jsRecoverPanicFrames = null;
+let go2jsDeferPanicActive = false;
+
+function go2jsRecordPanic(thrown) {
+	go2jsRecoverPanicFrames = null;
+
+	if (thrown === null || thrown === undefined) {
+		return;
+	}
+
+	const frames = go2jsGoFrames(go2jsThrownLines(thrown));
+
+	if (frames.length > 0) {
+		go2jsRecoverPanicFrames = frames;
+	}
+}
+
+// A function value has no place in memory a Go program can name, so the runtime
+// hands each one a stable program counter of its own. That is what lets
+// reflect.Value.Pointer and runtime.FuncForPC name the function a program
+// points at rather than report it as nothing.
+const go2jsFunctionBasePC = 1 << 20;
+let go2jsFunctionPCs = new Map();
+let go2jsFunctionNamesByPC = new Map();
+let go2jsNextFunctionPC = go2jsFunctionBasePC;
+
+function go2jsFunctionName(value) {
+	const written = typeof value.name === "string" ? value.name.replace(/\$$/, "") : "";
+
+	if (written === "" || written === "anonymous") {
+		return go2jsPackageName === "" ? "func" : go2jsPackageName + ".func";
+	}
+
+	return go2jsPackageName === "" ? written : go2jsPackageName + "." + written;
+}
+
+function go2jsFunctionPC(value) {
+	let programCounter = go2jsFunctionPCs.get(value);
+
+	if (programCounter === undefined) {
+		programCounter = go2jsNextFunctionPC++;
+		go2jsFunctionPCs.set(value, programCounter);
+		go2jsFunctionNamesByPC.set(programCounter, go2jsFunctionName(value));
+	}
+
+	return programCounter;
+}
+
 function go2jsSetSourceLines(lines) {
 	// the lines named in the table are counted from the first line of the
 	// program, which is the line after the one the table was written at. A
@@ -99,7 +150,8 @@ function go2jsGoFrameName(name) {
 	}
 
 	if (name.startsWith("go2js") || name.startsWith("Object.") || name.startsWith("Module.") ||
-		name.startsWith("Function.") || name.startsWith("node:") || name.startsWith("internal/")) {
+		name.startsWith("Function.") || name.startsWith("node:") || name.startsWith("internal/") ||
+		name.indexOf("<anonymous>") >= 0) {
 		return "";
 	}
 
