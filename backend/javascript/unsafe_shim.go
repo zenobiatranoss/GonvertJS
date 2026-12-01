@@ -10,21 +10,22 @@ import (
 	gotypesstd "go/types"
 )
 
-// unsafeFuncs are the functions of the unsafe package. None of them stands in a
-// JavaScript program: a value of every type here is already a JavaScript value,
-// and what the package reports is what the Go compiler worked out about types,
-// which is a constant the compiler can answer before anything is written out.
-// The three layout questions are answered as constants here. The rest of the
-// package (Pointer and Uintptr conversions, Add, String, Slice and their Data
-// hearts) reads or writes the bytes that back a value, and no bytes back a
-// JavaScript value, so they are refused loudly rather than pretended at.
+// unsafeFuncs are the functions of the unsafe package. The layout questions are
+// answered as constants, Pointer and Uintptr conversions keep the address a
+// value already has in JavaScript, and the Slice and String families hand back
+// the run of elements an address came from. Add alone is refused, because there
+// are no bytes under a JavaScript value to step over.
 var unsafeFuncs = map[string]string{
-	"Sizeof":   "",
-	"Alignof":  "",
-	"Offsetof": "",
-	"Add":      "",
-	"Pointer":  "",
-	"Uintptr":  "",
+	"Sizeof":     "",
+	"Alignof":    "",
+	"Offsetof":   "",
+	"Add":        "",
+	"Pointer":    "",
+	"Uintptr":    "",
+	"Slice":      "",
+	"SliceData":  "",
+	"String":     "",
+	"StringData": "",
 }
 
 // unsafeSizes is the layout a Go program of the architecture this runtime writes
@@ -62,9 +63,62 @@ func (e *emitter) emitUnsafeCall(call *ast.CallExpr, selector *ast.SelectorExpr)
 		return e.emitUnsafeOffset(call)
 	case "Add":
 		return e.emitUnsafePointerArithmetic(call)
+	case "Slice":
+		return e.emitUnsafeSliceCall(call, "go2jsUnsafeSlice")
+	case "String":
+		return e.emitUnsafeSliceCall(call, "go2jsUnsafeString")
+	case "SliceData":
+		return e.emitUnsafeDataCall(call, "go2jsUnsafeSliceData")
+	case "StringData":
+		return e.emitUnsafeDataCall(call, "go2jsUnsafeStringData")
 	}
 
 	return false, nil
+}
+
+// emitUnsafeSliceCall writes a Slice or String built from a pointer and a
+// length. The pointer keeps the run it came from, so the result reads the same
+// elements the pointer was taken from.
+func (e *emitter) emitUnsafeSliceCall(call *ast.CallExpr, helper string) (bool, error) {
+	if len(call.Args) != 2 {
+		return false, nil
+	}
+
+	e.needsRuntime = true
+	e.write(helper)
+	e.write("(")
+
+	if err := e.emitExpr(call.Args[0]); err != nil {
+		return true, err
+	}
+
+	e.write(", ")
+
+	if err := e.emitExpr(call.Args[1]); err != nil {
+		return true, err
+	}
+
+	e.write(")")
+	return true, nil
+}
+
+// emitUnsafeDataCall writes SliceData or StringData, which hand back a pointer
+// to the first element of a run.
+func (e *emitter) emitUnsafeDataCall(call *ast.CallExpr, helper string) (bool, error) {
+	if len(call.Args) != 1 {
+		return false, nil
+	}
+
+	e.needsRuntime = true
+	e.write(helper)
+	e.write("(")
+
+	if err := e.emitExpr(call.Args[0]); err != nil {
+		return true, err
+	}
+
+	e.write(")")
+	return true, nil
 }
 
 // emitUnsafeSize answers unsafe.Sizeof and unsafe.Alignof, which are both the
