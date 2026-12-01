@@ -1833,9 +1833,11 @@ func (e *emitter) emitStmt(stmt ast.Stmt) error {
 		}
 
 		// The check comes first, because an assignment target cannot hold it.
-		// A store of one value into an element of a slice is made by the
-		// runtime, which checks the place as it writes to it.
-		if !e.isSliceElementStore(s) {
+		// Several targets are written one at a time, so each keeps its own
+		// check at the point where Go writes it. A store of one value into an
+		// element of a slice is made by the runtime, which checks the place as
+		// it writes to it.
+		if len(s.Lhs) == 1 && !e.isSliceElementStore(s) {
 			if err := e.emitTargetIndexChecks(s.Lhs); err != nil {
 				return err
 			}
