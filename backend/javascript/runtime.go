@@ -8813,6 +8813,13 @@ function go2jsTypeOf(value) {
 		return value.__go2js_type_name;
 	}
 
+	// A nil slice or map that is kept as an empty JS value still knows the Go
+	// type it was declared with, and an assertion or a printed %T asks for that
+	// name rather than for the shape JavaScript used to hold it.
+	if (value.__go2js_typed === true && typeof value.type === "string" && value.type !== "") {
+		return value.type;
+	}
+
 	if (value.__go2js_pointer === true) {
 		const pointed = value[go2jsPointerGet]();
 
