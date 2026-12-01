@@ -1697,7 +1697,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 				declaredType := ""
 
-				if operandType := e.analyzedType(x.X); operandType != nil {
+				// A promoted method is looked up through the embedding proxy,
+				// not through the outer type's method table, which would call
+				// the promoted method with the wrong receiver.
+				if operandType := e.analyzedType(x.X); operandType != nil && !e.isPromotedNamedStructMethod(x) {
 					declaredType = goTypeName(operandType)
 				}
 
@@ -2414,7 +2417,26 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 	// the runtime needs them to print a field the way its own type asks.
 	e.write("}); Object.defineProperty(__v, \"__go2js_struct_fields\", {value: ")
 	e.write(goStructFieldDescriptors(structType))
-	e.write("}); return __v; })()")
+	e.write("}); ")
+
+	var embedded []string
+
+	for i := 0; i < structType.NumFields(); i++ {
+		if structType.Field(i).Embedded() {
+			embedded = append(embedded, strconv.Quote(structType.Field(i).Name()))
+		}
+	}
+
+	if len(embedded) > 0 {
+		e.needsRuntime = true
+		e.write("return go2jsEmbedProxy(__v, [")
+		e.write(strings.Join(embedded, ", "))
+		e.write("]);")
+	} else {
+		e.write("return __v;")
+	}
+
+	e.write(" })()")
 
 	return true, nil
 }
