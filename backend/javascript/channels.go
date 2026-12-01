@@ -96,14 +96,10 @@ func (e *emitter) emitMultiReturnExpr(expr ast.Expr) error {
 		e.needsRuntime = true
 		e.write("go2jsAssertOK(")
 
-		if err := e.emitExpr(assert.X); err != nil {
+		if err := e.emitAssertOKArguments(assert); err != nil {
 			return err
 		}
 
-		e.write(`, "`)
-		e.write(e.typeAssertName(assert.Type))
-		e.write(`", `)
-		e.writeInterfaceMethodSignatures(assert.Type)
 		e.write(")")
 		return nil
 	}
