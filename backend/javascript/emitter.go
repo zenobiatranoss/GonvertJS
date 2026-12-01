@@ -1697,7 +1697,9 @@ func (e *emitter) emitTypeAssertAssignment(stmt *ast.AssignStmt) (bool, error) {
 
 	e.write(`, "`)
 	e.write(e.typeAssertName(assert.Type))
-	e.write(`")`)
+	e.write(`", `)
+	e.writeInterfaceMethodSignatures(assert.Type)
+	e.write(")")
 
 	if assignOnly {
 		e.write(")")
@@ -2805,7 +2807,9 @@ func (e *emitter) emitInlineMultiReturn(stmt *ast.AssignStmt) error {
 
 		e.write(`, "`)
 		e.write(e.typeAssertName(assert.Type))
-		e.write(`")`)
+		e.write(`", `)
+		e.writeInterfaceMethodSignatures(assert.Type)
+		e.write(")")
 
 		if assignOnly {
 			e.write(")")
