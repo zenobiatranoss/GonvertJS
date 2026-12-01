@@ -7529,6 +7529,43 @@ function go2jsZeroBase(value, typeName) {
 	return pointer;
 }
 
+// An unsafe conversion from one struct pointer to another keeps the bytes of
+// the source while changing the names those bytes are read under. The target
+// names are carried with the conversion, so fields are copied by position and
+// the rewritten value is given the type it is now being read as.
+function go2jsReinterpretStruct(typeName, fieldNames, value) {
+	let held = value;
+
+	if (held !== null && held !== undefined && held.__go2js_pointer === true) {
+		held = go2jsDeref(held);
+	}
+
+	if (held === null || held === undefined || typeof held !== "object") {
+		return go2jsNew(held, typeName);
+	}
+
+	const ctor = go2jsTypeNames[typeName];
+	const result = ctor !== undefined && ctor.prototype !== undefined ? Object.create(ctor.prototype) : {};
+	const values = Array.isArray(held.__go2js_struct_fields)
+		? held.__go2js_struct_fields.map(field => held[typeof field === "string" ? field : field.Name])
+		: Object.keys(held).map(key => held[key]);
+
+	for (let i = 0; i < fieldNames.length; i++) {
+		if (fieldNames[i] !== "_") {
+			result[fieldNames[i]] = values[i];
+		}
+	}
+
+	Object.defineProperty(result, "__go2js_type_name", {
+		value: typeName,
+		writable: true,
+		configurable: true,
+		enumerable: false
+	});
+
+	return go2jsNew(result, typeName);
+}
+
 function go2jsNewTypeOf(value) {
 	if (value !== null && value !== undefined && value.__go2js_new_type !== undefined) {
 		return value.__go2js_new_type;
@@ -8413,8 +8450,10 @@ function go2jsEqual(a, b, deep, seen) {
 			return false;
 		}
 
-		const ak = Object.keys(a);
-		const bk = Object.keys(b);
+		// A blank field has no name a program can read, and Go leaves it out of
+		// a struct comparison even though it occupies storage in the struct.
+		const ak = Object.keys(a).filter(key => key !== "_");
+		const bk = Object.keys(b).filter(key => key !== "_");
 
 		if (ak.length !== bk.length) {
 			return false;
