@@ -2962,10 +2962,17 @@ function go2jsURLInvalidHost(host) {
 			return go2jsNameError(new Error("missing ']' in host"), "*url.Error");
 		}
 
+		const addr = text.slice(1, close);
 		const rest = text.slice(close + 1);
 
 		if (rest !== "" && (!rest.startsWith(":") || !/^[0-9]*$/.test(rest.slice(1)))) {
 			return go2jsNameError(new Error("invalid port " + JSON.stringify(rest) + " after host"),
+				"*url.Error");
+		}
+
+		if (!go2jsURLValidIPLiteral(addr)) {
+			return go2jsNameError(
+				new Error("invalid host: ParseAddr(" + JSON.stringify(addr) + "): unable to parse IP"),
 				"*url.Error");
 		}
 	} else {
@@ -2984,6 +2991,111 @@ function go2jsURLInvalidHost(host) {
 	}
 
 	return null;
+}
+
+function go2jsURLValidIPLiteral(addr) {
+	let text = go2jsStringify(addr);
+	const zone = text.indexOf("%25");
+
+	if (zone !== -1) {
+		text = text.slice(0, zone);
+	} else {
+		const pct = text.indexOf("%");
+		if (pct !== -1) {
+			text = text.slice(0, pct);
+		}
+	}
+
+	if (text === "") {
+		return false;
+	}
+
+	try {
+		// Use the platform URL parser as a strict IP-literal validator.
+		new URL("http://[" + text + "]/");
+		return true;
+	} catch (_) {}
+
+	// Fallback for environments without URL constructor support.
+	return go2jsURLValidIPLiteralFallback(text);
+}
+
+function go2jsURLValidIPLiteralFallback(text) {
+	// IPv4-mapped or plain IPv6 literal validation.
+	if (text.indexOf(".") !== -1) {
+		const lastColon = text.lastIndexOf(":");
+		if (lastColon === -1) {
+			return false;
+		}
+		const head = text.slice(0, lastColon + 1);
+		const tail = text.slice(lastColon + 1);
+		const parts = tail.split(".");
+		if (parts.length !== 4) {
+			return false;
+		}
+		for (let i = 0; i < parts.length; i++) {
+			if (!/^[0-9]+$/.test(parts[i])) {
+				return false;
+			}
+			const n = Number(parts[i]);
+			if (n < 0 || n > 255 || String(n) !== String(Number(parts[i]))) {
+				// allow leading zeros? Go's netip.ParseAddr is strict; keep simple
+			}
+			if (n < 0 || n > 255) {
+				return false;
+			}
+		}
+		return go2jsURLValidIPv6(head + "0:0");
+	}
+	return go2jsURLValidIPv6(text);
+}
+
+function go2jsURLValidIPv6(text) {
+	if (text === "") {
+		return false;
+	}
+	if (text.indexOf(":::") !== -1) {
+		return false;
+	}
+	const double = text.indexOf("::");
+	if (double !== -1 && text.indexOf("::", double + 1) !== -1) {
+		return false;
+	}
+	const parts = text.split("::");
+	let groups = [];
+	if (parts.length === 1) {
+		groups = text.split(":");
+		if (groups.length !== 8) {
+			return false;
+		}
+	} else if (parts.length === 2) {
+		const left = parts[0] === "" ? [] : parts[0].split(":");
+		const right = parts[1] === "" ? [] : parts[1].split(":");
+		if (left.length + right.length >= 8) {
+			return false;
+		}
+		for (let i = 0; i < left.length; i++) {
+			groups.push(left[i]);
+		}
+		for (let i = 0; i < 8 - left.length - right.length; i++) {
+			groups.push("0");
+		}
+		for (let i = 0; i < right.length; i++) {
+			groups.push(right[i]);
+		}
+	} else {
+		return false;
+	}
+	if (groups.length !== 8) {
+		return false;
+	}
+	for (let i = 0; i < groups.length; i++) {
+		const g = groups[i];
+		if (g === "" || g.length > 4 || !/^[0-9A-Fa-f]+$/.test(g)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 function go2jsURLParse(value) {
