@@ -131,7 +131,14 @@ function go2jsSourcePlace(line) {
 		return null;
 	}
 
-	const match = /^(.*):(\d+):\d+$/.exec(written);
+	// The position is written as file:line:column or file:line. Match the
+	// three-part form first so a filename that is already a file:line pair is
+	// not read as the file.
+	let match = /^(.*):(\d+):(\d+)$/.exec(written);
+
+	if (match === null) {
+		match = /^(.*):(\d+)$/.exec(written);
+	}
 
 	if (match === null) {
 		return null;
