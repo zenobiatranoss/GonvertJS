@@ -1,5 +1,7 @@
 package lowering
 
+import "fmt"
+
 // Context carries state shared by lowering passes.
 type Context struct {
 	PackageName string
@@ -13,5 +15,5 @@ func (c *Context) NextTemp(prefix string) string {
 	if prefix == "" {
 		prefix = "tmp"
 	}
-	return prefix
+	return fmt.Sprintf("%s%d", prefix, c.TempCounter)
 }
