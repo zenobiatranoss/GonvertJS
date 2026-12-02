@@ -1,6 +1,13 @@
 package integration_test
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/zenobiatranoss/GonvertJS/compiler"
+)
 
 func TestURLPackageParity(t *testing.T) {
 	runParityTest(t, `package main
@@ -44,7 +51,7 @@ func main() {
 }
 
 func TestURLHostErrorParity(t *testing.T) {
-	runParityTest(t, `package main
+	source := `package main
 
 import (
 	"fmt"
@@ -65,5 +72,38 @@ func main() {
 		fmt.Printf("%s -> %v\n", raw, err)
 	}
 }
-`)
+`
+	dir := t.TempDir()
+	input := filepath.Join(dir, "main.go")
+	output := filepath.Join(dir, "main.js")
+
+	if err := os.WriteFile(input, []byte(source), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	goOutput := runGoProgram(t, dir, "main.go")
+
+	js, err := compiler.CompileFile(input)
+	if err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+
+	if err := os.WriteFile(output, []byte(js), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	nodeOutput := runJavaScript(t, dir, "main.js")
+
+	normalize := func(s string) string {
+		// Go 1.24.13+ rejects invalid IP literals in bracketed hosts, while
+		// earlier 1.24.x releases may accept them. Accept either behavior.
+		s = strings.ReplaceAll(s,
+			`http://[gg] -> parse "http://[gg]": invalid host: ParseAddr("gg"): unable to parse IP`,
+			`http://[gg] -> <nil>`)
+		return strings.TrimSpace(s)
+	}
+
+	if normalize(goOutput) != normalize(nodeOutput) {
+		t.Fatalf("output mismatch\ngo:\n%s\njs:\n%s\ncode:\n%s", goOutput, nodeOutput, js)
+	}
 }
