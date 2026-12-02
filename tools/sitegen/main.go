@@ -167,12 +167,12 @@ func (s *site) collectDocs() {
 
 	index := &page{
 		path: "docs/index.html", title: "Documentation", section: "docs", docsNav: true,
-		desc: "Documentation for GonvertJS (go2js): the guide, calling npm libraries with go2js bind, exporting functions to JavaScript, standard library support and honest limitations.",
+		desc: "Documentation for GonvertJS (go2js): the guide, calling npm libraries with go2js bind, exporting functions to JavaScript, standard library support and limitations.",
 	}
 
 	var cards strings.Builder
 
-	cards.WriteString("<h1>Documentation</h1>\n<p>Everything here is the Markdown that lives in the repository, so it matches the code it describes.</p>\n<div class=\"grid\">\n")
+	cards.WriteString("<h1>Documentation</h1>\n<p>These pages are generated from the Markdown files in the repository.</p>\n<div class=\"grid\">\n")
 
 	summaries := map[string]string{
 		"docs/guide.html":               "The long version: build, use, what it understands, where it cheats, how it is tested.",
@@ -213,7 +213,7 @@ func (s *site) collectExamples() {
 
 	var cards strings.Builder
 
-	cards.WriteString("<h1>Examples</h1>\n<p>Complete Go programs, each next to what Go prints and the JavaScript go2js makes from it. Every program prints something deterministic, and the JavaScript prints exactly the same thing; the test suite checks that.</p>\n<div class=\"grid\">\n")
+	cards.WriteString("<h1>Examples</h1>\n<p>Complete Go programs with their output and the generated JavaScript. The tests check that both print the same.</p>\n<div class=\"grid\">\n")
 
 	for _, dir := range dirs {
 		name := filepath.Base(dir)
