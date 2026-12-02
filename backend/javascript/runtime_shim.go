@@ -76,7 +76,10 @@ func runtimeShimRuntimeSource() string {
 let go2jsCallerFrames = [];
 
 function go2jsRuntimeCallers(skip, programCounters) {
-	const frames = go2jsProgramFrames(skip);
+	// Callers counts the frame of Callers itself at zero, so the frame of the
+	// caller is one past the skip, while Caller counts the frame of its caller
+	// at zero.
+	const frames = go2jsProgramFrames(skip - 1);
 
 	go2jsCallerFrames = frames;
 
@@ -86,8 +89,10 @@ function go2jsRuntimeCallers(skip, programCounters) {
 
 	const count = Math.min(frames.length, go2jsSliceLen(programCounters));
 
+	// A program counter of zero names no function, so the counters start at
+	// one. That keeps the first frame off the value runtime.FuncForPC refuses.
 	for (let i = 0; i < count; i++) {
-		programCounters[i] = i;
+		programCounters[i] = i + 1;
 	}
 
 	return count;
@@ -106,7 +111,7 @@ function go2jsRuntimeCallersFrames(programCounters) {
 				return [go2jsRuntimeZeroFrame(), false];
 			}
 
-			const frame = go2jsCallerFrames[programCounters[at]];
+			const frame = programCounters[at] > 0 ? go2jsCallerFrames[programCounters[at] - 1] : undefined;
 			const pc = programCounters[at];
 
 			at++;
@@ -128,18 +133,31 @@ function go2jsRuntimeCaller(skip) {
 		return [0, "", 0, false];
 	}
 
-	return [0, frame.file, frame.line, true];
+	// The counter names the frame this call stands on rather than nothing, so
+	// that a caller handing it to runtime.FuncForPC reads a name back. The
+	// counters are one based, which leaves zero naming no function at all.
+	go2jsCallerFrames = frames;
+
+	return [1, frame.file, frame.line, true];
 }
 
-// go2jsProgramFrames is the frames of the program the caller of runtime.Callers
-// stands on, with the frame of the caller itself first. A program counter is
-// counted from the call itself in Go, so the frame of the call is left out by
-// the same step that names the frame of its caller.
+// go2jsProgramFrames is the frames of the program the caller of runtime.Caller
+// stands on, with the frame of the caller itself at zero. The runtime's own
+// frames are left out, so a step of one names the caller of the caller, which
+// is what Caller asks for.
 function go2jsProgramFrames(skip) {
 	const frames = go2jsGoFrames();
-	const from = typeof skip === "number" && skip > 0 ? skip - 1 : 0;
+	const from = typeof skip === "number" && skip > 0 ? Math.trunc(skip) : 0;
+	const current = frames.slice(from);
 
-	return frames.slice(from);
+	// A deferred call stands on the frames of the panic it runs under, which
+	// are no longer on the JavaScript stack, so they follow the frames it does
+	// stand on while its defers run.
+	if (go2jsDeferPanicActive && go2jsRecoverHook !== null && go2jsRecoverPanicFrames !== null) {
+		return current.concat(go2jsRecoverPanicFrames);
+	}
+
+	return current;
 }
 
 // go2jsRuntimeFrame is one frame written the way runtime.Frame writes it, with
@@ -286,10 +304,25 @@ function go2jsIsGoexit(thrown) {
 // runtime.Callers stands for, and is nothing when the counter is not one of
 // them.
 function go2jsRuntimeFuncForPC(programCounter) {
-	const frame = go2jsCallerFrames[programCounter];
+	// A counter handed out for a function value names that function directly,
+	// while one from runtime.Callers names a frame of the last call.
+	const named = go2jsFunctionNamesByPC.get(programCounter);
+
+	if (named !== undefined) {
+		return go2jsRuntimeFunc(named);
+	}
+
+	// A counter of zero names nothing at all, which Go reports as the absent
+	// Func. A counter past the last frame names no function either, but it is a
+	// counter a program may still hold, so it answers with an empty name.
+	if (programCounter <= 0) {
+		return null;
+	}
+
+	const frame = go2jsCallerFrames[programCounter - 1];
 
 	if (frame === undefined) {
-		return null;
+		return go2jsRuntimeFunc("");
 	}
 
 	return go2jsRuntimeFunc(frame.name);

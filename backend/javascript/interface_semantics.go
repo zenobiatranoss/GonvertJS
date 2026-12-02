@@ -44,13 +44,17 @@ func (e *emitter) isAggregateComparison(expr *ast.BinaryExpr) bool {
 	return e.isAggregateType(e.analyzedType(expr.X)) || e.isAggregateType(e.analyzedType(expr.Y))
 }
 
-// emitComparisonOperand boxes defined basic types when the other operand of an
+// emitComparisonOperand boxes a concrete value when the other operand of an
 // interface comparison is an interface, so both sides carry the same runtime
-// type identity that Go's == operator compares.
+// type identity that Go's == operator compares. A nil pointer is the case that
+// needs it most: once it stands in an interface it is no longer nil, and only
+// the box says so.
 func (e *emitter) emitComparisonOperand(expr, other ast.Expr) error {
 	if e.analysis != nil && expr != nil && other != nil {
-		if _, ok := namedBasicTypeName(e.analyzedType(expr)); ok && isInterfaceTarget(e.analyzedType(other)) {
-			return e.emitInterfaceValue(expr, e.analyzedType(other))
+		otherType := e.analyzedType(other)
+
+		if isInterfaceTarget(otherType) && !e.isInterfaceExpr(expr) {
+			return e.emitInterfaceValue(expr, otherType)
 		}
 	}
 

@@ -213,6 +213,13 @@ func (e *emitter) callFormFor(fun ast.Expr) callForm {
 		}
 
 		if selection := e.selectionOf(target); selection != nil {
+			// A method expression is written as a generator of its own, so
+			// calling one hands the turn to it however the method behind it was
+			// declared.
+			if selection.Kind() == gotypesstd.MethodExpr {
+				return callYield
+			}
+
 			if e.programFunction(selection.Obj()) {
 				return callYield
 			}

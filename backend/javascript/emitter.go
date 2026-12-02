@@ -2445,16 +2445,22 @@ func (e *emitter) emitSwitchClauses(s *ast.SwitchStmt) error {
 	// taken once, before the clauses.
 	interfaceTag := ""
 	aggregateTag := false
+	nilValueTag := false
 
 	if s.Tag != nil && e.analysis != nil {
 		if tagType := e.analysis.TypeOf(s.Tag); tagType != nil {
 			_, isInterface := tagType.Underlying().(*gotypesstd.Interface)
 			_, isArray := tagType.Underlying().(*gotypesstd.Array)
 			_, isStruct := tagType.Underlying().(*gotypesstd.Struct)
+			_, isSlice := tagType.Underlying().(*gotypesstd.Slice)
+			_, isMap := tagType.Underlying().(*gotypesstd.Map)
 
 			// An array or a struct is compared by what it holds as well, which
-			// is not what === says of two of them.
-			aggregateTag = isArray || isStruct
+			// is not what === says of two of them. A slice or a map is only
+			// ever compared with nil, and a nil one is kept as a value of its
+			// own rather than as nothing.
+			aggregateTag = isArray || isStruct || isSlice || isMap
+			nilValueTag = isSlice || isMap
 
 			if (isInterface && !e.switchTagIsErrorOnly(s)) || aggregateTag {
 				e.tempCounter++
@@ -2519,17 +2525,26 @@ func (e *emitter) emitSwitchClauses(s *ast.SwitchStmt) error {
 
 				if interfaceTag != "" {
 					e.needsRuntime = true
-					e.write("go2jsEqual(" + interfaceTag + ", ")
 
-					if aggregateTag {
-						if err := e.emitExpr(expr); err != nil {
+					// A slice or a map only ever compares with nil, and a nil
+					// one is a value of its own rather than nothing, so the
+					// case asks whether the tag is nil rather than comparing
+					// it by identity.
+					if nilValueTag && isNilLiteral(expr) {
+						e.write("go2jsIsNil(" + interfaceTag + ")")
+					} else {
+						e.write("go2jsEqual(" + interfaceTag + ", ")
+
+						if aggregateTag {
+							if err := e.emitExpr(expr); err != nil {
+								return err
+							}
+						} else if err := e.emitInterfaceValue(expr, e.analysis.TypeOf(s.Tag)); err != nil {
 							return err
 						}
-					} else if err := e.emitInterfaceValue(expr, e.analysis.TypeOf(s.Tag)); err != nil {
-						return err
-					}
 
-					e.write(")")
+						e.write(")")
+					}
 				} else if s.Tag == nil && e.caseIsInterface(expr) {
 					// A switch with no tag is a switch on true, and a case that
 					// holds a value of an interface type is that value compared

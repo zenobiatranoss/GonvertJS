@@ -723,7 +723,18 @@ function go2jsSliceToArrayPointer(value, length) {
 
 	const view = state === null ? null : go2jsSliceView(state.data, state.offset, want, want);
 
-	return go2jsPtr(() => view);
+	return go2jsPtr(
+		() => view,
+		next => {
+			if (state === null || next === null || next === undefined) {
+				return;
+			}
+
+			for (let index = 0; index < want; index++) {
+				state.data[state.offset + index] = go2jsStructFieldCopy(next[index]);
+			}
+		}
+	);
 }
 
 function go2jsSliceToArray(value, length) {
