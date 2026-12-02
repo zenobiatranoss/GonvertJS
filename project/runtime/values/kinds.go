@@ -1,6 +1,6 @@
 package values
 
-// AllKinds returns known runtime value kinds.
-func AllKinds() []Kind {
+// Kinds returns known value kinds.
+func Kinds() []Kind {
 	return []Kind{KindBool, KindNumber, KindString, KindObject, KindArray, KindFunction, KindInterface, KindPointer}
 }

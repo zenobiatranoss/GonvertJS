@@ -1,11 +1,14 @@
 package emitters
 
-// Common emitter kinds.
+// Common node kind constants.
 const (
 	KindFuncDecl = "func_decl"
-	KindCallExpr = "call_expr"
-	KindAssign   = "assign"
 	KindIf       = "if"
 	KindFor      = "for"
 	KindSwitch   = "switch"
 )
+
+// CommonKinds returns common node kinds.
+func CommonKinds() []string {
+	return []string{KindFuncDecl, KindIf, KindFor, KindSwitch}
+}

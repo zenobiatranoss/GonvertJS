@@ -2,8 +2,8 @@ package values
 
 import "testing"
 
-func TestAllKinds(t *testing.T) {
-	if len(AllKinds()) == 0 {
-		t.Fatal("empty")
+func TestKinds(t *testing.T) {
+	if len(Kinds()) < 5 {
+		t.Fatal(Kinds())
 	}
 }
