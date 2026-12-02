@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	gotypesstd "go/types"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -87,8 +88,26 @@ func (e *emitter) positionOf(node ast.Node) string {
 	}
 
 	position := e.semantic.Position(node.Pos())
+
+	// A line directive that gives a relative filename is resolved against the
+	// source file directory by go/token. Strip that prefix so the name reported
+	// to the runtime matches the name written in the directive.
+	if e.semantic.FileSet != nil && position.Filename != "" {
+		unadjusted := e.semantic.FileSet.PositionFor(node.Pos(), false)
+		if unadjusted.Filename != "" {
+			dir := filepath.Dir(unadjusted.Filename)
+			prefix := dir + string(filepath.Separator)
+			if strings.HasPrefix(position.Filename, prefix) {
+				position.Filename = strings.TrimPrefix(position.Filename, prefix)
+			}
+		}
+	}
+
+	// A line directive that names no file leaves the filename empty, which the
+	// compiler writes as ?? and the test asks for. The position still names a
+	// line, so it is kept.
 	if position.Filename == "" {
-		return ""
+		position.Filename = "??"
 	}
 
 	return position.String()
