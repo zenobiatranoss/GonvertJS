@@ -1,6 +1,10 @@
 package packages
 
-// CorePackageNames lists core stdlib package names commonly referenced.
-var CorePackageNames = []string{
-	"bytes", "context", "encoding/json", "errors", "fmt", "io", "math", "net/http", "os", "reflect", "regexp", "sort", "strconv", "strings", "sync", "time",
+// Names returns package names from statuses.
+func Names(items []PackageStatus) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		out = append(out, item.Name)
+	}
+	return out
 }
