@@ -3228,7 +3228,16 @@ function go2jsReflectValueAddr(receiver) {
 // built by a translation is a number it keeps for the life of the value, the
 // same way it prints a pointer.
 function go2jsReflectValuePointer(receiver) {
-	return go2jsPointerAddress(go2jsReflectRead(receiver));
+	const value = go2jsReflectRead(receiver);
+
+	// A function does not stand in memory the way a value does, so the program
+	// counter it reports is the stable number the runtime gave the function
+	// value itself, which is what runtime.FuncForPC reads back.
+	if (typeof value === "function") {
+		return go2jsFunctionPC(value);
+	}
+
+	return go2jsPointerAddress(value);
 }
 
 // go2jsReflectInvoke calls a reflect.Value or reflect.Type method, which lives
