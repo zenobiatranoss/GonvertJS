@@ -1,7 +1,7 @@
 package javascript
 
 func runtimeSource() string {
-	return `
+	return /* js */ `
 const go2jsNativeMap = globalThis.Map;
 const go2jsNativeSet = globalThis.Set;
 const go2jsNativeDate = globalThis.Date;
@@ -1362,6 +1362,19 @@ function go2jsTimeValue(date) {
             return next;
         }
     };
+
+    // A moment is a value of a type of the standard library that the runtime
+    // builds out of an object rather than out of a class, so the name it is
+    // known by is kept on it. A verb asking for its type, a type switch naming
+    // time.Time, and reflect all read that name instead of seeing a plain
+    // object. The name is kept out of the fields the object holds, because it
+    // says what the value is rather than something the value carries.
+    Object.defineProperty(self, "__go2js_type", {
+        value: "time.Time",
+        writable: true,
+        configurable: true,
+        enumerable: false
+    });
 
     return self;
 }
@@ -7444,7 +7457,37 @@ function go2jsLookupMember(target, name) {
 	}
 
 	if (target.__go2js_pointer === true) {
-		return go2jsLookupMember(target[go2jsPointerGet](), name);
+		const pointed = target[go2jsPointerGet]();
+		const member = go2jsLookupMember(pointed, name);
+
+		if (member !== undefined) {
+			return member;
+		}
+
+		// A named scalar is an ordinary JavaScript value and has nowhere to
+		// carry a method, so the method of a pointer to one is kept in the
+		// method table under the name of the type it points at. The pointer
+		// itself is the receiver, because a pointer method receives a pointer.
+		if (typeof pointed !== "object" && typeof pointed !== "function") {
+			const declared = typeof target.__go2js_new_type === "string" ? target.__go2js_new_type : "";
+			const base = declared.startsWith("*") ? declared.slice(1) : declared;
+			const short = base.slice(base.lastIndexOf(".") + 1);
+			const names = declared === "" ? [] : [declared, "*" + declared, base];
+
+			if (short !== "" && short !== base) {
+				names.push(short, "*" + short);
+			}
+
+			for (const typeName of names) {
+				const fn = go2jsMethodTable[typeName + "." + name];
+
+				if (typeof fn === "function") {
+					return function(...args) { return go2jsCallNow(fn, null, [target, ...args]); };
+				}
+			}
+		}
+
+		return undefined;
 	}
 
 	if (target.__go2js_interface === true) {
@@ -7459,6 +7502,20 @@ function go2jsLookupMember(target, name) {
 		}
 
 		return go2jsLookupMember(target.value, name);
+	}
+
+	// A scalar of a named type has nowhere on itself to carry the methods the
+	// type declares, so they are kept in the table under the name the box
+	// carries. The receiver is the value the box holds, because a value method
+	// receives the value rather than the box around it.
+	if (target.__go2js_typed === true && typeof target.type === "string") {
+		for (const candidate of go2jsTypeNameCandidates(target.type)) {
+			const fn = go2jsMethodTable[candidate + "." + name];
+
+			if (typeof fn === "function") {
+				return function(...args) { return go2jsCallNow(fn, null, [target.value, ...args]); };
+			}
+		}
 	}
 
 	const value = target[name];
@@ -8110,6 +8167,57 @@ function go2jsRegisterValueMethods(name, methods) {
 	if (typeof name === "string" && name !== "" && Array.isArray(methods)) {
 		go2jsValueMethodSets[name] = methods;
 	}
+}
+
+// go2jsRegisterNamedMethods records the method set of a named type that has no
+// class of its own, such as a named scalar, slice or map. Its methods live in
+// the method table keyed by the name of the type, so reflect needs the method
+// set beside that name to answer whether the type implements an interface.
+function go2jsRegisterNamedMethods(name, methods, valueMethods, kind, pkgPath) {
+	if (typeof name !== "string" || name === "") {
+		return;
+	}
+
+	if (Array.isArray(methods)) {
+		go2jsMethodSets[name] = methods;
+	}
+
+	if (Array.isArray(valueMethods)) {
+		go2jsValueMethodSets[name] = valueMethods;
+	}
+
+	if (typeof kind === "string" && kind !== "") {
+		go2jsTypeKinds[name] = kind;
+	}
+
+	if (typeof pkgPath === "string" && pkgPath !== "") {
+		go2jsTypePkgPaths[name] = pkgPath;
+	}
+}
+
+// go2jsCanonicalNamedTypeName gives a named type the name it was registered
+// under. A field may spell a type with the package it was imported from, while
+// the methods were registered under the package the type was declared in, and
+// the two names have to come out the same before a value can be asked about
+// the type it is.
+function go2jsCanonicalNamedTypeName(name) {
+	if (typeof name !== "string" || name === "") {
+		return name;
+	}
+
+	if (go2jsMethodSets[name] !== undefined || go2jsValueMethodSets[name] !== undefined) {
+		return name;
+	}
+
+	const short = name.slice(name.lastIndexOf(".") + 1);
+
+	for (const registered of Object.keys(go2jsMethodSets)) {
+		if (registered.slice(registered.lastIndexOf(".") + 1) === short) {
+			return registered;
+		}
+	}
+
+	return name;
 }
 
 function go2jsRegisterTypeName(constructor, name, methods, fields, kind, pkgPath) {
@@ -9608,6 +9716,9 @@ function go2jsMethodSignatureKeys(value, name) {
 	if (value !== null && value !== undefined && typeof value === "object") {
 		if (value.__go2js_interface === true) {
 			typeName = typeof value.type === "string" ? value.type : "";
+			target = value.value;
+		} else if (value.__go2js_typed === true) {
+			typeName = typeof value.type === "string" ? go2jsCanonicalNamedTypeName(value.type) : "";
 			target = value.value;
 		} else if (value.__go2js_typed_nil === true) {
 			typeName = typeof value.__go2js_type_name === "string" ? value.__go2js_type_name : "";

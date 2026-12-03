@@ -892,7 +892,7 @@ func (e *emitter) emitInterfaceCall(call *ast.CallExpr, sel *ast.SelectorExpr) e
 
 func (e *emitter) typeAssertName(expr ast.Expr) string {
 	if name := goTypeNameFromExpr(expr); name != "" {
-		return name
+		return e.resolvedTypeNameFromExpr(expr, name)
 	}
 
 	return normalizeGoTypeName(e.analyzedType(expr))
