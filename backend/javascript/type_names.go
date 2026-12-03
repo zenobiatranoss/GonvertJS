@@ -60,6 +60,51 @@ func goTypeName(t gotypes.Type) string {
 	}
 }
 
+// typeContainsAlias reports whether a type is or holds an alias. An alias is
+// the type it stands for, so a name written with one has to be checked in a
+// switch or an assertion under the name of the type behind it. The same goes
+// for a type built around an alias, such as a pointer to one.
+func typeContainsAlias(t gotypes.Type) bool {
+	switch value := t.(type) {
+	case *gotypes.Alias:
+		return true
+	case *gotypes.Pointer:
+		return typeContainsAlias(value.Elem())
+	case *gotypes.Slice:
+		return typeContainsAlias(value.Elem())
+	case *gotypes.Array:
+		return typeContainsAlias(value.Elem())
+	case *gotypes.Map:
+		return typeContainsAlias(value.Key()) || typeContainsAlias(value.Elem())
+	case *gotypes.Chan:
+		return typeContainsAlias(value.Elem())
+	}
+
+	return false
+}
+
+// resolvedTypeNameFromExpr gives the name a type expression is checked under,
+// following an alias to the type it stands for when the expression names one.
+// What was written is kept for anything that is not an alias, since a name a
+// program declares is the name it asks about.
+func (e *emitter) resolvedTypeNameFromExpr(expr ast.Expr, written string) string {
+	if e == nil || e.analysis == nil || written == "" {
+		return written
+	}
+
+	t := e.analyzedType(expr)
+
+	if !typeContainsAlias(t) {
+		return written
+	}
+
+	if name := goTypeName(t); name != "" {
+		return name
+	}
+
+	return written
+}
+
 // goFuncTypeName renders a function type the way fmt's %T verb does, which is
 // the signature with its parameter and result types but never their names:
 // func(int, string) (bool, error). A single unnamed result carries no
