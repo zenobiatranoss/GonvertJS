@@ -347,7 +347,7 @@ func (p *project) emitNamespace(pkg *projectPackage) (string, error) {
 
 	out.WriteString("\nreturn {")
 
-	names := exportedNames(pkg.pkg)
+	names := exportedNames(pkg.pkg, pkg.analysis)
 	sort.Strings(names)
 
 	if len(names) > 0 {
@@ -713,7 +713,7 @@ func (p *project) dotImportNames(path string) ([]string, error) {
 		return nil, err
 	}
 
-	names := exportedNames(loaded.pkg)
+	names := exportedNames(loaded.pkg, loaded.analysis)
 	sort.Strings(names)
 	return names, nil
 }
@@ -870,7 +870,7 @@ func modulePathForDir(root, module, dir string) (string, error) {
 	return module + "/" + filepath.ToSlash(rel), nil
 }
 
-func exportedNames(pkg *Package) []string {
+func exportedNames(pkg *Package, analysis *Analysis) []string {
 	seen := make(map[string]bool)
 	names := make([]string, 0)
 
@@ -890,7 +890,7 @@ func exportedNames(pkg *Package) []string {
 				for _, spec := range d.Specs {
 					switch s := spec.(type) {
 					case *ast.TypeSpec:
-						if d.Tok == token.TYPE && emitsRuntimeValue(s) && s.Name != nil &&
+						if d.Tok == token.TYPE && (emitsRuntimeValue(s) || emitsAliasRuntimeValue(s, analysis)) && s.Name != nil &&
 							ast.IsExported(s.Name.Name) && !seen[s.Name.Name] {
 							seen[s.Name.Name] = true
 							names = append(names, s.Name.Name)
@@ -1293,6 +1293,45 @@ func emitsRuntimeValue(spec *ast.TypeSpec) bool {
 		return true
 	case *ast.InterfaceType:
 		return declared.Methods != nil && len(declared.Methods.List) > 0
+	}
+
+	return false
+}
+
+// emitsAliasRuntimeValue reports whether a type alias is written as a binding to
+// a class of the runtime, which is what another package reaches it by. Only a
+// name can be bound, and only a named type of a struct or interface is written
+// as a class; an alias of a scalar or of an anonymous shape is not.
+func emitsAliasRuntimeValue(spec *ast.TypeSpec, analysis *Analysis) bool {
+	if spec == nil || !spec.Assign.IsValid() || analysis == nil || analysis.Types == nil {
+		return false
+	}
+
+	switch spec.Type.(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return false
+	}
+
+	object := analysis.Types.Defs[spec.Name]
+
+	name, ok := object.(*types.TypeName)
+
+	if !ok {
+		return false
+	}
+
+	named, ok := types.Unalias(name.Type()).(*types.Named)
+
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+
+	switch underlying := named.Underlying().(type) {
+	case *types.Struct:
+		return true
+	case *types.Interface:
+		return underlying.IsMethodSet()
 	}
 
 	return false

@@ -234,7 +234,7 @@ func (e *emitter) typeSwitchCaseName(expr ast.Expr) (string, error) {
 		return "nil", nil
 	}
 
-	name := e.typeSwitchExprName(expr)
+	name := e.resolvedTypeNameFromExpr(expr, e.typeSwitchExprName(expr))
 	if name == "" && e.analysis != nil {
 		// A type spelled with something the names above do not cover, such as
 		// a function, a channel, an array or a struct, is named the way the
