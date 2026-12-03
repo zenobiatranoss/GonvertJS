@@ -8,6 +8,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- Fixed a regression that broke `github.com/spf13/pflag`: a pointer receiver of a named scalar type converted to another pointer type (`(*time.Duration)(d)`) was dereferenced twice, and a pointer to such a type printed as an address instead of through its `String` method.
+
 - Methods of generic types keep their type arguments on the instance. Struct receivers, named scalar receivers, named maps and slices, pointer receivers, method values, method expressions, deferred bodies, `%T` and `%#v` now agree with Go.
 - The generated support report is refreshed and CI checks it on every push and PR, so the documented surface cannot drift from the runtime registry.
 - `github.com/spf13/cobra` builds a command tree, parses flags and prints help and errors like Go. For it: a parameter of a function literal inside a method that is named like the receiver is its own variable, and the methods of a package that is only reached through another import are called as the generators they are.
