@@ -966,23 +966,31 @@ func (e *emitter) emitTypeNameRegistration(typeIdent *ast.Ident, declared *ast.S
 	methods := reflectMethodNames(typeName.Type())
 	fields := structFieldDescriptors(typeName.Type(), declared)
 
-	if len(methods) > 0 || len(fields) > 0 {
-		e.write(", ")
-		e.write(quoteList(methods))
+	pkgPath := ""
+	if pkg := typeName.Pkg(); pkg != nil {
+		pkgPath = pkg.Path()
 	}
 
+	e.write(", ")
+	e.write(quoteList(methods))
+	e.write(", ")
 	if len(fields) > 0 {
-		e.write(", ")
 		e.write(quoteFieldDescriptors(fields))
+	} else {
+		e.write("[]")
 	}
 
 	// The kind of the type goes with the name as well, because reflect is told
 	// the name of a type on a value that reached it through an interface, and a
 	// name on its own says nothing about what kind of type it names.
-	if kind, err := reflectKindName(typeName.Type()); err == nil {
-		e.write(", ")
-		e.write(strconv.Quote(kind))
+	kind := ""
+	if k, err := reflectKindName(typeName.Type()); err == nil {
+		kind = k
 	}
+	e.write(", ")
+	e.write(strconv.Quote(kind))
+	e.write(", ")
+	e.write(strconv.Quote(pkgPath))
 
 	e.write(");")
 	e.newline()
@@ -1049,6 +1057,7 @@ func structFieldNames(t gotypesstd.Type) []string {
 // type of a field are what a program such as an encoder keys off.
 type structFieldDescriptor struct {
 	Name      string
+	JSName    string
 	Tag       string
 	PkgPath   string
 	Anonymous bool
@@ -1097,11 +1106,22 @@ func structFieldDescriptors(t gotypesstd.Type, declared *ast.StructType) []struc
 			kind = strings.Trim(kind, `"`)
 		}
 
+		tag, tagged := tags[name]
+		if !tagged {
+			tag = tags[go2jsFieldName(name)]
+		}
+
+		embedded, isEmbedded := anonymous[name]
+		if !isEmbedded {
+			embedded = anonymous[go2jsFieldName(name)]
+		}
+
 		descriptors = append(descriptors, structFieldDescriptor{
 			Name:      name,
-			Tag:       tags[name],
+			JSName:    go2jsFieldName(name),
+			Tag:       tag,
 			PkgPath:   pkgPath,
-			Anonymous: anonymous[name],
+			Anonymous: embedded,
 			Type:      field.Type().String(),
 			Kind:      kind,
 			Fields:    anonymousStructFields(field.Type()),
@@ -1139,6 +1159,7 @@ func anonymousStructFields(t gotypesstd.Type) string {
 
 		descriptors = append(descriptors, structFieldDescriptor{
 			Name:      field.Name(),
+			JSName:    go2jsFieldName(field.Name()),
 			Tag:       strconv.Quote(structure.Tag(index)),
 			PkgPath:   pkgPath,
 			Anonymous: field.Embedded(),
@@ -1201,6 +1222,7 @@ func quoteFieldDescriptors(descriptors []structFieldDescriptor) string {
 
 	for _, descriptor := range descriptors {
 		parts = append(parts, "{Name: "+strconv.Quote(descriptor.Name)+
+			", JSName: "+strconv.Quote(descriptor.JSName)+
 			", Tag: "+strconv.Quote(structTagText(descriptor.Tag))+
 			", PkgPath: "+strconv.Quote(descriptor.PkgPath)+
 			", Anonymous: "+strconv.FormatBool(descriptor.Anonymous)+
@@ -1211,9 +1233,21 @@ func quoteFieldDescriptors(descriptors []structFieldDescriptor) string {
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-func (e *emitter) emitStructFieldStringers(typeName string, structType *ast.StructType) error {
-	if structType == nil || structType.Fields == nil || e.analysis == nil {
+func (e *emitter) emitStructFieldStringers(typeIdent *ast.Ident, structType *ast.StructType) error {
+	if typeIdent == nil || structType == nil || structType.Fields == nil || e.analysis == nil || e.semantic == nil {
 		return nil
+	}
+
+	typeObject, ok := e.semantic.Object(typeIdent).(*gotypesstd.TypeName)
+	if !ok {
+		return nil
+	}
+
+	typeName := typeObject.Name()
+	if pkg := typeObject.Pkg(); pkg != nil && pkg.Name() != "" {
+		// The package is part of the name, because two packages may declare a
+		// type of the same name and only the full spelling tells them apart.
+		typeName = pkg.Name() + "." + typeName
 	}
 	type entry struct {
 		field  string
@@ -1380,6 +1414,10 @@ func (e *emitter) needsAddressedReceiver(selector *ast.SelectorExpr, method *got
 	}
 
 	if _, ok := signature.Recv().Type().(*gotypesstd.Pointer); !ok {
+		return false
+	}
+
+	if _, ok := e.analyzedType(selector.X).(*gotypesstd.Pointer); ok {
 		return false
 	}
 

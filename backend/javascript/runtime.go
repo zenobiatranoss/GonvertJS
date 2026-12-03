@@ -4049,11 +4049,11 @@ function go2jsJSONFieldCandidates(value, depth, seen) {
 
     const name = go2jsTypeNamesByConstructor.get(value.constructor);
 
-    if (name === undefined || go2jsTypeKinds[name] !== "struct") {
-        return null;
-    }
-
-    const descriptors = go2jsStructFields[name];
+    // A struct written out in place has no class to name it, so the fields it
+    // was declared with travel on the value itself.
+    const descriptors = name !== undefined && go2jsTypeKinds[name] === "struct"
+        ? go2jsStructFields[name]
+        : value.__go2js_struct_fields;
 
     if (!Array.isArray(descriptors)) {
         return null;
@@ -4083,10 +4083,10 @@ function go2jsJSONFieldCandidates(value, depth, seen) {
         }
 
         if (descriptor.Anonymous === true && tag.named === false) {
-            const inner = go2jsJSONFieldCandidates(value[descriptor.Name], depth + 1, seen);
+            const inner = go2jsJSONFieldCandidates(value[go2jsFieldKey(descriptor)], depth + 1, seen);
 
             if (inner !== null) {
-                seen.delete(value[descriptor.Name]);
+                seen.delete(value[go2jsFieldKey(descriptor)]);
 
                 for (const candidate of inner) {
                     candidates.push(candidate);
@@ -7759,11 +7759,103 @@ function go2jsDeref(ptr) {
 	return ptr[go2jsPointerGet]();
 }
 
+// go2jsFieldKey is the JavaScript property a struct field descriptor names. A
+// descriptor keeps the Go field name for reflect, while the value may carry a
+// suffixed property for a name JavaScript reserves.
+function go2jsFieldKey(field) {
+	if (field !== null && typeof field === "object" && typeof field.JSName === "string" && field.JSName !== "") {
+		return field.JSName;
+	}
+
+	const name = typeof field === "string" ? field : field !== null && typeof field === "object" ? field.Name : "";
+
+	if (typeof name !== "string" || name === "") {
+		return name;
+	}
+
+	switch (name) {
+	case "constructor":
+	case "__proto__":
+	case "toString":
+	case "valueOf":
+	case "hasOwnProperty":
+		return name + "$go2js";
+	}
+
+	return name;
+}
+
+function go2jsFieldGoName(key, descriptors) {
+	if (Array.isArray(descriptors)) {
+		for (const field of descriptors) {
+			if (go2jsFieldKey(field) === key) {
+				return typeof field === "string" ? field : field.Name;
+			}
+		}
+	}
+
+	return key;
+}
+
+function go2jsStructPointerTarget(value) {
+	if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) {
+		return false;
+	}
+
+	if (value.__go2js_pointer === true || value.__go2js_interface === true || value.__go2js_typed === true) {
+		return false;
+	}
+
+	if (Array.isArray(value.__go2js_struct_fields)) {
+		return true;
+	}
+
+	const constructor = value.constructor;
+
+	if (typeof constructor !== "function") {
+		return false;
+	}
+
+	const name = go2jsTypeNamesByConstructor.get(constructor);
+
+	return typeof name === "string" && go2jsTypeKinds[name] === "struct";
+}
+
+// A pointer receiver reaches its value as the struct itself rather than through
+// a pointer object, so a write through the receiver has to change the fields of
+// that struct in place. Object.assign alone would leave fields the new value no
+// longer has, and would share the structs nested in it, so the value is copied
+// first and fields that are gone are removed.
+function go2jsStoreStructPtr(ptr, value) {
+	if (!go2jsStructPointerTarget(ptr) || value === null || value === undefined || typeof value !== "object") {
+		return false;
+	}
+
+	const source = go2jsStructCopy(value);
+
+	if (source === null || source === undefined || typeof source !== "object" || source.__go2js_pointer === true) {
+		return false;
+	}
+
+	for (const key of Object.keys(ptr)) {
+		if (!Object.prototype.hasOwnProperty.call(source, key)) {
+			delete ptr[key];
+		}
+	}
+
+	Object.assign(ptr, source);
+
+	return true;
+}
+
 function go2jsStorePtr(ptr, value) {
 	if (ptr === null || ptr === undefined) {
-		throw new TypeError("invalid pointer assignment");
+		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 	}
 	if (!go2jsPointerAccessor(ptr, go2jsPointerSet)) {
+		if (go2jsStoreStructPtr(ptr, value)) {
+			return;
+		}
 		throw new TypeError("value is not a pointer");
 	}
 	ptr[go2jsPointerSet](value);
@@ -7876,7 +7968,7 @@ function go2jsReinterpretStruct(typeName, fieldNames, value) {
 	const ctor = go2jsTypeNames[typeName];
 	const result = ctor !== undefined && ctor.prototype !== undefined ? Object.create(ctor.prototype) : {};
 	const values = Array.isArray(held.__go2js_struct_fields)
-		? held.__go2js_struct_fields.map(field => held[typeof field === "string" ? field : field.Name])
+		? held.__go2js_struct_fields.map(field => held[go2jsFieldKey(field)])
 		: Object.keys(held).map(key => held[key]);
 
 	for (let i = 0; i < fieldNames.length; i++) {
@@ -7896,14 +7988,24 @@ function go2jsReinterpretStruct(typeName, fieldNames, value) {
 }
 
 function go2jsNewTypeOf(value) {
+	// A pointer records the type it points at, because the value behind it may
+	// be nil and say nothing. What is reported is the type of the pointer.
+	// __go2js_new_type holds the pointee type, so one star is added.
 	if (value !== null && value !== undefined && value.__go2js_new_type !== undefined) {
-		return value.__go2js_new_type;
+		const declared = value.__go2js_new_type;
+
+		if (typeof declared === "string" && declared !== "") {
+			return "*" + declared;
+		}
+
+		return declared;
 	}
 
 	if (value !== null && value !== undefined && value.__go2js_pointer === true) {
 		const pointed = value[go2jsPointerGet]();
+		const declared = pointed === null || pointed === undefined ? "" : go2jsNewTypeOf(pointed);
 
-		return pointed === null || pointed === undefined ? "" : "*" + go2jsNewTypeOf(pointed);
+		return declared === "" ? "" : "*" + declared;
 	}
 
 	return "";
@@ -7997,6 +8099,7 @@ const go2jsMethodSets = Object.create(null);
 const go2jsValueMethodSets = Object.create(null);
 const go2jsStructFields = Object.create(null);
 const go2jsTypeKinds = Object.create(null);
+const go2jsTypePkgPaths = Object.create(null);
 
 // go2jsRegisterValueMethods records the methods a value of a named type carries,
 // which is the methods declared with a value receiver rather than the pointer
@@ -8009,7 +8112,7 @@ function go2jsRegisterValueMethods(name, methods) {
 	}
 }
 
-function go2jsRegisterTypeName(constructor, name, methods, fields, kind) {
+function go2jsRegisterTypeName(constructor, name, methods, fields, kind, pkgPath) {
 	go2jsTypeNames[name] = constructor;
 	go2jsTypeNamesByConstructor.set(constructor, name);
 
@@ -8034,6 +8137,10 @@ function go2jsRegisterTypeName(constructor, name, methods, fields, kind) {
 	// from, and reflect answers about the kind of everything it is given.
 	if (typeof kind === "string" && kind !== "") {
 		go2jsTypeKinds[name] = kind;
+	}
+
+	if (typeof pkgPath === "string" && pkgPath !== "") {
+		go2jsTypePkgPaths[name] = pkgPath;
 	}
 }
 
@@ -8592,11 +8699,60 @@ function go2jsSameReflectType(left, right) {
 		return false;
 	}
 
-	return left.kind === right.kind &&
-		(left.name || "") === (right.name || "") &&
-		(left.len === null ? null : left.len) === (right.len === null ? null : right.len) &&
-		go2jsSameReflectType(left.elem, right.elem) &&
-		go2jsSameReflectType(left.key, right.key);
+	if (left.kind !== right.kind) {
+		return false;
+	}
+
+	const leftName = left.name || "";
+	const rightName = right.name || "";
+	if (leftName !== "" || rightName !== "") {
+		// A named type is identified by its package path and name, because two
+		// packages may declare a type of the same short name. If a descriptor
+		// was built from a name alone it may carry the qualified name in the
+		// name or literal field rather than a separate pkgPath.
+		const leftPkg = typeof left.pkgPath === "string" ? left.pkgPath : "";
+		const rightPkg = typeof right.pkgPath === "string" ? right.pkgPath : "";
+		const leftLiteral = typeof left.literal === "string" ? left.literal : "";
+		const rightLiteral = typeof right.literal === "string" ? right.literal : "";
+		const leftID = leftPkg !== "" ? leftPkg + "." + leftName : (leftLiteral !== "" ? leftLiteral : leftName);
+		const rightID = rightPkg !== "" ? rightPkg + "." + rightName : (rightLiteral !== "" ? rightLiteral : rightName);
+		if (leftID !== rightID) {
+			// Accept a qualified name compared to a short name when the short
+			// name is the last component, as a fallback for descriptors that
+			// lost their package path.
+			const leftShort = leftName.slice(leftName.lastIndexOf(".") + 1);
+			const rightShort = rightName.slice(rightName.lastIndexOf(".") + 1);
+			if (leftShort !== rightShort) {
+				return false;
+			}
+			if (leftPkg !== "" && rightPkg !== "" && leftPkg !== rightPkg) {
+				return false;
+			}
+			if (leftPkg === "" && rightPkg === "" && leftLiteral === "" && rightLiteral === "" && leftName !== rightName) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	if ((left.len === null ? null : left.len) !== (right.len === null ? null : right.len)) {
+		return false;
+	}
+	if (!go2jsSameReflectType(left.elem, right.elem)) {
+		return false;
+	}
+	if (!go2jsSameReflectType(left.key, right.key)) {
+		return false;
+	}
+	// Unnamed struct/func/interface types need structural comparison; for now
+	// compare literal when available, otherwise fall back to the coarse checks
+	// above which are sufficient for the common composite cases.
+	const leftLiteral = typeof left.literal === "string" ? left.literal : "";
+	const rightLiteral = typeof right.literal === "string" ? right.literal : "";
+	if (leftLiteral !== "" || rightLiteral !== "") {
+		return leftLiteral === rightLiteral;
+	}
+	return true;
 }
 
 // A nil pointer can be written as a bare null or as a pointer object holding
@@ -12092,7 +12248,7 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 
 	const parts = [];
 	const ctor = value.constructor;
-	const fields = ctor && typeof ctor.name === "string" ? go2jsStructFormats[ctor.name] : null;
+	const fields = ctor && typeof ctor.name === "string" ? go2jsStructFormats[go2jsRegisteredTypeNameOf(ctor, ctor.name)] : null;
 
 	// The declared type of each field travels with the value, so a nil slice
 	// reads as [] and a float keeps its exponent, the way fmt reads a field by
@@ -12107,22 +12263,30 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 
 	const fieldTypes = Object.create(null);
 	const fieldKinds = Object.create(null);
+	const fieldNames = Object.create(null);
+	const fieldPkgPaths = Object.create(null);
 
 	if (descriptors !== undefined) {
 		for (const descriptor of descriptors) {
 			if (descriptor && typeof descriptor.Name === "string") {
-				fieldTypes[descriptor.Name] = descriptor.Type || "";
-				fieldKinds[descriptor.Name] = descriptor.Kind || "";
+				const key = go2jsFieldKey(descriptor);
+				fieldTypes[key] = descriptor.Type || "";
+				fieldKinds[key] = descriptor.Kind || "";
+				fieldNames[key] = descriptor.Name;
+				fieldPkgPaths[key] = descriptor.PkgPath || "";
 			}
 		}
 	}
 
 	for (const key of Object.keys(value)) {
-		if (fields && typeof fields[key] === "string") {
+		// fmt does not ask an unexported field to write itself, since that
+		// would reach a method the declaring package did not expose.
+		if (fields && typeof fields[key] === "string" && !fieldPkgPaths[key]) {
 			const formatter = go2jsMethodTable[fields[key]];
 
 			if (typeof formatter === "function") {
-				parts.push(go2jsCallNow(formatter, null, [value[key]]));
+				const label = plus === true ? (fieldNames[key] || key) + ":" : "";
+				parts.push(label + go2jsCallNow(formatter, null, [value[key]]));
 				continue;
 			}
 		}
@@ -12130,9 +12294,9 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 		const fieldType = fieldTypes[key] || "";
 		const fieldKind = fieldKinds[key] || "";
 		const held = fieldType !== "" && value[key] === null ? go2jsTyped(null, fieldType, fieldKind, fieldKind) : value[key];
-		const text = go2jsFormat(held, fieldType !== "" ? fieldType : null, fieldKind !== "" ? fieldKind : null, fieldKind !== "" ? fieldKind : null, plus, true);
+		const text = go2jsFormat(held, fieldType !== "" ? fieldType : null, fieldKind !== "" ? fieldKind : null, fieldKind !== "" ? fieldKind : null, plus, true, !!fieldPkgPaths[key]);
 
-		parts.push(plus === true ? key + ":" + text : text);
+		parts.push(plus === true ? (fieldNames[key] || key) + ":" + text : text);
 	}
 
 	return "{" + parts.join(" ") + "}";
@@ -13288,7 +13452,7 @@ function go2jsGoSyntax(value, typeName) {
 
 		if (descriptors !== undefined) {
 			for (const field of descriptors) {
-				if (field.Name === key) {
+				if (go2jsFieldKey(field) === key) {
 					fieldType = field.Type || "";
 
 					break;
@@ -13296,7 +13460,7 @@ function go2jsGoSyntax(value, typeName) {
 			}
 		}
 
-		parts.push(key + ":" + go2jsGoSyntax(value[key], fieldType));
+		parts.push(go2jsFieldGoName(key, descriptors) + ":" + go2jsGoSyntax(value[key], fieldType));
 	}
 
 	const declaredName = go2jsDeclaredTypeName(typeName);
@@ -14733,7 +14897,7 @@ function go2jsFormatCompound(value, accepted, verb, flags, width, precision, isB
 	// reports the refusal rather than falling back to the shape of the value.
 	if (go2jsCompoundRecord(value, accepted) && go2jsStructHasNoStringMethod(value)) {
 		const ctor = value.constructor;
-		const fields = ctor && typeof ctor.name === "string" ? go2jsStructFormats[ctor.name] : null;
+		const fields = ctor && typeof ctor.name === "string" ? go2jsStructFormats[go2jsRegisteredTypeNameOf(ctor, ctor.name)] : null;
 
 		// The declared type of each field travels with it, so that a width or a
 		// precision reaches what a field holds the way fmt reads the field's
@@ -14750,20 +14914,28 @@ function go2jsFormatCompound(value, accepted, verb, flags, width, precision, isB
 
 		const fieldTypes = Object.create(null);
 		const fieldKinds = Object.create(null);
+		const fieldNames = Object.create(null);
+		const fieldPkgPaths = Object.create(null);
 
 		if (descriptors !== undefined) {
 			for (const descriptor of descriptors) {
-				fieldTypes[descriptor.Name] = descriptor.Type || "";
-				fieldKinds[descriptor.Name] = descriptor.Kind || "";
+				const key = go2jsFieldKey(descriptor);
+				fieldTypes[key] = descriptor.Type || "";
+				fieldKinds[key] = descriptor.Kind || "";
+				fieldNames[key] = descriptor.Name;
+				fieldPkgPaths[key] = descriptor.PkgPath || "";
 			}
 		}
 
+		const labelled = flags.includes("+");
+
 		for (const key of Object.keys(value)) {
-			if (fields && typeof fields[key] === "string" && go2jsVerbInSet(verb, "vsxXq")) {
+			if (fields && typeof fields[key] === "string" && !fieldPkgPaths[key] && go2jsVerbInSet(verb, "vsxXq")) {
 				const formatter = go2jsMethodTable[fields[key]];
 
 				if (typeof formatter === "function") {
-					parts.push(go2jsPad(go2jsCallNow(formatter, null, [value[key]]), { width, flags, precision, verb }, false));
+					const label = labelled && verb === "v" ? (fieldNames[key] || key) + ":" : "";
+					parts.push(label + go2jsPad(go2jsCallNow(formatter, null, [value[key]]), { width, flags, precision, verb }, false));
 					continue;
 				}
 			}
@@ -14771,7 +14943,8 @@ function go2jsFormatCompound(value, accepted, verb, flags, width, precision, isB
 			const fieldType = fieldTypes[key] || "";
 
 			const fieldKind = fieldKinds[key] || "";
-			parts.push(go2jsFormatValue(verb, inner, fieldType === "" ? value[key] : go2jsTyped(value[key], fieldType, fieldKind, fieldKind), false, true));
+			const unexported = !!fieldPkgPaths[key];
+			parts.push(go2jsFormatValue(verb, inner, fieldType === "" ? value[key] : go2jsTyped(value[key], fieldType, fieldKind, fieldKind), unexported, true));
 		}
 
 		return "{" + parts.join(" ") + "}";

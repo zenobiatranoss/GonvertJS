@@ -969,6 +969,7 @@ func emitFilePassWith(file *ast.File, analysis *gotypes.Result, context *semanti
 
 	if analysis != nil {
 		derefArrayPointerOperands(file, analysis.Types)
+		renameReservedFields(file, analysis)
 	}
 
 	e := &emitter{
@@ -3510,7 +3511,7 @@ func (e *emitter) emitType(spec *ast.TypeSpec) error {
 		e.write("}")
 		e.newline()
 
-		if err := e.emitStructFieldStringers(spec.Name.Name, t); err != nil {
+		if err := e.emitStructFieldStringers(spec.Name, t); err != nil {
 			return err
 		}
 
@@ -3619,13 +3620,13 @@ func (e *emitter) isPromotableEmbed(fieldType ast.Expr) bool {
 func embeddedFieldName(fieldType ast.Expr) string {
 	switch value := fieldType.(type) {
 	case *ast.Ident:
-		return value.Name
+		return go2jsFieldName(value.Name)
 	case *ast.StarExpr:
 		return embeddedFieldName(value.X)
 	case *ast.SelectorExpr:
 		// A type of another package is named by the name it has there, as in
 		// sync.Mutex, which a struct holds as a field called Mutex.
-		return value.Sel.Name
+		return go2jsFieldName(value.Sel.Name)
 	case *ast.IndexExpr:
 		return embeddedFieldName(value.X)
 	case *ast.IndexListExpr:
