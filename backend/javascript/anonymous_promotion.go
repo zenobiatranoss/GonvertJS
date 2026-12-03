@@ -50,7 +50,7 @@ func (e *emitter) emitAnonymousPromotedCall(call *ast.CallExpr, selector *ast.Se
 		}
 
 		field := structure.Field(step)
-		path += "." + field.Name()
+		path += "." + go2jsFieldName(field.Name())
 		current = field.Type()
 
 		if _, ok := gotypes.Unalias(current).(*gotypes.Pointer); ok {

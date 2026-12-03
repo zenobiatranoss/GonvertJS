@@ -730,8 +730,16 @@ function go2jsReflectIsByteType(type) {
 function go2jsReflectMakeMap(type) {
 	const map = new go2jsNativeMap();
 
-	if (type !== null && type !== undefined && typeof type.name === "string" && type.name !== "") {
-		go2jsMapTyped(type.name, map);
+	// A map built by reflect has no class to name it, so it carries the name
+	// of its type itself. A program reads that name back when the map reaches
+	// an interface and is asked what it is, and a map of an unnamed type would
+	// otherwise be guessed from whatever happened to be put in it first.
+	if (type !== null && type !== undefined) {
+		const name = go2jsReflectTypeString(type);
+
+		if (typeof name === "string" && name !== "") {
+			go2jsMapTyped(name, map);
+		}
 	}
 
 	return go2jsReflectValue(map, type);
@@ -845,7 +853,7 @@ function go2jsReflectType(go2jsKind, go2jsName, go2jsElem, go2jsKey, go2jsMethod
 			Object.defineProperty(type, "fields", {value: go2jsFields, writable: true, configurable: true, enumerable: true});
 		} else {
 			go2jsReflectLazyList(type, "fields", function(go2jsType) {
-				return go2jsReflectFieldsOfName(go2jsType.name);
+				return go2jsReflectFieldsOfName(go2jsReflectTypeLookupName(go2jsType));
 			});
 		}
 	}
@@ -1041,9 +1049,11 @@ function go2jsReflectNameOfValue(value) {
 
 	if (typeof value === "object" && value.constructor && value.constructor.name &&
 		!value.constructor.name.startsWith("go2js")) {
-		// Go spells a type with the package it belongs to in front of it, and the
-		// emitter recorded that spelling, so it is the one to report.
-		return go2jsRegisteredTypeName(value.constructor.name);
+		// Go spells a type with the package it belongs to in front of it, and
+		// the emitter recorded that spelling, so it is the one to report. The
+		// constructor itself is asked first: two packages may declare a type
+		// of the same name, and only the value's own constructor says which.
+		return go2jsRegisteredTypeNameOf(value.constructor, value.constructor.name);
 	}
 
 	return "";
@@ -1057,6 +1067,29 @@ function go2jsReflectTypeOf(value, type) {
 	// A value that came through an interface is wrapped in the type it was
 	// given there, and it is the value underneath that says what it is.
 	const bare = go2jsStripWrappers(value);
+
+	// A pointer carries the type it points at rather than a name a class can be
+	// read from, and reflect has to describe the pointer rather than what it
+	// happens to point at, because Elem and String both ask for more than the
+	// pointed value alone can say.
+	let declared = go2jsNewTypeOf(bare);
+
+	if (declared === "") {
+		// A slice or a map carries the name it was declared with, and that name
+		// is the only way to know what it holds: an empty list says nothing
+		// about its elements, and a sequence of interface values has to be
+		// built with an element type of its own.
+		declared = go2jsTypeOf(bare);
+	}
+
+	if (declared !== "" && declared !== "nil") {
+		const named = go2jsReflectTypeFromName(declared);
+
+		if (named !== null) {
+			return named;
+		}
+	}
+
 	const name = go2jsReflectNameOfValue(bare);
 	const descriptor = go2jsReflectType(go2jsReflectTypeKind(bare), name, null, null, []);
 
@@ -1161,8 +1194,13 @@ function go2jsReflectDeclaredType(name) {
 
 	// A name that is not a type written out in full is the name of a named
 	// type, and what kind of type it is was recorded when the program said so.
+	// The name is kept whole, package and all, because two packages may declare
+	// a type of the same name and reflect spells a type with its package.
 	if (/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(text)) {
-		return go2jsReflectType(go2jsReflectTypeKindOfName(text), text.slice(text.lastIndexOf(".") + 1), null, null, []);
+		const short = text.slice(text.lastIndexOf(".") + 1);
+		const literal = text.indexOf(".") > 0 ? text : "";
+		const pkgPath = typeof go2jsTypePkgPaths[text] === "string" ? go2jsTypePkgPaths[text] : "";
+		return go2jsReflectType(go2jsReflectTypeKindOfName(text), short, null, null, [], null, [], false, null, pkgPath, literal, null, null);
 	}
 
 	return null;
@@ -1262,11 +1300,12 @@ function go2jsReflectMethodsForType(type) {
 		return [];
 	}
 
+	const name = go2jsReflectTypeLookupName(type);
 	if (type.kind === "ptr") {
-		return go2jsReflectMethodsOfName(type.name);
+		return go2jsReflectMethodsOfName(name);
 	}
 
-	return go2jsReflectValueMethodsOfName(type.name);
+	return go2jsReflectValueMethodsOfName(name);
 }
 
 // go2jsReflectClassOfName reports the class a name was registered for. A name
@@ -1314,6 +1353,24 @@ function go2jsReflectTypeKindOfName(name) {
 	}
 
 	return "invalid";
+}
+
+// go2jsReflectTypeLookupName returns the registry key for a type descriptor.
+// Registries are keyed by qualified Go name like "pkg.Type".
+function go2jsReflectTypeLookupName(typeOrName) {
+	if (typeOrName !== null && typeOrName !== undefined && typeof typeOrName === "object") {
+		if (typeof typeOrName.literal === "string" && typeOrName.literal !== "" && typeOrName.literal.indexOf(".") > 0 && !typeOrName.literal.startsWith("*") && !typeOrName.literal.startsWith("[") && !typeOrName.literal.startsWith("map[")) {
+			return typeOrName.literal;
+		}
+		const name = typeof typeOrName.name === "string" ? typeOrName.name : "";
+		const pkgPath = typeof typeOrName.pkgPath === "string" ? typeOrName.pkgPath : "";
+		if (name !== "" && pkgPath !== "") {
+			const shortPkg = pkgPath.slice(pkgPath.lastIndexOf("/") + 1);
+			return shortPkg + "." + name;
+		}
+		return name;
+	}
+	return typeof typeOrName === "string" ? typeOrName : "";
 }
 
 // go2jsReflectFieldsOfName reports the field names a name was registered with,
@@ -1496,6 +1553,8 @@ function go2jsReflectValueType(receiver) {
 
 
 // go2jsRegisteredTypeName finds the registered spelling of a bare type name.
+// The first package to register a type of that name wins, which is the only
+// answer a bare name has; a caller holding the constructor asks for more.
 function go2jsRegisteredTypeName(name) {
 	for (const registered of Object.keys(go2jsTypeNames)) {
 		const short = registered.slice(registered.lastIndexOf(".") + 1);
@@ -1506,6 +1565,21 @@ function go2jsRegisteredTypeName(name) {
 	}
 
 	return name;
+}
+
+// go2jsRegisteredTypeNameOf is go2jsRegisteredTypeName for a value whose
+// constructor is known. Two packages may each declare a type called Config,
+// and the constructor says which of them the value belongs to.
+function go2jsRegisteredTypeNameOf(constructor, name) {
+	if (constructor !== null && constructor !== undefined) {
+		const registered = go2jsTypeNamesByConstructor.get(constructor);
+
+		if (typeof registered === "string" && registered !== "") {
+			return registered;
+		}
+	}
+
+	return go2jsRegisteredTypeName(name);
 }
 
 // go2jsReflectStructFieldNames lists the fields of a struct value in
@@ -1528,13 +1602,13 @@ function go2jsReflectStructFieldNames(value) {
 	if (ctor && typeof ctor.name === "string") {
 		// The emitter records the fields of every type it emits, which is the
 		// list reflect has to report even for a value that has none of them set.
-		const registered = go2jsStructFields[go2jsRegisteredTypeName(ctor.name)];
+		const registered = go2jsStructFields[go2jsRegisteredTypeNameOf(ctor, ctor.name)];
 
 		if (Array.isArray(registered)) {
 			return go2jsReflectFieldNamesOf(registered);
 		}
 
-		const fields = go2jsStructFormats[ctor.name];
+		const fields = go2jsStructFormats[go2jsRegisteredTypeNameOf(ctor, ctor.name)];
 
 		if (Array.isArray(fields)) {
 			return fields.map((field) => (typeof field === "string" ? field : field.name));
@@ -1566,15 +1640,16 @@ function go2jsReflectFieldAt(value, index) {
 	// A field is reached through a getter and a setter so that Set on it writes
 	// into the storage the caller owns, the way a Go pointer to a field does.
 	const slot = names[index];
+	const key = go2jsFieldKey(slot);
 
 	return {
 		name: slot,
-		value: target[slot],
+		value: target[key],
 		get: function() {
-			return target[slot];
+			return target[key];
 		},
 		set: function(next) {
-			target[slot] = next;
+			target[key] = next;
 		}
 	};
 }
@@ -4038,14 +4113,19 @@ function go2jsReflectTypeString(receiver) {
 		if (receiver.name !== "") {
 			// A named type is named after the package it was declared in, which
 			// the registry knows and the descriptor does not carry.
-			const ctor = go2jsReflectClassOfName(receiver.name);
+			const lookup = go2jsReflectTypeLookupName(receiver);
+			const ctor = go2jsReflectClassOfName(lookup);
 
 			if (ctor !== null && typeof ctor.name === "string") {
-				const registered = go2jsRegisteredTypeName(ctor.name);
+				const registered = go2jsRegisteredTypeNameOf(ctor, ctor.name);
 
 				if (typeof registered === "string" && registered !== "") {
 					return registered;
 				}
+			}
+
+			if (lookup !== "" && lookup.indexOf(".") > 0) {
+				return lookup;
 			}
 
 			return receiver.name;
@@ -4145,7 +4225,7 @@ function go2jsReflectZeroOfType(type) {
 
 				// A map field starts nil, so writing to it has to fail until the
 				// program makes one and sets it, the way Go's zero struct does.
-				object[field.Name] = fieldType !== null && fieldType !== undefined && fieldType.kind === "map"
+				object[go2jsFieldKey(field)] = fieldType !== null && fieldType !== undefined && fieldType.kind === "map"
 					? null
 					: go2jsReflectUnwrap(go2jsReflectZeroOfType(fieldType));
 			}
