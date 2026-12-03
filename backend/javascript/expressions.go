@@ -2471,7 +2471,7 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 			e.write(", ")
 		}
 
-		e.write(strconv.Quote(field.Name()))
+		e.write(strconv.Quote(go2jsFieldName(field.Name())))
 		e.write(": ")
 
 		// A blank field keeps its zero value, and the value a literal gives it
@@ -2486,7 +2486,7 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 		if i < len(positional) {
 			value = positional[i]
 		} else {
-			value = provided[field.Name()]
+			value = provided[go2jsFieldName(field.Name())]
 		}
 
 		if value == nil {
@@ -2513,7 +2513,7 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 
 	for i := 0; i < structType.NumFields(); i++ {
 		if structType.Field(i).Embedded() {
-			embedded = append(embedded, strconv.Quote(structType.Field(i).Name()))
+			embedded = append(embedded, strconv.Quote(go2jsFieldName(structType.Field(i).Name())))
 		}
 	}
 
@@ -2672,7 +2672,7 @@ func structFieldType(structType *gotypes.Struct, key ast.Expr) gotypes.Type {
 	}
 
 	for i := 0; i < structType.NumFields(); i++ {
-		if structType.Field(i).Name() == ident.Name {
+		if go2jsFieldName(structType.Field(i).Name()) == ident.Name {
 			return structType.Field(i).Type()
 		}
 	}
@@ -2816,7 +2816,7 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 
 		written++
 
-		e.write(field.Name())
+		e.write(go2jsFieldName(field.Name()))
 		e.write(": ")
 
 		fieldType := field.Type()
@@ -3279,9 +3279,10 @@ func (e *emitter) isStringIndexExpr(x *ast.IndexExpr) bool {
 }
 
 // pointeeTypeNameArgument writes the declared type of the value a pointer is
-// taken to. errors.As judges its target by the type it points at, and an
-// interface variable is empty at first, so the name has to travel with the
-// address itself rather than be read back out of the value.
+// taken to. errors.As judges its target by the type it points at, and reflect
+// has to describe the pointer rather than the value behind it, so the name
+// travels with the address itself rather than being read back out of a value
+// that may be nil.
 func (e *emitter) pointeeTypeNameArgument(expr ast.Expr) string {
 	if e.analysis == nil || expr == nil {
 		return ""
@@ -3289,10 +3290,6 @@ func (e *emitter) pointeeTypeNameArgument(expr ast.Expr) string {
 
 	info, ok := e.analysis.Types[expr]
 	if !ok || info.Type == nil {
-		return ""
-	}
-
-	if !isInterfaceLikeType(info.Type) {
 		return ""
 	}
 

@@ -1,7 +1,7 @@
 package javascript
 
 func concurrencyRuntimeSource() string {
-	return `
+	return /* js */ `
 function go2jsChannel(capacity) {
 	if (typeof capacity === "bigint") {
 		if (capacity < 0n || capacity > 281474976710655n) {
@@ -1678,6 +1678,7 @@ function go2jsDurationString(nanoseconds) {
 		return sign + go2jsDurationDecimal(rest / scale) + unit;
 	}
 
+
 	const hours = Math.floor(rest / 3600000000000);
 	rest -= hours * 3600000000000;
 
@@ -1728,15 +1729,15 @@ function go2jsStderrWrite(values, suffix, separator) {
 function go2jsOperandIsString(value) {
 	return typeof value === "string";
 }
-
+	
 function go2jsOutputText(value, suffix, separator) {
 	if (value === undefined) {
 		return "";
 	}
-
-	// The operands are written by the same formatter Println and Print use, so
+		
+    // The operands are written by the same formatter Println and Print use, so
 	// a byte slice, a named type or an error reads the same to whichever writer
-	// it is sent.
+	// it is sent. 
 	if (Array.isArray(value)) {
 		const spaced = separator !== undefined && separator !== null && separator !== "";
 
@@ -1744,7 +1745,7 @@ function go2jsOutputText(value, suffix, separator) {
 	}
 
 	return go2jsJoinOperands([value], false) + suffix;
-}
+} 
 
 function go2jsExit(code) {
 	process.exit(code === undefined ? 0 : Number(code));
@@ -1752,6 +1753,7 @@ function go2jsExit(code) {
 
 function DurationAbs(d) {
 	const span = go2jsDurationNanos(d);
+	
 
 	if (span >= 0) {
 		return go2jsDuration(span);
@@ -1794,7 +1796,7 @@ function DurationRound(d, multiple) {
 	const rounded = offset >= half ? value + (step - offset) : value - offset;
 
 	return go2jsDuration(rounded);
-}
+}  
 
 function go2jsParseDuration(text) {
 	const source = String(text);
@@ -1809,7 +1811,6 @@ function go2jsParseDuration(text) {
 		m: 60000000000,
 		h: 3600000000000
 	};
-
 	let rest = source;
 	let negative = false;
 	let total = 0;

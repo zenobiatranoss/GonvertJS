@@ -5784,8 +5784,9 @@ function go2jsErrorsAs(err, target, wanted) {
 	// %T, while a target names the type the pointer points at, so the two agree
 	// once neither is read as a pointer.
 	const actual = String(go2jsErrorNameOf(err)).replace(/^\*/, "");
+	const wantedElem = wanted.startsWith("*") ? wanted.slice(1) : wanted;
 
-	if (go2jsSameTypeName(actual, wanted)) {
+	if (go2jsSameTypeName(actual, wanted) || go2jsSameTypeName(actual, wantedElem)) {
 		go2jsStoreErrorTarget(target, err);
 
 		return true;
@@ -5848,11 +5849,23 @@ function go2jsErrorsAsCheckTarget(target) {
 	// has to be that type itself: Go does not take an address on the way in. A
 	// pointer to a pointer is one JavaScript value here, so for one of those the
 	// method on the type behind it is the one that counts.
-	if (go2jsMethodTable[element + ".Error"] !== undefined) {
+	const hasErrorMethod = (name) => {
+		if (go2jsMethodTable[name + ".Error"] !== undefined) {
+			return true;
+		}
+		const short = name.startsWith("*") ? "*" + name.slice(name.lastIndexOf(".") + 1) : name.slice(name.lastIndexOf(".") + 1);
+		return short !== name && go2jsMethodTable[short + ".Error"] !== undefined;
+	};
+
+	if (go2jsIsInterfaceTypeName(element) || go2jsInterfaceMethods(element) !== undefined) {
 		return target;
 	}
 
-	if (pointer && go2jsMethodTable["*" + element + ".Error"] !== undefined) {
+	if (hasErrorMethod(element)) {
+		return target;
+	}
+
+	if (pointer && hasErrorMethod("*" + element)) {
 		return target;
 	}
 

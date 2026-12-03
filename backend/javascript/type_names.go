@@ -178,6 +178,14 @@ func goStructFieldDescriptors(structure *gotypes.Struct) string {
 
 		builder.WriteString("{Name: ")
 		builder.WriteString(strconv.Quote(field.Name()))
+		builder.WriteString(", JSName: ")
+		builder.WriteString(strconv.Quote(go2jsFieldName(field.Name())))
+		builder.WriteString(", PkgPath: ")
+		if field.Exported() {
+			builder.WriteString(strconv.Quote(""))
+		} else {
+			builder.WriteString(strconv.Quote("main"))
+		}
 		builder.WriteString(", Type: ")
 		builder.WriteString(strconv.Quote(goTypeName(field.Type())))
 		builder.WriteString(", Anonymous: ")

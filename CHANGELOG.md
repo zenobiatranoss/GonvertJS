@@ -8,6 +8,14 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- `reflect`: named type descriptors built from type names keep the short Go name, package path and qualified literal, and `go2jsSameReflectType` identifies named types by package identity instead of by short name alone. Pointers created with `new`/`&` carry their declared pointee type so `reflect.TypeOf` reports pointer, slice, map and array element/key types correctly.
+
+- Struct fields named `constructor`, `__proto__`, `toString`, `valueOf` or `hasOwnProperty` are renamed in the generated JavaScript, because a class cannot declare the first and the others hide methods the runtime calls on every object. Every declaration, selector, composite literal key and promoted field path is renamed together; reflect keeps the Go name, tag and package path, and printing still writes the Go name. This is what lets `go.yaml.in/yaml/v4` load, since its loader has a field called `constructor`.
+
+- `fmt` no longer asks an unexported struct field to write itself, so a field of a type with a `String` method prints the value behind it the way Go does, and `%+v` keeps the field name when an exported field does use its `String` method.
+
+- A write through a pointer receiver (`*e = Event{}`) now changes the receiver in place instead of failing with `TypeError: value is not a pointer`, including structs with nested structs and arrays. A pointer receiver method called on an already-pointer value of a named array, map or slice no longer takes the address of that pointer, and a nil receiver reports Go's nil dereference message.
+
 - Fixed a regression that broke `github.com/spf13/pflag`: a pointer receiver of a named scalar type converted to another pointer type (`(*time.Duration)(d)`) was dereferenced twice, and a pointer to such a type printed as an address instead of through its `String` method.
 
 - Methods of generic types keep their type arguments on the instance. Struct receivers, named scalar receivers, named maps and slices, pointer receivers, method values, method expressions, deferred bodies, `%T` and `%#v` now agree with Go.
