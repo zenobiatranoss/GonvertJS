@@ -968,7 +968,13 @@ func (e *emitter) emitTypeNameRegistration(typeIdent *ast.Ident, declared *ast.S
 
 	pkgPath := ""
 	if pkg := typeName.Pkg(); pkg != nil {
+		// The main package is the command, and reflect names it "main" whatever
+		// module path the module line gives it.
 		pkgPath = pkg.Path()
+
+		if pkg.Name() == "main" {
+			pkgPath = "main"
+		}
 	}
 
 	e.write(", ")
@@ -1009,6 +1015,62 @@ func (e *emitter) emitTypeNameRegistration(typeIdent *ast.Ident, declared *ast.S
 		e.write(");")
 		e.newline()
 	}
+
+	return nil
+}
+
+// emitNamedTypeMethodSetRegistration records the method set of a named type
+// that is not a struct. Such a type has no class to carry methods, so its
+// methods live in the method table under the name of the type; reflect needs
+// the method set beside that name to answer whether the type implements an
+// interface. The kind and package path are recorded too, because a descriptor
+// read off a value has nothing else to say what kind of type it names.
+func (e *emitter) emitNamedTypeMethodSetRegistration(typeIdent *ast.Ident) error {
+	if typeIdent == nil || e.semantic == nil {
+		return nil
+	}
+
+	typeName, ok := e.semantic.Object(typeIdent).(*gotypesstd.TypeName)
+	if !ok {
+		return nil
+	}
+
+	methods := reflectMethodNames(typeName.Type())
+
+	if len(methods) == 0 {
+		return nil
+	}
+
+	qualified := typeName.Name()
+	pkgPath := ""
+
+	if pkg := typeName.Pkg(); pkg != nil {
+		if pkg.Name() != "" {
+			qualified = pkg.Name() + "." + typeName.Name()
+		}
+
+		pkgPath = pkg.Path()
+	}
+
+	kind := ""
+	if k, err := reflectKindName(typeName.Type()); err == nil {
+		kind = strings.Trim(k, `"`)
+	}
+
+	e.needsRuntime = true
+	e.writeIndent()
+	e.write("go2jsRegisterNamedMethods(")
+	e.write(strconv.Quote(qualified))
+	e.write(", ")
+	e.write(quoteList(methods))
+	e.write(", ")
+	e.write(quoteList(reflectValueMethodNames(typeName.Type())))
+	e.write(", ")
+	e.write(strconv.Quote(kind))
+	e.write(", ")
+	e.write(strconv.Quote(pkgPath))
+	e.write(");")
+	e.newline()
 
 	return nil
 }
@@ -1122,7 +1184,7 @@ func structFieldDescriptors(t gotypesstd.Type, declared *ast.StructType) []struc
 			Tag:       tag,
 			PkgPath:   pkgPath,
 			Anonymous: embedded,
-			Type:      field.Type().String(),
+			Type:      goTypeName(field.Type()),
 			Kind:      kind,
 			Fields:    anonymousStructFields(field.Type()),
 		})
@@ -1163,7 +1225,7 @@ func anonymousStructFields(t gotypesstd.Type) string {
 			Tag:       strconv.Quote(structure.Tag(index)),
 			PkgPath:   pkgPath,
 			Anonymous: field.Embedded(),
-			Type:      field.Type().String(),
+			Type:      goTypeName(field.Type()),
 			Kind:      kind,
 			Fields:    anonymousStructFields(field.Type()),
 		})
