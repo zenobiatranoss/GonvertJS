@@ -1,8 +1,14 @@
 package integration_test
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestOSFullAPIParity(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("os parity test compares against Linux-oriented JS runtime values")
+	}
 	runParityTest(t, `package main
 
 import (
