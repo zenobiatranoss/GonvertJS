@@ -8,11 +8,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
-
-var passRate = regexp.MustCompile(`(\d+) of the (\d+) top-level[^(]*\(([\d.]+)%\)`)
 
 func (s *site) fixedPages() {
 	s.pages = append(s.pages,
@@ -24,7 +21,7 @@ func (s *site) fixedPages() {
 		},
 		&page{
 			path: "compare.html", section: "compare", title: "GonvertJS compared with GopherJS and WebAssembly",
-			desc: "An honest comparison of GonvertJS with GopherJS and Go compiled to WebAssembly: maturity, output, npm interop and when to choose which.",
+			desc: "A comparison of GonvertJS with GopherJS and Go compiled to WebAssembly: maturity, output, npm interop and when to choose which.",
 			body: template.HTML(compare),
 		},
 		&page{
@@ -50,33 +47,21 @@ func escapeFile(name string) string {
 }
 
 func (s *site) landing() string {
-	stats := ""
-
-	if m := passRate.FindStringSubmatch(read("docs/limitations.md")); m != nil {
-		stats += fmt.Sprintf(`<div class="stat"><b>%s%%</b><span>of Go's own `+"`// run`"+` tests pass (%s of %s programs)</span></div>`, m[3], m[1], m[2])
-	}
-
-	examples, _ := filepath.Glob("examples/[0-9][0-9]-*")
-
-	stats += fmt.Sprintf(`<div class="stat"><b>%d</b><span>complete example programs, each checked against real Go</span></div>`, len(examples))
-	stats += `<div class="stat"><b>0</b><span>third-party Go dependencies to build the tool</span></div>`
-	stats += `<div class="stat"><b>3</b><span>operating systems in CI: Linux, macOS, Windows</span></div>`
-
 	return `
 <section class="hero wrap">
-  <h1><span class="go">Go</span> in, <span class="js">JavaScript</span> out</h1>
-  <p class="lead">GonvertJS (gonvert js, command <code>go2js</code>) type-checks your Go the way the Go toolchain does and writes readable JavaScript you can run with Node, load in a browser, or call from plain JS.</p>
+  <h1>GonvertJS</h1>
+  <p class="lead">A Go to JavaScript transpiler. The command is <code>go2js</code>. It type-checks Go and writes JavaScript that runs in Node or a browser.</p>
   <div class="actions">
     <a class="button primary" href="playground/">Open gonvertjs-playground</a>
     <a class="button" href="docs/guide.html">Read the guide</a>
     <a class="button" href="` + repoURL + `">GitHub</a>
   </div>
-  <p class="notice"><strong>Experimental.</strong> Large test suite that runs every program as Go and as JavaScript and compares the output, but young and mostly one person's work. GopherJS is far more mature. <a href="compare.html">When to choose which.</a></p>
+  <p class="notice">Experimental, and mostly one person's work. GopherJS is far more mature. <a href="compare.html">When to choose which.</a></p>
 </section>
 
 <section class="section wrap">
-  <h2>See what it writes</h2>
-  <p class="sub">A struct, an interface, a generic function, goroutines and a channel. The JavaScript on the right is an excerpt of the real output; <code>go2js</code> adds a runtime for the parts of Go that JavaScript does not have.</p>
+  <h2>Example</h2>
+  <p class="sub">A Go program and an excerpt of the JavaScript it produces. A small runtime covers what JavaScript lacks, such as goroutines.</p>
   <div class="pair">
     <div><h4>main.go</h4><pre><code class="language-go">` + escapeFile("site/demo/main.go") + `</code></pre></div>
     <div><h4>JavaScript (excerpt)</h4><pre><code class="language-js">` + escapeFile("site/demo/excerpt.js") + `</code></pre></div>
@@ -87,28 +72,20 @@ node demo.mjs
 </section>
 
 <section class="section wrap">
-  <h2>What you get</h2>
-  <p class="sub">A compiler that is honest about where it cuts corners.</p>
-  <div class="grid">
-    <div class="card"><h3>Checked like Go</h3><p>A re-implementation of the Go type checker, so code Go rejects is rejected here with a real Go error, not at run time in the browser.</p></div>
-    <div class="card"><h3>Go semantics kept</h3><p>Integers stay integers (BigInt when they outgrow doubles), <code>defer</code>/<code>panic</code>/<code>recover</code>, goroutines, channels, <code>select</code>, interfaces and generics behave as in Go.</p></div>
-    <div class="card"><h3>Readable output</h3><p>Not a virtual machine. A program you can read, debug through a sourcemap, and minify. Stack traces name your Go functions and lines.</p></div>
-    <div class="card"><h3>npm libraries, typed</h3><p><code>go2js bind</code> reads a package's <code>.d.ts</code> files and writes Go declarations plus the JavaScript behind them. three.js, Matter.js, zod, axios and more have been run.</p></div>
-    <div class="card"><h3>Standard library</h3><p><code>fmt</code>, <code>os</code>, <code>net/http</code>, <code>encoding/json</code>, <code>time</code>, <code>sync</code>, <code>reflect</code> and dozens more compile against a Go-flavored runtime.</p></div>
-    <div class="card"><h3>Hand functions to JS</h3><p>Mark a function with a comment and plain JavaScript can call it, await it, and let it block on channels and goroutines.</p></div>
-    <div class="card"><h3>Real libraries</h3><p>Third-party Go such as <code>BurntSushi/toml</code> compiles and prints what Go prints. Games written with ebiten run in a browser without the library installed.</p></div>
-    <div class="card"><h3>Runs where JS runs</h3><p>ES modules, CommonJS or a script tag. Node, browsers, workers. The compiler itself also runs in the browser as WebAssembly.</p></div>
-  </div>
+  <h2>Features</h2>
+  <ul>
+    <li>Type checking follows the Go type checker, so invalid code fails at compile time with a Go error.</li>
+    <li>Integers stay integers (BigInt when they outgrow doubles). <code>defer</code>, <code>panic</code>, goroutines, channels, <code>select</code>, interfaces and generics follow Go.</li>
+    <li>Output is plain JavaScript with sourcemaps. Stack traces name Go functions and lines.</li>
+    <li><code>go2js bind</code> reads an npm package's <code>.d.ts</code> files and writes Go declarations for it.</li>
+    <li>Much of the standard library is covered: <code>fmt</code>, <code>os</code>, <code>net/http</code>, <code>encoding/json</code>, <code>time</code>, <code>sync</code>, <code>reflect</code>. See <a href="docs/stdlib-support.html">support</a>.</li>
+    <li>A function marked with a comment can be called from JavaScript. See <a href="docs/exporting-functions.html">exporting functions</a>.</li>
+    <li>Output runs as ES modules, CommonJS or a script tag. The compiler also runs in the browser as WebAssembly.</li>
+  </ul>
 </section>
 
 <section class="section wrap">
-  <h2>By the numbers</h2>
-  <div class="stats">` + stats + `</div>
-</section>
-
-<section class="section wrap">
-  <h2>Call npm from Go</h2>
-  <p class="sub">The thing a Go-to-JS compiler is rarely asked to do well: use the JavaScript ecosystem with types.</p>
+  <h2>Using npm packages</h2>
   <pre><code class="language-sh">npm install three @types/three
 go2js bind -o stubs three
 go2js -stubs stubs -shim stubs/three.js -module commonjs -o program.js .
@@ -124,13 +101,8 @@ scene.Add(three.NewMesh(three.NewBoxGeometry(1, 1, 1, 1, 1, 1), three.NewMeshBas
 </section>
 
 <section class="section wrap">
-  <h2>Start in a minute</h2>
-  <div class="grid">
-    <a class="card link" href="playground/"><h3>Playground</h3><p>The compiler runs in your browser as WebAssembly. Paste Go, read the JavaScript, run it.</p></a>
-    <a class="card link" href="download.html"><h3>Install</h3><p>Build with Go 1.24, or take a release binary with checksums.</p></a>
-    <a class="card link" href="examples/"><h3>Examples</h3><p>Programs with their Go output beside the generated JavaScript.</p></a>
-    <a class="card link" href="docs/limitations.html"><h3>Limitations</h3><p>Where it bends. Read this before you rely on it.</p></a>
-  </div>
+  <h2>Get started</h2>
+  <p><a href="download.html">Install</a> · <a href="playground/">Playground</a> · <a href="docs/guide.html">Guide</a> · <a href="examples/">Examples</a> · <a href="docs/limitations.html">Limitations</a></p>
 </section>
 `
 }
@@ -151,7 +123,7 @@ const compare = `
 <tr><td>Size of a small program</td><td>A runtime that can be minified and pruned</td><td>Sizeable</td><td>Megabytes without TinyGo</td></tr>
 <tr><td>Goroutines</td><td>Cooperative, on generators</td><td>Cooperative</td><td>Real scheduler, one thread</td></tr>
 <tr><td>Debugging</td><td>Readable output, sourcemaps, Go stack traces</td><td>Sourcemaps</td><td>DWARF in some tools</td></tr>
-<tr><td>Checked against Go</td><td>Parity tests run each program in both, plus 73% of Go's <code>// run</code> tests</td><td>Runs Go's own test suite</td><td>Is Go</td></tr>
+<tr><td>Checked against Go</td><td>Parity tests run each program in both, and part of Go's own <code>// run</code> tests</td><td>Runs Go's own test suite</td><td>Is Go</td></tr>
 </tbody></table>
 
 <h2>Choose GopherJS when</h2>
