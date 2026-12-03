@@ -3953,6 +3953,13 @@ func (e *emitter) emitConversion(call *ast.CallExpr) error {
 		}
 	}
 
+	// A pointer receiver of a scalar type, converted to another pointer type, is
+	// the pointer itself: the name stands for the value it points at only where
+	// the value is read.
+	if _, pointer := gotypesstd.Unalias(target).(*gotypesstd.Pointer); pointer && len(call.Args) == 1 && e.isScalarReceiverIdent(call.Args[0]) {
+		return e.emitPointerOperand(call.Args[0])
+	}
+
 	if handled, err := e.emitUnsafeConversion(call, target); handled {
 		return err
 	} else if err != nil {

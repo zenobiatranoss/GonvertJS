@@ -11918,6 +11918,19 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 		}
 	}
 
+	// A pointer to a named type that writes itself out through a method of its
+	// own is written by that method. The methods of a pointer type are kept under
+	// the bare name of the type it points at.
+	if (raw !== true && value !== null && value !== undefined && value.__go2js_pointer === true &&
+		typeof typeName === "string" && typeName.startsWith("*")) {
+		const bare = typeName.slice(1).replace(/^[\w.\/-]*\.(?=\w+$)/, "");
+		const writer = go2jsMethodTable[bare + ".Error"] || go2jsMethodTable[bare + ".String"];
+
+		if (typeof writer === "function" && go2jsPointerMethods.has(bare + (go2jsMethodTable[bare + ".Error"] ? ".Error" : ".String"))) {
+			return go2jsFormat(go2jsCallNow(writer, null, [value]));
+		}
+	}
+
 	// A number too big for a double is held as the whole number it is, and the
 	// verbs are written against the number itself, so a plain number of that
 	// kind is shown as the digits it is made of. Which verb is in play is worked
@@ -11986,7 +11999,7 @@ function go2jsFormat(value, typeName, kind, shape, plus, nested, raw) {
 	// value pointing at itself.
 	if ((value.__go2js_interface === true || value.__go2js_typed === true) && value.value !== value) {
 		if (raw !== true && typeof value.type === "string") {
-			const bare = value.type.startsWith("*") ? value.type.slice(1) : value.type;
+			const bare = (value.type.startsWith("*") ? value.type.slice(1) : value.type).replace(/^[\w.\/-]*\.(?=\w+$)/, "");
 			const errorer = go2jsMethodTable[value.type + ".Error"] || (value.value !== null && value.value !== undefined && value.value.__go2js_pointer === true ? go2jsMethodTable[bare + ".Error"] : undefined);
 
 			if (typeof errorer === "function") {
