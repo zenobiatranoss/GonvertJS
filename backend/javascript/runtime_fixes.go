@@ -94,7 +94,38 @@ function* go2jsInterfaceCall(value, method, ...args) {
 	}
 
 	if (value.__go2js_interface !== true) {
+		if (value.__go2js_typed === true) {
+			// A named scalar reaches an interface call as a box carrying the
+			// type it was declared with, because a bare string or number says
+			// nothing about where its methods live. The method is read from the
+			// table under that name and handed the value the box holds.
+			const declared = typeof value.type === "string" ? value.type : "";
+			const binding = declared === "" ? null : go2jsRegisteredMethodBinding(declared, method);
+
+			if (binding !== null) {
+				const receiver = binding.pointer
+					? go2jsPtr(() => value.value, next => { value.value = next; }, "*" + declared)
+					: value.value;
+
+				return yield* go2jsCall(binding.fn, null, [receiver, ...args]);
+			}
+		}
+
 		if (value.__go2js_pointer === true) {
+			// A pointer returned by a type assertion is not wrapped in the
+			// interface it was asserted to, so its method has to be read from
+			// the table under the type it points at. A named scalar has no
+			// methods of its own to deref to, and a pointer method wants the
+			// pointer itself as its receiver.
+			const declared = typeof value.__go2js_new_type === "string" ? value.__go2js_new_type : "";
+			const binding = declared === "" ? null : go2jsRegisteredMethodBinding(declared, method);
+
+			if (binding !== null) {
+				const receiver = binding.pointer ? value : go2jsDeref(value);
+
+				return yield* go2jsCall(binding.fn, null, [receiver, ...args]);
+			}
+
 			return yield* go2jsInterfaceCall(value[go2jsPointerGet](), method, ...args);
 		}
 

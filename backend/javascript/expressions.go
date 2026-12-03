@@ -2690,7 +2690,9 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 		return false, nil
 	}
 
-	literalType := info.Type
+	declaredType := info.Type
+	alias, isAlias := declaredType.(*gotypes.Alias)
+	literalType := gotypes.Unalias(declaredType)
 
 	if pointer, isPointer := literalType.(*gotypes.Pointer); isPointer {
 		if _, isStruct := pointer.Elem().Underlying().(*gotypes.Struct); isStruct {
@@ -2762,7 +2764,16 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 		e.write(", {")
 	} else {
 		e.write("Object.assign(new ")
-		e.write(e.typeReference(named))
+
+		// An alias names the type it stands for, so a literal of the alias is
+		// built from that type rather than from a second class that would have
+		// none of its fields or methods.
+		if isAlias && alias.Obj() != nil {
+			e.write(e.typeReferenceObject(alias.Obj()))
+		} else {
+			e.write(e.typeReference(named))
+		}
+
 		e.write("(")
 		if args := e.genericNamedTypeArgsExpression(named); args != "" {
 			e.needsRuntime = true
