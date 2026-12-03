@@ -1,8 +1,14 @@
 package integration_test
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestSyscallFullAPIParity(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("syscall constants and signal numbers in the JS runtime follow Linux")
+	}
 	runParityTest(t, `package main
 
 import (
