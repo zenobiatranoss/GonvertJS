@@ -768,6 +768,16 @@ function go2jsSliceState(value) {
 		};
 	}
 
+	if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+		const cap = typeof value.__go2js_cap === "number" ? value.__go2js_cap : value.length;
+		return {
+			data: value,
+			offset: 0,
+			length: value.length,
+			capacity: cap
+		};
+	}
+
 	return null;
 }
 
@@ -1185,6 +1195,12 @@ function go2jsArrayCopy(value) {
 
 	const state = go2jsSliceState(value);
 	const source = state === null ? value : state.data.slice(state.offset, state.offset + state.length);
+
+	if (ArrayBuffer.isView(source) && !(source instanceof DataView)) {
+		const copy = source.slice();
+		go2jsArrayMark.add(copy);
+		return copy;
+	}
 
 	if (!Array.isArray(source)) {
 		throw new TypeError("array copy expects an array");

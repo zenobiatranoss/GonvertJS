@@ -34,6 +34,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - `reflect`: `Addr` writes through to the value it addresses, a `time.Time` value reports its canonical type name, and a struct field whose type is a struct declared in the same package keeps its name, fields and package path when reflect reads it, so a decoder that walks a nested struct sees the type it declared.
 
+- Accessing a promoted field through a nil embedded struct pointer panics with a nil dereference, including when taking the field address. Large `[N]byte` arrays are zeroed as typed arrays so they do not exhaust memory.
+
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
 - `reflect`: `Append`, `AppendSlice`, `Copy`, `Swapper`, `Type.Bits`; a pointer made by `New` can be stored into a pointer field and read back.
 
