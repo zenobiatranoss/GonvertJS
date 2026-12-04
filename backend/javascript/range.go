@@ -655,6 +655,13 @@ function* go2jsRangeValue(value) {
 		return;
 	}
 
+	if (value.__go2js_pointer === true) {
+		value = value[go2jsPointerGet]();
+		if (value === null || value === undefined) {
+			return;
+		}
+	}
+
 	if (typeof value === "function") {
 		// A sequence of values hands over what it holds as it goes, so what it
 		// handed over is walked as a sequence of pairs, one for each value it
