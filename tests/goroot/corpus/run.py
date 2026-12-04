@@ -62,13 +62,51 @@ def run_one(path):
         return name, "TIMEOUT", ""
 
 
+GOOS = subprocess.check_output(["go", "env", "GOOS"], text=True).strip()
+GOARCH = subprocess.check_output(["go", "env", "GOARCH"], text=True).strip()
+
+
+def build_ok(path):
+    head = open(path, errors="ignore").read(400).split("\n")[:6]
+    for line in head:
+        line = line.strip()
+        if line.startswith("//go:build "):
+            expr = line[len("//go:build "):]
+            return eval_build(expr, GOOS, GOARCH)
+        if line.startswith("// +build "):
+            # old syntax: space=OR within line, comma=AND - rare in run tests
+            return True
+    return True
+
+
+def eval_build(expr, goos, goarch):
+    # Minimal evaluator for Go build constraints used in corpus tests.
+    expr = expr.strip()
+    if "||" in expr:
+        return any(eval_build(p, goos, goarch) for p in expr.split("||"))
+    if "&&" in expr:
+        return all(eval_build(p, goos, goarch) for p in expr.split("&&"))
+    if expr.startswith("!"):
+        return not eval_build(expr[1:].strip(), goos, goarch)
+    if expr.startswith("(") and expr.endswith(")"):
+        return eval_build(expr[1:-1], goos, goarch)
+    known_os = {"aix","android","darwin","dragonfly","freebsd","hurd","illumos","ios","js","linux","nacl","netbsd","openbsd","plan9","solaris","wasip1","windows","zos"}
+    known_arch = {"386","amd64","arm","arm64","loong64","mips","mips64","mips64le","mipsle","ppc64","ppc64le","riscv64","s390x","sparc64","wasm"}
+    if expr in known_os:
+        return expr == goos
+    if expr in known_arch:
+        return expr == goarch
+    # tags like cgo, gc, goexperiment.* - assume true
+    return True
+
+
 def is_run_test(path):
     head = open(path, errors="ignore").read(400).split("\n")[:3]
     return any(line.strip() == "// run" for line in head)
 
 
 def main():
-    files = [f for f in sorted(glob.glob(TESTS + "/*.go")) if is_run_test(f)]
+    files = [f for f in sorted(glob.glob(TESTS + "/*.go")) if is_run_test(f) and build_ok(f)]
     with cf.ThreadPoolExecutor(8) as pool:
         results = list(pool.map(run_one, files))
     passed = sum(1 for r in results if r[1] == "PASS")
