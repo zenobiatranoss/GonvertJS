@@ -38,6 +38,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - A short multi-return declaration that reuses an existing variable and also assigns a blank target (`b, _, err := f(...)`) no longer redeclares the reused variable.
 
+- `net/netip` has a runtime shim for `Addr`, `AddrPort` and `Prefix` (parse/format/comparison/basic methods), so packages that import it can compile.
+
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
 - `reflect`: `Append`, `AppendSlice`, `Copy`, `Swapper`, `Type.Bits`; a pointer made by `New` can be stored into a pointer field and read back.
 
