@@ -245,6 +245,10 @@ func (e *emitter) emitBlankAssignment(stmt *ast.AssignStmt) error {
 			return nil
 		}
 
+		if e.multiReturnReusesTargets(stmt) {
+			return e.emitMultiReturnWithTemps(stmt)
+		}
+
 		if e.inlineMode {
 			return e.emitInlineBlankAssignment(stmt)
 		}
@@ -586,6 +590,27 @@ func (e *emitter) emitMultiReturnWithTemps(stmt *ast.AssignStmt) error {
 
 	prefix := fmt.Sprintf("go2jsM%d_", e.tempCounter)
 
+	inline := e.inlineMode
+	if inline {
+		for _, lhs := range stmt.Lhs {
+			ident, ok := lhs.(*ast.Ident)
+			if ok && ident.Name != blankIdentifier && stmt.Tok == token.DEFINE && !e.isDeclaredHere(ident.Name) {
+				inline = false
+				break
+			}
+		}
+	}
+	if inline {
+		for _, lhs := range stmt.Lhs {
+			if _, ok := lhs.(*ast.Ident); !ok {
+				inline = false
+				break
+			}
+		}
+	}
+	savedInline := e.inlineMode
+	e.inlineMode = inline
+
 	if e.inlineMode {
 		e.write("[")
 		for i := range stmt.Lhs {
@@ -598,7 +623,11 @@ func (e *emitter) emitMultiReturnWithTemps(stmt *ast.AssignStmt) error {
 		e.write("] = ")
 
 		if err := e.emitMultiReturnExpr(stmt.Rhs[0]); err != nil {
+			e.inlineMode = savedInline
 			return err
+		}
+		if len(stmt.Lhs) > 0 {
+			e.write(", ")
 		}
 	} else {
 		e.writeIndent()
@@ -615,6 +644,7 @@ func (e *emitter) emitMultiReturnWithTemps(stmt *ast.AssignStmt) error {
 		e.write("] = ")
 
 		if err := e.emitMultiReturnExpr(stmt.Rhs[0]); err != nil {
+			e.inlineMode = savedInline
 			return err
 		}
 
@@ -643,6 +673,7 @@ func (e *emitter) emitMultiReturnWithTemps(stmt *ast.AssignStmt) error {
 		}
 
 		if err := e.emitTargetExpr(lhs); err != nil {
+			e.inlineMode = savedInline
 			return err
 		}
 
@@ -658,6 +689,7 @@ func (e *emitter) emitMultiReturnWithTemps(stmt *ast.AssignStmt) error {
 		}
 	}
 
+	e.inlineMode = savedInline
 	return nil
 }
 
