@@ -66,8 +66,23 @@ func (e *emitter) emitComparisonOperand(expr, other ast.Expr) error {
 // error chains and struct comparisons stay unchanged.
 func (e *emitter) emitInterfaceFieldValue(expr ast.Expr, fieldType types.Type) error {
 	if e.analysis != nil && expr != nil && isInterfaceTarget(fieldType) {
-		if _, ok := namedBasicTypeName(e.analyzedType(expr)); ok {
+		exprType := e.analyzedType(expr)
+
+		if _, ok := namedBasicTypeName(exprType); ok {
 			return e.emitInterfaceValue(expr, fieldType)
+		}
+
+		// A declared slice, map or array type carries methods of its own, which
+		// live on the type rather than on a bare array or map. Stored without a
+		// box it would reach the interface call as the bare value and have no
+		// method to answer with, so it is boxed the way a declared basic type is.
+		if exprType != nil && !isInterfaceGoType(exprType) {
+			if named, ok := types.Unalias(exprType).(*types.Named); ok {
+				switch named.Underlying().(type) {
+				case *types.Slice, *types.Map, *types.Array:
+					return e.emitInterfaceValue(expr, fieldType)
+				}
+			}
 		}
 	}
 

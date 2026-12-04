@@ -974,8 +974,25 @@ func (e *emitter) typeReferenceObject(obj *gotypesstd.TypeName) string {
 		return name
 	}
 
-	if qualifier, ok := e.qualifiers[path]; ok && qualifier != "" {
+	if qualifier, ok := e.qualifiers[path]; ok {
+		if qualifier == "" {
+			// An empty qualifier is used for dot imports, but it is also what a
+			// missed import looks like. Prefer the package name so a real type
+			// reference does not collapse to a bare name.
+			if pkgName := obj.Pkg().Name(); pkgName != "" && pkgName != "." && pkgName != "_" {
+				return javaScriptIdentifier(pkgName) + "." + name
+			}
+
+			return name
+		}
+
 		return qualifier + "." + name
+	}
+
+	// No qualifier was recorded. Use the package name so a type from another
+	// package is not mistaken for a local one.
+	if pkgName := obj.Pkg().Name(); pkgName != "" && pkgName != "." && pkgName != "_" {
+		return javaScriptIdentifier(pkgName) + "." + name
 	}
 
 	return name
@@ -994,7 +1011,20 @@ func (e *emitter) isLocalStructType(obj gotypesstd.Object) bool {
 	}
 
 	if e.localStructTypes[obj.Name()] {
-		return true
+		if obj.Pkg() == nil {
+			return true
+		}
+
+		if e.selfPackagePath != "" && obj.Pkg().Path() == e.selfPackagePath {
+			return true
+		}
+
+		if e.analysis != nil && e.analysis.Package != nil && obj.Pkg() == e.analysis.Package {
+			return true
+		}
+
+		// A type from another package can share a name with a struct declared in
+		// this file; the name match alone is not enough.
 	}
 
 	pkg := obj.Pkg()
@@ -1382,12 +1412,40 @@ func runtimeHelperNames() map[string]bool {
 	return runtimeNames
 }
 
+func (e *emitter) needsNilPointerValueMethodCheck(fn *ast.FuncDecl) bool {
+	if fn == nil || fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return true
+	}
+
+	recvType := fn.Recv.List[0].Type
+	if e.analysis != nil && e.analysis.Types != nil {
+		if tv, ok := e.analysis.Types[recvType]; ok && tv.Type != nil {
+			t := tv.Type
+			if named, ok := t.(*gotypesstd.Named); ok {
+				t = named.Underlying()
+			}
+			switch t.(type) {
+			case *gotypesstd.Map, *gotypesstd.Slice, *gotypesstd.Chan, *gotypesstd.Signature, *gotypesstd.Interface, *gotypesstd.Pointer:
+				return false
+			case *gotypesstd.Struct, *gotypesstd.Array, *gotypesstd.Basic:
+				return true
+			}
+		}
+	}
+
+	// Fallback: keep the check for safety.
+	return true
+}
+
 func (e *emitter) emitFunc(fn *ast.FuncDecl) error {
 	if fn.Name != nil {
 		e.markSourceLine(fn.Name)
 	}
 	e.receiver = ""
+	e.receiverBinding = ""
 	e.receiverMutable = false
+	e.receiverCopy = false
+	e.receiverUnwrap = false
 	e.channelPairTarget = false
 	e.mapLookupPairTarget = false
 	e.scalarReceiver = ""
@@ -3090,13 +3148,85 @@ func (e *emitter) emitInlineStmt(stmt ast.Stmt) error {
 		}
 
 		if s.Tok == token.DEFINE {
-			for _, lhs := range s.Lhs {
-				if ident, ok := lhs.(*ast.Ident); ok && ident.Name != blankIdentifier {
-					e.declare(ident.Name)
+			// A name declared here shadows one of the same name outside, and
+			// its value is read before the new name is in scope: x := x + 1
+			// reads the outer x. So the names are declared first, to learn what
+			// each will be called, then put aside while the values are written,
+			// and put back once the values have read the names they shadow.
+			names := make([]string, len(s.Lhs))
+			fresh := make([]string, 0, len(s.Lhs))
+
+			haveScope := len(e.scopes) > 0
+
+			for i, lhs := range s.Lhs {
+				ident, ok := lhs.(*ast.Ident)
+				if !ok || ident.Name == blankIdentifier {
+					continue
 				}
+
+				if haveScope {
+					if _, existed := e.scopes[len(e.scopes)-1][ident.Name]; !existed {
+						fresh = append(fresh, ident.Name)
+					}
+				}
+
+				e.declare(ident.Name)
+				names[i] = e.resolveName(ident.Name)
 			}
 
 			e.write(e.emitDeclarationKeyword())
+
+			for i, lhs := range s.Lhs {
+				if i > 0 {
+					e.write(", ")
+				}
+
+				if names[i] != "" {
+					e.write(names[i])
+					continue
+				}
+
+				if err := e.emitTargetExpr(lhs); err != nil {
+					return err
+				}
+			}
+
+			e.write(" = ")
+
+			hidden := map[string]string{}
+
+			if haveScope {
+				current := e.scopes[len(e.scopes)-1]
+
+				for _, name := range fresh {
+					hidden[name] = current[name]
+					delete(current, name)
+				}
+			}
+
+			for i, rhs := range s.Rhs {
+				if i > 0 {
+					e.write(", ")
+				}
+
+				if err := e.emitExpr(rhs); err != nil {
+					if haveScope {
+						for name, js := range hidden {
+							e.scopes[len(e.scopes)-1][name] = js
+						}
+					}
+
+					return err
+				}
+			}
+
+			if haveScope {
+				for name, js := range hidden {
+					e.scopes[len(e.scopes)-1][name] = js
+				}
+			}
+
+			return nil
 		}
 
 		for i, lhs := range s.Lhs {
@@ -3109,13 +3239,9 @@ func (e *emitter) emitInlineStmt(stmt ast.Stmt) error {
 			}
 		}
 
-		if s.Tok == token.DEFINE {
-			e.write(" = ")
-		} else {
-			e.write(" ")
-			e.write(s.Tok.String())
-			e.write(" ")
-		}
+		e.write(" ")
+		e.write(s.Tok.String())
+		e.write(" ")
 
 		for i, rhs := range s.Rhs {
 			if i > 0 {
@@ -4848,17 +4974,26 @@ func (e *emitter) emitStructMethodBody(fn *ast.FuncDecl, receiverType string, pl
 	if named {
 		e.receiver = receiver.Names[0].Name
 
-		if _, pointer := receiver.Type.(*ast.StarExpr); !pointer && e.valueReceiverModified(fn.Body, e.receiver) {
+		_, pointer := receiver.Type.(*ast.StarExpr)
+
+		if !pointer && e.valueReceiverModified(fn.Body, e.receiver) {
 			// A value receiver is a copy of what the method was called on, so a method
 			// that writes to it writes to its own copy and not to the caller's value.
 			e.receiverBinding = "go2jsReceiver_" + javaScriptIdentifier(e.receiver)
 			e.receiverMutable = true
 			e.receiverCopy = true
-		} else if _, pointer := receiver.Type.(*ast.StarExpr); !pointer && e.valueReceiverCopied(fn.Body, e.receiver) {
+		} else if !pointer && e.valueReceiverCopied(fn.Body, e.receiver) {
 			// A value receiver reached through a pointer arrives as that pointer, and
 			// a copy of the receiver has to be a copy of what it points at.
 			e.receiverBinding = "go2jsReceiver_" + javaScriptIdentifier(e.receiver)
 			e.receiverUnwrap = true
+
+			// A copy that is also assigned to is a variable of its own, which the
+			// body may reassign, as in opts = opts.WithVerbosity(1). It cannot be a
+			// constant just because its fields are never written.
+			if isReceiverAssigned(fn.Body, e.receiver) {
+				e.receiverMutable = true
+			}
 		} else if isReceiverAssigned(fn.Body, e.receiver) {
 			e.receiverBinding = "go2jsReceiver_" + javaScriptIdentifier(e.receiver)
 			e.receiverMutable = true
@@ -4927,16 +5062,28 @@ func (e *emitter) emitStructMethodBody(fn *ast.FuncDecl, receiverType string, pl
 	} else {
 		e.needsRuntime = true
 		qualified, short := e.methodReceiverNames(fn, receiverType)
+		nilCheck := e.needsNilPointerValueMethodCheck(fn)
+		nilable := !nilCheck
 
 		e.write("go2jsRegisterMethod(")
 		e.write(strconv.Quote(receiverType + "." + fn.Name.Name))
-		e.write(", function*(receiver, ...args) { if (go2jsNilMethodReceiver(receiver)) { go2jsNilValueMethodFault(")
-		e.write(strconv.Quote(qualified))
-		e.write(", ")
-		e.write(strconv.Quote(short))
-		e.write(", ")
-		e.write(strconv.Quote(fn.Name.Name))
-		e.write("); } return yield* ")
+		e.write(", function*(receiver, ...args) { ")
+		if nilCheck {
+			e.write("if (go2jsNilMethodReceiver(receiver, ")
+			if nilable {
+				e.write("true")
+			} else {
+				e.write("false")
+			}
+			e.write(")) { go2jsNilValueMethodFault(")
+			e.write(strconv.Quote(qualified))
+			e.write(", ")
+			e.write(strconv.Quote(short))
+			e.write(", ")
+			e.write(strconv.Quote(fn.Name.Name))
+			e.write("); } ")
+		}
+		e.write("return yield* ")
 		e.write(receiverType)
 		e.write(".prototype.")
 		e.write(fn.Name.Name)
