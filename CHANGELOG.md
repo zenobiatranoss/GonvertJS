@@ -42,6 +42,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - Blank identifiers in bundled/project builds use globally unique generated names, avoiding duplicate top-level `_$N` declarations across packages.
 
+- Regexp compilation drops invalid JS unicode identity escapes (such as `\'`, `\"`, `\#`) that Go accepts.
+
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
 - `reflect`: `Append`, `AppendSlice`, `Copy`, `Swapper`, `Type.Bits`; a pointer made by `New` can be stored into a pointer field and read back.
 
