@@ -23,6 +23,7 @@ type projectPackage struct {
 	dir      string
 	pkg      *Package
 	analysis *Analysis
+	embeds   map[*ast.ValueSpec][]javascript.EmbedFile
 }
 
 type project struct {
@@ -189,6 +190,14 @@ func (p *project) load(path string) (*projectPackage, error) {
 		return nil, err
 	}
 
+	// A //go:embed variable is the file it names, read here where the build
+	// machine's filesystem is. The emitter writes the bytes out as a literal,
+	// because the program runs where that filesystem is not.
+	embeds, err := collectEmbeds(dir, pkg)
+	if err != nil {
+		return nil, err
+	}
+
 	result, err := gotypes.CheckFilesWithConfig(
 		pkg.FileSet(),
 		pkg.ASTFiles(),
@@ -212,6 +221,7 @@ func (p *project) load(path string) (*projectPackage, error) {
 		dir:      dir,
 		pkg:      pkg,
 		analysis: analysis,
+		embeds:   embeds,
 	}
 
 	p.packages[path] = loaded
@@ -512,6 +522,9 @@ func (p *project) emitFiles(pkg *projectPackage, exposed bool) (string, error) {
 	for _, file := range ordered {
 		blockingFiles = append(blockingFiles, file.File)
 	}
+
+	javascript.RegisterEmbeds(pkg.embeds)
+	defer javascript.ForgetEmbeds(pkg.embeds)
 
 	javascript.PrepareBlocking(blockingFiles, pkg.analysis.Types, pkg.analysis.Semantic, p.options.Target, pkg.path, qualifiers)
 
