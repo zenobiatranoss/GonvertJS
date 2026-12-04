@@ -167,7 +167,7 @@ func (e *emitter) zeroValueAt(t types.Type, depth int) string {
 		return literal
 	}
 
-	return zeroValueForGoType(t)
+	return e.zeroValueForGoTypePlain(t)
 }
 
 // structZeroLiteral writes the object that a struct of no fields written to
@@ -234,7 +234,7 @@ func (e *emitter) structZeroLiteral(t types.Type, depth int) (string, bool) {
 	return object, true
 }
 
-func zeroValueForGoType(t types.Type) string {
+func (e *emitter) zeroValueForGoTypePlain(t types.Type) string {
 	if t == nil {
 		return "null"
 	}
@@ -252,10 +252,26 @@ func zeroValueForGoType(t types.Type) string {
 				return constructor
 			}
 			if _, isStruct := t.Underlying().(*types.Struct); isStruct {
-				return "new " + javaScriptIdentifier(obj.Name()) + "()"
+				if e != nil && e.isLocalStructType(obj) {
+					return "new " + javaScriptIdentifier(obj.Name()) + "()"
+				}
+				if e != nil {
+					if reference := e.typeReference(t); reference != "" && reference != obj.Name() {
+						return "new " + reference + "()"
+					}
+					if reference := e.typeReferenceObject(obj); reference != "" {
+						return "new " + reference + "()"
+					}
+				}
+				name := javaScriptIdentifier(obj.Name())
+				pkgName := obj.Pkg().Name()
+				if pkgName != "" && pkgName != "_" && pkgName != "." {
+					return "new " + javaScriptIdentifier(pkgName) + "." + name + "()"
+				}
+				return "new " + name + "()"
 			}
 		}
-		return zeroValueForGoType(t.Underlying())
+		return e.zeroValueForGoTypePlain(t.Underlying())
 
 	case *types.Basic:
 		switch t.Kind() {
@@ -280,7 +296,7 @@ func zeroValueForGoType(t types.Type) string {
 		if basic, ok := t.Elem().Underlying().(*types.Basic); ok && basic.Kind() == types.Uint8 {
 			return "go2jsZeroByteArray(" + strconv.FormatInt(t.Len(), 10) + ")"
 		}
-		elemZero := zeroValueForGoType(t.Elem())
+		elemZero := e.zeroValueForGoTypePlain(t.Elem())
 		return "go2jsZeroArray(" + strconv.FormatInt(t.Len(), 10) + ", () => (" + elemZero + "))"
 
 	case *types.Struct:
