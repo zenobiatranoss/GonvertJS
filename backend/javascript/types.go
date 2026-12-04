@@ -170,7 +170,7 @@ func conversionName(t types.Type) string {
 	case "int", "int8", "int16", "int32", "int64",
 		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
 		"byte", "rune":
-		return "Math.trunc"
+		return "go2jsNumTrunc"
 	case "float32":
 		return "go2jsFloat32"
 	case "float64":
