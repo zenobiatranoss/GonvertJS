@@ -1,7 +1,5 @@
-// sitegen builds the GonvertJS website from the Markdown checked into the
-// repository, so the site mirrors those documents. A separate CI gate keeps the
-// generated support report in step with the runtime. It uses nothing but the
-// standard library.
+// sitegen turns the markdown in this repo into the website, so the docs on the
+// site are always the docs in the repo. only the standard library, no deps.
 //
 //	go run ./tools/sitegen -out pages
 package main
@@ -25,16 +23,16 @@ const (
 )
 
 type page struct {
-	path    string // where the page is written, under the output directory
+	path    string // output path, relative to -out
 	title   string
 	desc    string
 	body    template.HTML
-	section string // the part of the navigation it belongs to
-	docsNav bool   // whether the documentation's sidebar stands beside it
+	section string // which nav item to highlight
+	docsNav bool   // show the docs sidebar
 	home    bool
 	prev    *link
 	next    *link
-	source  string // the file it was written from, for the edit link
+	source  string // source file, used for the edit link
 }
 
 type link struct{ Title, Path string }
@@ -81,8 +79,8 @@ func read(name string) string {
 	return string(data)
 }
 
-// pageMap says which repository file has a page on the site, so a link between
-// two documents keeps working once they are pages.
+// pageMap: repo file -> page on the site. needed so links between the
+// markdown files still work after they become html.
 func pageMap() map[string]string {
 	pages := map[string]string{
 		"README.md":       "docs/guide.html",
@@ -141,7 +139,7 @@ func (s *site) collectDocs() {
 			title = e.title
 		}
 
-		// The Guide begins with the logo and a title of its own; the page supplies both.
+		// the guide starts with its own logo and title, the page adds those already
 		if e.file == "README.md" {
 			body = regexp.MustCompile(`(?s)^<p align="center">.*?</p>\s*<h1 id="[^"]*">.*?</h1>`).ReplaceAllString(body, "<h1>Guide</h1>")
 		}
