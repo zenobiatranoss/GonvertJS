@@ -1048,6 +1048,32 @@ func (e *emitter) emitFmtPrintArguments(call *ast.CallExpr) error {
 		spread := len(call.Args) == 1 && e.isVariadicCall(call) && e.isMultiValueCall(arg)
 
 		if spread {
+			if names, kinds, ok := e.tupleSpreadNames(arg); ok {
+				e.needsRuntime = true
+				e.write("...go2jsBoxTuple((")
+
+				if err := e.emitCallArgument(call, i, arg); err != nil {
+					return err
+				}
+
+				e.write("), [")
+				for j, name := range names {
+					if j > 0 {
+						e.write(", ")
+					}
+					e.write(javaScriptStringLiteral(name))
+				}
+				e.write("], [")
+				for j, kind := range kinds {
+					if j > 0 {
+						e.write(", ")
+					}
+					e.write(javaScriptStringLiteral(kind))
+				}
+				e.write("])")
+				continue
+			}
+
 			e.write("...(")
 		}
 
