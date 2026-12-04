@@ -3243,6 +3243,14 @@ func (e *emitter) emitTopLevelVarDecl(decl *ast.GenDecl) error {
 				continue
 			}
 
+			// A variable a //go:embed directive names is the files it named,
+			// read at build time. Its value is written by the deferred
+			// initializer below, from the bytes the compiler registered.
+			if _, ok := embedFiles(valueSpec); ok {
+				initialized = true
+				continue
+			}
+
 			// A variable declared without a value is not left empty: it holds
 			// the zero value of its type, which is what Go gives it.
 			if i >= len(valueSpec.Values) {
@@ -3306,6 +3314,36 @@ func (e *emitter) emitTopLevelVarDecl(decl *ast.GenDecl) error {
 		}
 
 		for i, name := range valueSpec.Names {
+			if files, ok := embedFiles(valueSpec); ok {
+				if i != 0 {
+					continue
+				}
+
+				e.writeIndent()
+				e.write("go2jsDeferInit(function* () {")
+				e.newline()
+				e.indent++
+				e.writeIndent()
+				e.write(e.variableName(name))
+				e.write(" = ")
+
+				if err := e.emitEmbedValue(name, files); err != nil {
+					e.indent--
+					return err
+				}
+
+				e.write(";")
+				e.newline()
+				e.indent--
+				e.writeIndent()
+				e.write("}, ")
+				e.write(strconv.Itoa(e.initializerRank(name)))
+				e.write(");")
+				e.newline()
+
+				continue
+			}
+
 			if i >= len(valueSpec.Values) {
 				continue
 			}
@@ -3336,6 +3374,40 @@ func (e *emitter) emitTopLevelVarDecl(decl *ast.GenDecl) error {
 	}
 
 	return nil
+}
+
+// emitEmbedValue writes the value a //go:embed variable stands for: the bytes
+// of the file as a Go string, or as the []byte it was declared as. The bytes
+// are escaped by the string writer, so a file that is not UTF-8 keeps every
+// byte it had.
+func (e *emitter) emitEmbedValue(name *ast.Ident, files []EmbedFile) error {
+	text := ""
+
+	if len(files) > 0 {
+		text = string(files[0].Data)
+	}
+
+	t := e.analyzedType(name)
+	slice, isSlice := t.Underlying().(*gotypesstd.Slice)
+
+	if isSlice && slice != nil {
+		if basic, ok := slice.Elem().Underlying().(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.Byte {
+			e.needsRuntime = true
+			e.write("go2jsStringToBytes(")
+			e.write(javaScriptStringLiteral(text))
+			e.write(")")
+
+			return nil
+		}
+	}
+
+	if basic, ok := t.Underlying().(*gotypesstd.Basic); ok && basic.Kind() == gotypesstd.String {
+		e.write(javaScriptStringLiteral(text))
+
+		return nil
+	}
+
+	return fmt.Errorf("compiler: //go:embed %s needs a string or a []byte type", name.Name)
 }
 
 // initializerRank reports where the type checker put the initializer of a
