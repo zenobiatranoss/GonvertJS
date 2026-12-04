@@ -8,6 +8,9 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- A benchmark set under `bench/` measures whole Go programs with the native toolchain and with go2js on Node, and `docs/performance.md` records the honest ratios and the reasons behind them. Element pointers no longer build a fresh slice description for every array access, and an element pointer's getter is marked direct so a read skips a generator check it cannot need.
+
+
 - `regexp` reads a brace that does not open a valid repetition as a literal character, the way Go does, and refuses a repeat count above 1000 or a minimum above its maximum with Go's `invalid repeat count` error. `Regexp.Longest` was already honoured for alternations and keeps a regression test.
 
 - The `*ptr = value` matrix (method receivers, slice elements, map values, closures, goroutines, embedded pointer fields) is covered by a parity test.
