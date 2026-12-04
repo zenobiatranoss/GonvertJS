@@ -46,7 +46,7 @@ func (e *emitter) embeddedPathFor(selector *ast.SelectorExpr, allowAnonymous boo
 		}
 
 		field := structure.Field(index)
-		path = append(path, field.Name())
+		path = append(path, go2jsFieldName(field.Name()))
 		current = field.Type()
 	}
 
@@ -82,7 +82,7 @@ func (e *emitter) anonymousFieldPath(selector *ast.SelectorExpr) []string {
 		}
 
 		field := structure.Field(index)
-		path = append(path, field.Name())
+		path = append(path, go2jsFieldName(field.Name()))
 		current = field.Type()
 	}
 
