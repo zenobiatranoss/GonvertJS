@@ -55,6 +55,7 @@ var stdlibPkgAliases = map[string][]string{
 	"encoding/base64": {"base64"},
 	"encoding/binary": {"binary"},
 	"unicode/utf16":   {"utf16"},
+	"net/netip":       {"netip"},
 }
 
 func stdlibFuncName(pkg, name string) (string, bool) {
