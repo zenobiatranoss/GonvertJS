@@ -8,6 +8,11 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- `//go:embed` over a `string` or a `[]byte` is answered at build time: the named files are read, wildcards are expanded, and the bytes are written into the program as a literal. A file whose bytes are not UTF-8 keeps every byte. `embed.FS` is refused with a compile error instead of silently standing for an empty filesystem.
+
+- `docs/tooling.md` describes module formats, source maps, build-tag handling (the compiler is `GOOS=js`, `GOARCH=wasm`), the `//go:embed` limit, the cgo/assembly route through stubs and shims, and the honest state of bundler plugins and tree-shaking.
+
+
 - A benchmark set under `bench/` measures whole Go programs with the native toolchain and with go2js on Node, and `docs/performance.md` records the honest ratios and the reasons behind them. Element pointers no longer build a fresh slice description for every array access, and an element pointer's getter is marked direct so a read skips a generator check it cannot need.
 
 
