@@ -7020,6 +7020,9 @@ function go2jsRegexpPattern(pattern) {
 	source = source.replace(/\\([pP])([A-Za-z])(?![A-Za-z{])/g, (all, kind, name) => "\\" + kind + "{" + name + "}");
 	source = source.replace(/\\([pP])\{([^}=]+)\}/g, (all, kind, name) => "\\" + kind + "{" + go2jsRegexpPropertyName(name) + "}");
 	source = go2jsRegexpASCIIClasses(source);
+	// JS unicode regexps reject identity escapes that Go accepts (for example
+	// \', \", \#). Drop the backslash when it is not a valid JS escape lead.
+	source = source.replace(/\\([^\\^$.*+?()\[\]{}|\/dDsSwWbBpPfnrtvcxu0-9k])/g, "$1");
 
 	return {source: source, flags: flags};
 }
