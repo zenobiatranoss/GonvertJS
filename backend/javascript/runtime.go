@@ -15389,6 +15389,14 @@ function go2jsFloat32(value) {
 	return Math.fround(value);
 }
 
+function go2jsNumTrunc(value) {
+	if (typeof value === "bigint") {
+		return value;
+	}
+
+	return Math.trunc(Number(value));
+}
+
 // go2jsFloat32Bits splits a float32 into its exponent and mantissa, which are
 // narrower than a double's and so report different significands.
 function go2jsFloat32Bits(value) {
