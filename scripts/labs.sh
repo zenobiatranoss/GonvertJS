@@ -31,6 +31,6 @@ run_lab() {
   echo "OK: $name"
 }
 
-for lab in pflag cobra uuid semver mapstructure yaml mapstructure_v2 viper; do
+for lab in pflag cobra uuid semver mapstructure yaml mapstructure_v2 viper go_cmp logrus runewidth toml; do
   run_lab "$lab"
 done

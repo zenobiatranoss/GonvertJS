@@ -870,16 +870,28 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 		e.write(");")
 	} else {
 		qualified, short := e.methodReceiverNames(fn, typeName)
+		nilCheck := e.needsNilPointerValueMethodCheck(fn)
+		nilable := !nilCheck
 
 		e.write("go2jsRegisterMethod(")
 		e.write(strconv.Quote(typeName + "." + fn.Name.Name))
-		e.write(", function*(receiver, ...args) { if (go2jsNilMethodReceiver(receiver)) { go2jsNilValueMethodFault(")
-		e.write(strconv.Quote(qualified))
-		e.write(", ")
-		e.write(strconv.Quote(short))
-		e.write(", ")
-		e.write(strconv.Quote(fn.Name.Name))
-		e.write("); } return yield* ")
+		e.write(", function*(receiver, ...args) { ")
+		if nilCheck {
+			e.write("if (go2jsNilMethodReceiver(receiver, ")
+			if nilable {
+				e.write("true")
+			} else {
+				e.write("false")
+			}
+			e.write(")) { go2jsNilValueMethodFault(")
+			e.write(strconv.Quote(qualified))
+			e.write(", ")
+			e.write(strconv.Quote(short))
+			e.write(", ")
+			e.write(strconv.Quote(fn.Name.Name))
+			e.write("); } ")
+		}
+		e.write("return yield* ")
 		e.write(scalarNamedMethodName(typeName, fn.Name.Name))
 		e.write("(receiver, ...args); }, ")
 		e.write(strconv.Itoa(methodResultCount(fn)))
@@ -1563,16 +1575,28 @@ func (e *emitter) emitNamedAggregateFuncDecl(fn *ast.FuncDecl) (bool, error) {
 		e.write(");")
 	} else {
 		qualified, short := e.methodReceiverNames(fn, typeName)
+		nilCheck := e.needsNilPointerValueMethodCheck(fn)
+		nilable := !nilCheck
 
 		e.write("go2jsRegisterMethod(")
 		e.write(strconv.Quote(typeName + "." + fn.Name.Name))
-		e.write(", function*(receiver, ...args) { if (go2jsNilMethodReceiver(receiver)) { go2jsNilValueMethodFault(")
-		e.write(strconv.Quote(qualified))
-		e.write(", ")
-		e.write(strconv.Quote(short))
-		e.write(", ")
-		e.write(strconv.Quote(fn.Name.Name))
-		e.write("); } return yield* ")
+		e.write(", function*(receiver, ...args) { ")
+		if nilCheck {
+			e.write("if (go2jsNilMethodReceiver(receiver, ")
+			if nilable {
+				e.write("true")
+			} else {
+				e.write("false")
+			}
+			e.write(")) { go2jsNilValueMethodFault(")
+			e.write(strconv.Quote(qualified))
+			e.write(", ")
+			e.write(strconv.Quote(short))
+			e.write(", ")
+			e.write(strconv.Quote(fn.Name.Name))
+			e.write("); } ")
+		}
+		e.write("return yield* ")
 		e.write(namedAggregateMethodName(typeName, fn.Name.Name))
 		e.write("(receiver, ...args); }, ")
 		e.write(strconv.Itoa(methodResultCount(fn)))

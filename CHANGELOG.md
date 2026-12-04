@@ -8,6 +8,14 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- A value method called on a nil named map/slice/func value is allowed (the receiver is the nil value), instead of panicking with a nil-pointer method fault. Zero values of imported named struct types are qualified with their package, so an array of an imported struct zeroes correctly.
+
+- `reflect`: a field read from a non-addressable struct is not addressable, `CanInterface` on the zero `Value` panics as Go does, and `Pointer()` values round-trip through `unsafe.Pointer(uintptr(...))` for pointer identity.
+
+- Type-switch init statements are emitted. A short declaration inside an inlined call does not shadow a captured outer variable, and a value-receiver method body keeps a mutable receiver binding. Named slice/map/array values stored into interface-typed fields are boxed so type assertions keep their dynamic type.
+
+- Real-library labs added for `github.com/google/go-cmp/cmp`, `github.com/sirupsen/logrus`, `github.com/mattn/go-runewidth` and `github.com/BurntSushi/toml` (the go-cmp lab normalizes non-breaking-space diff indentation for stable comparison).
+
 - `//go:embed` over a `string` or a `[]byte` is answered at build time: the named files are read, wildcards are expanded, and the bytes are written into the program as a literal. A file whose bytes are not UTF-8 keeps every byte. `embed.FS` is refused with a compile error instead of silently standing for an empty filesystem.
 
 - `docs/tooling.md` describes module formats, source maps, build-tag handling (the compiler is `GOOS=js`, `GOARCH=wasm`), the `//go:embed` limit, the cgo/assembly route through stubs and shims, and the honest state of bundler plugins and tree-shaking.

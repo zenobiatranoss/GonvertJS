@@ -220,6 +220,31 @@ function go2jsReflectKindOrder(kind) {
 // header without pretending that a JavaScript value has bytes of its own.
 const go2jsUnsafeAddressRegistry = new Map();
 let go2jsUnsafeAddressNext = 1;
+
+// go2jsPointerToken gives a pointer-like value a stable numeric address token
+// that can round-trip through unsafe.Pointer(uintptr(...)), which is how
+// go-cmp and other code compare pointer identities.
+const go2jsPointerTokens = new WeakMap();
+
+function go2jsPointerToken(value) {
+	if (value === null || value === undefined) {
+		return 0;
+	}
+
+	if (typeof value !== "object" && typeof value !== "function") {
+		return 0;
+	}
+
+	let token = go2jsPointerTokens.get(value);
+
+	if (token === undefined) {
+		token = go2jsUnsafeAddressNext++;
+		go2jsPointerTokens.set(value, token);
+		go2jsUnsafeAddressRegistry.set(token, go2jsUnsafePointer(value, null, 0));
+	}
+
+	return token;
+}
 const go2jsUnsafeBoxes = new WeakMap();
 const go2jsUnsafeTextBoxes = new Map();
 const go2jsUnsafeTextBytes = new Map();
@@ -330,6 +355,11 @@ function go2jsUnsafeUintptr(value) {
 
 function go2jsUnsafePointerFromUintptr(value) {
 	const token = Number(value);
+
+	if (token === 0) {
+		return null;
+	}
+
 	const address = go2jsUnsafeAddressRegistry.get(token);
 
 	if (address === undefined) {
@@ -1694,14 +1724,22 @@ function go2jsReflectValueField(receiver, index) {
 	const unexported = described !== null && described !== undefined && typeof described === "object" &&
 		typeof described.PkgPath === "string" && described.PkgPath !== "";
 
-	return {
+	// A field is addressable only when the struct it was read from is. A field
+	// of a plain struct value has nowhere to write back to, so it keeps a getter
+	// but no setter, which is what makes CanAddr and CanSet answer false.
+	const value = {
 		__go2js_reflectValue: true,
 		__go2js_reflectUnexported: unexported,
 		get: field.get,
-		set: field.set,
 		v: field.value,
 		t: type
 	};
+
+	if (go2jsReflectValueCanAddr(receiver)) {
+		value.set = field.set;
+	}
+
+	return value;
 }
 
 // go2jsReflectValueFieldByIndex follows a path of field indexes down through
@@ -3317,7 +3355,27 @@ function go2jsReflectValuePointer(receiver) {
 		return go2jsFunctionPC(value);
 	}
 
-	return go2jsPointerAddress(value);
+	const kind = go2jsReflectKind(receiver);
+
+	if (kind === "ptr" || kind === "unsafePointer") {
+		let target = value;
+
+		try {
+			if (go2jsPointerAccessor(value, go2jsPointerGet)) {
+				target = value[go2jsPointerGet]();
+			}
+		} catch (e) {
+			target = null;
+		}
+
+		if (target === null || target === undefined) {
+			return 0;
+		}
+
+		return go2jsPointerToken(value);
+	}
+
+	return go2jsPointerToken(value);
 }
 
 // go2jsReflectInvoke calls a reflect.Value or reflect.Type method, which lives
@@ -4083,7 +4141,11 @@ function go2jsReflectValueIsUnexported(receiver) {
 // be handed back as an interface value or written to, however plainly its
 // storage can be reached from JavaScript.
 function go2jsReflectValueCanInterface(receiver) {
-	return go2jsReflectValueIsValid(receiver) && !go2jsReflectValueIsUnexported(receiver);
+	if (!go2jsReflectValueIsValid(receiver)) {
+		go2jsPanic("reflect: call of reflect.Value.CanInterface on zero Value");
+	}
+
+	return !go2jsReflectValueIsUnexported(receiver);
 }
 
 function go2jsReflectValueCanAddr(receiver) {

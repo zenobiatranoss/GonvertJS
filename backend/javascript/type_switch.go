@@ -67,6 +67,22 @@ func (e *emitter) emitTypeSwitch(stmt *ast.TypeSwitchStmt) error {
 		e.indent++
 	}
 
+	// A type switch may head itself with an init statement, as in
+	// switch v := f(); v.(type), whose names belong to the switch alone. It runs
+	// before the value is examined, and the value may well be one of the names it
+	// declared, so it is written first.
+	if stmt.Init != nil {
+		e.statementContext = true
+
+		if err := e.emitInlineStmt(stmt.Init); err != nil {
+			e.statementContext = false
+			return err
+		}
+
+		e.statementContext = false
+		e.newline()
+	}
+
 	// The value a type switch examines is written down once, because the switch
 	// looks at it and the variable every clause sees is read from it. Writing it
 	// twice would run an expression with a call in it a second time.
