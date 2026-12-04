@@ -252,7 +252,7 @@ var layout = template.Must(template.New("layout").Parse(`<!DOCTYPE html>
 </html>
 `))
 
-// Body, Home, DocsNav and the rest are methods so the template reads plainly.
+// accessors, so the template can call them
 func (p *page) Body() template.HTML { return p.body }
 func (p *page) Home() bool          { return p.home }
 func (p *page) DocsNav() bool       { return p.docsNav }
