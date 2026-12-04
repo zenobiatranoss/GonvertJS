@@ -23,19 +23,19 @@ Machine: Linux, amd64, Node 22, Go 1.24. The same run produced both columns.
 
 | Benchmark | Go (ms) | go2js+node (ms) | Ratio |
 |---|---:|---:|---:|
-| any_boxing | 2 | 69 | 34.5x |
-| binary_trees | 2 | 74 | 37.0x |
-| equal_iface | 3 | 57 | 19.0x |
-| fannkuch | 1 | 35 | 35.0x |
-| fib | 5 | 47 | 9.4x |
-| json_roundtrip | 58 | 548 | 9.4x |
-| mandelbrot | 15 | 60 | 4.0x |
-| map_insert | 9 | 78 | 8.7x |
-| nbody | 10 | 1963 | 196.3x |
-| slice_sort | 15 | 210 | 14.0x |
+| any_boxing | 2 | 73 | 36.5x |
+| binary_trees | 2 | 72 | 36.0x |
+| equal_iface | 3 | 51 | 17.0x |
+| fannkuch | 2 | 34 | 17.0x |
+| fib | 5 | 54 | 10.8x |
+| json_roundtrip | 60 | 563 | 9.4x |
+| mandelbrot | 15 | 59 | 3.9x |
+| map_insert | 9 | 70 | 7.8x |
+| nbody | 9 | 1936 | 215.1x |
+| slice_sort | 15 | 209 | 13.9x |
 | spectral_norm | 20 | 258 | 12.9x |
-| string_builder | 8 | 136 | 17.0x |
-| struct_sum | 2 | 157 | 78.5x |
+| string_builder | 8 | 130 | 16.2x |
+| struct_sum | 3 | 154 | 51.3x |
 
 Small programs are dominated by Node's start-up (tens of milliseconds) and by
 the runtime bundle, so their ratios are not a measure of the loop itself. The
