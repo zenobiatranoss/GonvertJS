@@ -103,6 +103,11 @@ missing, plus the caveats above.
   an XSS hole Go never had. A program that imports it does not compile, and
   says so; escape the values yourself, or use `text/template`.
 
+
+## Go `// run` corpus
+
+The tracked official Go `// run` corpus (`tests/goroot/corpus/RESULTS.md`) is 117/137 passing on Go 1.24.4 in this snapshot. Remaining failures are categorized: unsafe/raw-memory pointer identity (`cmp`, `slicecap`), syscall/mprotect fault handling (`recover4`), GC/finalizer/memory-profile behavior (`deferfin`, `mallocfin`, `tinyfin`, `stackobj`, `finprofiled`), stack-liveness/layout tests (`stack`, `stackobj2`, `stackobj3`), linker toolchain tests (`link*`), Go-source/environment specific (`winbatch`), and BigInt-speed/GC-sensitive timeouts (`divmod`, `heapsampling`, `init1`, `peano`, `chanlinear`/`maplinear` under load). These are documented gaps, not silent wrong answers.
+
 ## When parity can't be exact
 
 Sometimes the two runtimes can't agree on a detail, and we're okay with that:
