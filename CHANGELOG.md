@@ -8,6 +8,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- Official Go `// run` corpus runner scans build constraints more reliably and categorizes unsafe/syscall/GC/environment-specific failures honestly; `RESULTS.md` refreshed to 117/137 passing (nilptr_aix skipped by build tag, inline_literal/nilptr confirmed passing).
+
 - `reflect`: named type descriptors built from type names keep the short Go name, package path and qualified literal, and `go2jsSameReflectType` identifies named types by package identity instead of by short name alone. Pointers created with `new`/`&` carry their declared pointee type so `reflect.TypeOf` reports pointer, slice, map and array element/key types correctly.
 
 - Struct fields named `constructor`, `__proto__`, `toString`, `valueOf` or `hasOwnProperty` are renamed in the generated JavaScript, because a class cannot declare the first and the others hide methods the runtime calls on every object. Every declaration, selector, composite literal key and promoted field path is renamed together; reflect keeps the Go name, tag and package path, and printing still writes the Go name. This is what lets `go.yaml.in/yaml/v4` load, since its loader has a field called `constructor`.

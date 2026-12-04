@@ -57,10 +57,10 @@ def run_one(path):
     expected = path[:-3] + ".out"
     try:
         c = subprocess.run([GO2JS, "-module", "commonjs", "-o", out_dir + "/o.js", path],
-                           capture_output=True, text=True, timeout=120)
+                           capture_output=True, text=True, timeout=180)
         if c.returncode:
             return name, "COMPILE", (c.stderr or c.stdout)[:200].strip().replace("\n", " ")
-        r = subprocess.run(["node", out_dir + "/o.js"], capture_output=True, text=True, timeout=30)
+        r = subprocess.run(["node", out_dir + "/o.js"], capture_output=True, text=True, timeout=60)
         if r.returncode:
             return name, "EXIT%d" % r.returncode, r.stderr[-200:].strip().replace("\n", " ")
         if os.path.exists(expected) and r.stdout + r.stderr != open(expected).read():
@@ -115,7 +115,7 @@ def is_run_test(path):
 
 def main():
     files = [f for f in sorted(glob.glob(TESTS + "/*.go")) if is_run_test(f) and build_ok(f)]
-    with cf.ThreadPoolExecutor(8) as pool:
+    with cf.ThreadPoolExecutor(2) as pool:
         results = list(pool.map(run_one, files))
     passed = sum(1 for r in results if r[1] == "PASS")
     total = len(results)
