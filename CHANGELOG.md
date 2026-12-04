@@ -8,6 +8,12 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- Multi-value calls spread into a variadic interface parameter (`fmt.Println(os.ReadFile(path))`, `fmt.Println(f())`) keep the declared type of each result, so a nil slice prints `[]` and a nil map prints `map[]` where the runtime used to print `<nil>`.
+
+- `math/cmplx` is answered by the runtime (`Abs`, `Phase`, `Conj`, `Sqrt`, `Exp`, `Log`, `Sin`/`Cos`, `Polar`/`Rect`, and the inverse functions), with a parity test against Go.
+
+- `crypto/tls.Config`, `net/http/httptrace.ClientTrace`, `embed.FS` and `structs.HostLayout` can be constructed instead of failing with `ReferenceError: Config is not defined`. These are type surfaces, not full implementations, and their limits are documented.
+
 - Official Go `// run` corpus runner scans build constraints more reliably and categorizes unsafe/syscall/GC/environment-specific failures honestly; `RESULTS.md` refreshed to 117/137 passing (nilptr_aix skipped by build tag, inline_literal/nilptr confirmed passing).
 
 - `reflect`: named type descriptors built from type names keep the short Go name, package path and qualified literal, and `go2jsSameReflectType` identifies named types by package identity instead of by short name alone. Pointers created with `new`/`&` carry their declared pointee type so `reflect.TypeOf` reports pointer, slice, map and array element/key types correctly.

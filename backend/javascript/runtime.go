@@ -12626,6 +12626,33 @@ function go2jsBuiltinPrintTuple(values, kinds) {
 	return wrapped;
 }
 
+// A multi-value call spread into a variadic interface parameter is boxed with
+// the type each result was declared as. Without the type a nil slice or map is
+// just a nil, and fmt writes <nil> where Go writes [] or map[]. A result that
+// is not nil keeps its own marks, since it already says what it is.
+function go2jsBoxTuple(values, names, kinds) {
+	if (!Array.isArray(values)) {
+		return values;
+	}
+
+	const out = [];
+
+	for (let i = 0; i < values.length; i++) {
+		const value = values[i];
+		const name = names && i < names.length ? names[i] : "";
+		const kind = kinds && i < kinds.length ? kinds[i] : "";
+
+		if ((value === null || value === undefined) && (kind === "slice" || kind === "map")) {
+			out.push(go2jsTyped(value, name, kind, kind));
+			continue;
+		}
+
+		out.push(value);
+	}
+
+	return out;
+}
+
 function isStringOperand(value) {
 	value = go2jsUntyped(value);
 
