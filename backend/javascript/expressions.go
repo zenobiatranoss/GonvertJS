@@ -1412,15 +1412,45 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 						// argument into the variadic parameter list.
 						spread := len(x.Args) == 1 && e.isVariadicCall(x) && e.isMultiValueCall(arg)
 
-						if spread {
-							e.write("...(")
-						}
-
-						if err := e.emitCallArgument(x, i, arg); err != nil {
-							return err
-						}
+						boxed := false
 
 						if spread {
+							if names, kinds, ok := e.tupleSpreadNames(arg); ok {
+								e.needsRuntime = true
+								e.write("...go2jsBoxTuple((")
+								boxed = true
+
+								if err := e.emitCallArgument(x, i, arg); err != nil {
+									return err
+								}
+
+								e.write("), [")
+								for j, name := range names {
+									if j > 0 {
+										e.write(", ")
+									}
+									e.write(javaScriptStringLiteral(name))
+								}
+								e.write("], [")
+								for j, kind := range kinds {
+									if j > 0 {
+										e.write(", ")
+									}
+									e.write(javaScriptStringLiteral(kind))
+								}
+								e.write("])")
+							} else {
+								e.write("...(")
+							}
+						}
+
+						if !boxed {
+							if err := e.emitCallArgument(x, i, arg); err != nil {
+								return err
+							}
+						}
+
+						if spread && !boxed {
 							e.write(")")
 						}
 					}

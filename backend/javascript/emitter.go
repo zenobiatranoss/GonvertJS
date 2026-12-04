@@ -1328,6 +1328,8 @@ func runtimeSourceParts() []string {
 		netipRuntimeSource2(),
 		netipRuntimeSource3(),
 		netipRuntimeSource4(),
+		cmplxRuntimeSource(),
+		missingTypesRuntimeSource(),
 		templateRuntimeSource(),
 		htmlRuntimeSource(),
 		osFileRuntimeSource(),
