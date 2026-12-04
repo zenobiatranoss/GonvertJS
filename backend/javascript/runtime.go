@@ -7592,6 +7592,89 @@ function go2jsPromotedMethod(target, field, method) {
 	return function* (...args) { return yield* go2jsCall(binding.fn, null, [receiver, ...args]); };
 }
 
+// go2jsEmbeddedFieldExists reports whether a promoted field or method named
+// property is reachable through an embedded field. A nil embedded pointer
+// blocks that access, so the caller can panic with a nil dereference instead
+// of returning undefined.
+function go2jsEmbeddedFieldExists(target, entry, property) {
+	if (typeof entry !== "string" || typeof property !== "string") {
+		return false;
+	}
+
+	const typeName = go2jsTypeOf(target);
+	const candidates = [typeName, go2jsShortTypeName(typeName)];
+	const seen = new Set();
+
+	function lookupInType(name, prop) {
+		for (const candidate of go2jsTypeNameCandidates(name)) {
+			if (seen.has(candidate)) {
+				continue;
+			}
+			seen.add(candidate);
+
+			const fields = go2jsStructFields[candidate];
+			if (!Array.isArray(fields)) {
+				continue;
+			}
+
+			for (const field of fields) {
+				const goName = field !== null && typeof field === "object" ? field.Name : "";
+				const jsName = field !== null && typeof field === "object" && typeof field.JSName === "string" ? field.JSName : go2jsFieldName(goName);
+				if (jsName === prop || goName === prop) {
+					return true;
+				}
+				if (field !== null && field.Anonymous === true) {
+					const ft = typeof field.Type === "string" ? field.Type : "";
+					const base = ft.startsWith("*") ? ft.slice(1) : ft;
+					if (base !== "" && lookupInType(base, prop)) {
+						return true;
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
+	let descriptor = null;
+	for (const candidate of candidates) {
+		const fields = go2jsStructFields[candidate];
+		if (!Array.isArray(fields)) {
+			continue;
+		}
+		for (const field of fields) {
+			if (field !== null && field.Name === entry && field.Anonymous === true) {
+				descriptor = field;
+				break;
+			}
+		}
+		if (descriptor !== null) {
+			break;
+		}
+	}
+
+	if (descriptor === null && Array.isArray(target.__go2js_struct_fields)) {
+		for (const field of target.__go2js_struct_fields) {
+			if (field !== null && field.Name === entry && field.Anonymous === true) {
+				descriptor = field;
+				break;
+			}
+		}
+	}
+
+	if (descriptor === null) {
+		return false;
+	}
+
+	const ft = typeof descriptor.Type === "string" ? descriptor.Type : "";
+	const base = ft.startsWith("*") ? ft.slice(1) : ft;
+	if (base === "") {
+		return false;
+	}
+
+	return lookupInType(base, property);
+}
+
 function go2jsEmbedProxy(target, embedded) {
     return new Proxy(target, {
         get(target, property, receiver) {
@@ -7625,6 +7708,9 @@ function go2jsEmbedProxy(target, embedded) {
                     const current = typeof entry === "string" ? target[entry] : entry;
 
                     if (current === null || current === undefined) {
+                        if (go2jsEmbeddedFieldExists(target, entry, property)) {
+                            throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+                        }
                         continue;
                     }
 
@@ -7641,6 +7727,20 @@ function go2jsEmbedProxy(target, embedded) {
                             return typeof value === "function" ? value.bind(direct) : value;
                         }
 
+                        if (direct === null || direct === undefined) {
+                            if (go2jsEmbeddedFieldExists(target, entry, property)) {
+                                throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if ((current === null || current === undefined) ||
+                        (current.__go2js_pointer === true && current[go2jsPointerGet]() === null)) {
+                        if (go2jsEmbeddedFieldExists(target, entry, property)) {
+                            throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
+                        }
                         continue;
                     }
 
@@ -7785,6 +7885,10 @@ function go2jsFieldPtr(base, get, set, typeName, cached) {
 			throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 		}
 	}
+
+	// Taking the address evaluates the field access now, so a nil embedded
+	// pointer on the path panics here rather than when the pointer is read.
+	get();
 
 	if (cached !== undefined && cached !== null) {
 		return cached;
@@ -10041,6 +10145,10 @@ function go2jsLen(value) {
 		if (Array.isArray(value)) {
 			return value.length;
 		}
+
+		if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+			return value.length;
+		}
 	}
 	if (value === null || value === undefined) {
 		return 0;
@@ -10055,6 +10163,9 @@ function go2jsLen(value) {
 		return go2jsStringByteLength(value);
 	}
 	if (Array.isArray(value)) {
+		return value.length;
+	}
+	if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
 		return value.length;
 	}
 	if (typeof value === "object") {
@@ -11843,7 +11954,41 @@ function go2jsStringByteAt(value, index) {
 	return value.charCodeAt(Math.trunc(index));
 }
 
+function go2jsZeroByteArray(length) {
+	const out = new Uint8Array(length);
+	Object.defineProperty(out, "__go2js_cap", {
+		value: length,
+		writable: true,
+		configurable: true
+	});
+	go2jsArrayMark.add(out);
+	return out;
+}
+
 function go2jsZeroArray(length, zeroFactory) {
+	// A large array cannot be filled element by element as a normal JavaScript
+	// array without exhausting memory, so a typed array stands in for a byte
+	// array and a plain array is created by length for anything else.
+	if (length > 65536) {
+		const out = new Array(length);
+		const factory = typeof zeroFactory === "function" ? zeroFactory : () => 0;
+		const sample = factory();
+		if (sample === null || typeof sample === "number" || typeof sample === "boolean" || typeof sample === "string" || typeof sample === "bigint") {
+			out.fill(sample);
+		} else {
+			for (let index = 0; index < length; index++) {
+				out[index] = index === 0 ? sample : factory();
+			}
+		}
+		Object.defineProperty(out, "__go2js_cap", {
+			value: length,
+			writable: true,
+			configurable: true
+		});
+		go2jsArrayMark.add(out);
+		return out;
+	}
+
 	const out = new Array(length);
 	const factory = typeof zeroFactory === "function" ? zeroFactory : () => 0;
 

@@ -274,6 +274,12 @@ func zeroValueForGoType(t types.Type) string {
 		}
 
 	case *types.Array:
+		// A byte array is a run of bytes, so a typed array holds it without one
+		// JavaScript object per element, which matters for the large arrays a
+		// program may declare.
+		if basic, ok := t.Elem().Underlying().(*types.Basic); ok && basic.Kind() == types.Uint8 {
+			return "go2jsZeroByteArray(" + strconv.FormatInt(t.Len(), 10) + ")"
+		}
 		elemZero := zeroValueForGoType(t.Elem())
 		return "go2jsZeroArray(" + strconv.FormatInt(t.Len(), 10) + ", () => (" + elemZero + "))"
 
