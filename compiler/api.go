@@ -56,6 +56,15 @@ func (c *Compiler) compileParsed(parsed *ParsedFile) (string, error) {
 		return "", err
 	}
 
+	// A file compiled on its own still answers //go:embed, which is read from
+	// the directory the file is in, the way Go reads it.
+	embeds, err := collectFileEmbeds(filepath.Dir(parsed.Path), []*ast.File{parsed.File})
+	if err != nil {
+		return "", err
+	}
+	javascript.RegisterEmbeds(embeds)
+	defer javascript.ForgetEmbeds(embeds)
+
 	exports := ExportedDeclarations([]*ParsedFile{parsed}, analysis.Types)
 
 	output, err := javascript.EmitWithContextOptionsTarget(
