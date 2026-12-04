@@ -1,9 +1,6 @@
-// A small syntax highlighter for the playground, so the Go in the editor and
-// the JavaScript it becomes are colored the way an editor colors them. It is
-// written here rather than pulled in, since the playground has no dependencies
-// and works offline.
-//
-// The palette leans pink and purple, on a dark blue page.
+// tiny syntax highlighter for the playground (Go in, JS out).
+// written by hand instead of pulling in highlight.js or prism, because the
+// playground has to work offline with zero dependencies.
 (function () {
   "use strict";
 
