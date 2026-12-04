@@ -11,6 +11,7 @@ load in a browser, or hand functions over to from plain JavaScript.
 
 So the short version is: **write Go, get JavaScript, and check the result against Go.**
 
+
 > **This is an experimental release (`v0.3.0`).** It works and it has a large
 > test suite that runs programs as Go and as JavaScript and compares them — but it
 > is young, written mostly by one person, and it has real rough edges. Read [Honest limitations](#honest-limitations) before you lean on
