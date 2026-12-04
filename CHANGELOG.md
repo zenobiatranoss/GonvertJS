@@ -44,6 +44,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - Regexp compilation drops invalid JS unicode identity escapes (such as `\'`, `\"`, `\#`) that Go accepts.
 
+- Integer conversions use a BigInt-safe truncation helper, so expressions like `uint(^uint(0))` do not fail with `Math.trunc` on BigInt.
+
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
 - `reflect`: `Append`, `AppendSlice`, `Copy`, `Swapper`, `Type.Bits`; a pointer made by `New` can be stored into a pointer field and read back.
 

@@ -455,7 +455,7 @@ func basicConversionName(basic *gotypesstd.Basic) string {
 		gotypesstd.Uint, gotypesstd.Uint8, gotypesstd.Uint16, gotypesstd.Uint32,
 		gotypesstd.Uint64, gotypesstd.Uintptr,
 		gotypesstd.UntypedInt, gotypesstd.UntypedRune:
-		return "Math.trunc"
+		return "go2jsNumTrunc"
 	case gotypesstd.Float32, gotypesstd.Float64, gotypesstd.UntypedFloat:
 		return "Number"
 
