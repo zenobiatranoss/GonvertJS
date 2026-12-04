@@ -1,7 +1,6 @@
 package javascript
 
 import (
-	"fmt"
 	"go/ast"
 	gotypes "go/types"
 
@@ -235,8 +234,7 @@ func (e *emitter) parameterJavaScriptName(name string) string {
 		return javaScriptIdentifier(name)
 	}
 
-	e.blankCount++
-	return fmt.Sprintf("_$%d", e.blankCount)
+	return nextBlankName()
 }
 
 func (e *emitter) emitFunctionParameters(fn *ast.FuncDecl) {

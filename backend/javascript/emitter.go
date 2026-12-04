@@ -4008,12 +4008,17 @@ func (e *emitter) variableName(name *ast.Ident) string {
 		return existing
 	}
 
-	e.blankCount++
-
-	unique := fmt.Sprintf("_$%d", e.blankCount)
+	unique := nextBlankName()
 	e.blankNames[name] = unique
 
 	return unique
+}
+
+var blankNameCount int
+
+func nextBlankName() string {
+	blankNameCount++
+	return fmt.Sprintf("_$%d", blankNameCount)
 }
 
 func javaScriptIdentifier(name string) string {
