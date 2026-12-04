@@ -504,7 +504,22 @@ func (p *project) emitFiles(pkg *projectPackage, exposed bool) (string, error) {
 			}
 
 			if _, ok := qualifiers[path]; !ok {
-				qualifiers[path] = ""
+				// A package reached through another still needs a qualifier when its
+				// types are named in this package's code. The bare name would read as
+				// a local type and come out unqualified.
+				name := ""
+
+				if dep := p.packages[path]; dep != nil && dep.pkg != nil {
+					name = dep.pkg.Name
+				}
+
+				if name == "" {
+					if dep, err := p.load(path); err == nil && dep.pkg != nil {
+						name = dep.pkg.Name
+					}
+				}
+
+				qualifiers[path] = name
 			}
 
 			if dependency := p.packages[path]; dependency != nil && dependency.pkg != nil {
