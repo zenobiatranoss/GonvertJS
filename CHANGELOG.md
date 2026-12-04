@@ -8,6 +8,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- Differential fuzz harness (`tools/fuzzdiff`) runs seed Go programs through `go run` and `go2js`+Node and compares output; seed corpus lives in `tests/fuzz/testdata`.
+
 - A value method called on a nil named map/slice/func value is allowed (the receiver is the nil value), instead of panicking with a nil-pointer method fault. Zero values of imported named struct types are qualified with their package, so an array of an imported struct zeroes correctly.
 
 - `reflect`: a field read from a non-addressable struct is not addressable, `CanInterface` on the zero `Value` panics as Go does, and `Pointer()` values round-trip through `unsafe.Pointer(uintptr(...))` for pointer identity.
