@@ -830,10 +830,142 @@ func typeJavaScriptName(name string) string {
 }
 
 func (e *emitter) typeReference(named *gotypesstd.Named) string {
-	name := typeJavaScriptName(named.Obj().Name())
+	if named == nil || named.Obj() == nil {
+		return ""
+	}
 
-	obj := named.Obj()
-	if obj == nil || obj.Pkg() == nil {
+	return e.typeReferenceObject(named.Obj())
+}
+
+// typeNameObjectOfExpression gives the type name a type expression names, so an
+// alias can be written by the name the source wrote rather than by the type the
+// name resolves to. A name that is not a type name, such as a pointer or an
+// instantiation, has nothing to give back here.
+func (e *emitter) typeNameObjectOfExpression(expr ast.Expr) *gotypesstd.TypeName {
+	if e.analysis == nil {
+		return nil
+	}
+
+	var ident *ast.Ident
+
+	switch value := expr.(type) {
+	case *ast.Ident:
+		ident = value
+	case *ast.SelectorExpr:
+		ident = value.Sel
+	default:
+		return nil
+	}
+
+	object := e.analysis.Defs[ident]
+
+	if object == nil {
+		object = e.analysis.Uses[ident]
+	}
+
+	name, ok := object.(*gotypesstd.TypeName)
+
+	if !ok {
+		return nil
+	}
+
+	return name
+}
+
+// aliasRuntimeReference gives the expression a type alias is bound to, when the
+// type it names is one the runtime builds values of. A named type of a struct or
+// interface is written as a class, so an alias of one is bound to that class; a
+// named scalar or a collection has no class to bind to and is left alone. A
+// chain of aliases is followed through the aliases of this package, so the
+// binding never depends on the order the aliases happen to be written in.
+func (e *emitter) aliasRuntimeReference(spec *ast.TypeSpec) (string, bool) {
+	if spec == nil || e.analysis == nil {
+		return "", false
+	}
+
+	target := e.typeNameObjectOfExpression(spec.Type)
+
+	if target == nil {
+		return "", false
+	}
+
+	target = e.resolveLocalAliasTarget(target)
+
+	if target == nil || target.Pkg() == nil {
+		return "", false
+	}
+
+	if !typeNameHasRuntimeClass(target.Type()) {
+		return "", false
+	}
+
+	return e.typeReferenceObject(target), true
+}
+
+// resolveLocalAliasTarget follows an alias of this package to the type it
+// names, one link at a time. An alias of another package is left standing,
+// since reaching past it could name a type this package does not import.
+func (e *emitter) resolveLocalAliasTarget(target *gotypesstd.TypeName) *gotypesstd.TypeName {
+	seen := make(map[*gotypesstd.TypeName]bool)
+
+	for target != nil && !seen[target] {
+		seen[target] = true
+
+		alias, ok := target.Type().(*gotypesstd.Alias)
+
+		if !ok {
+			return target
+		}
+
+		if target.Pkg() == nil || e.selfPackagePath == "" || target.Pkg().Path() != e.selfPackagePath {
+			return target
+		}
+
+		switch rhs := alias.Rhs().(type) {
+		case *gotypesstd.Named:
+			return rhs.Obj()
+		case *gotypesstd.Alias:
+			target = rhs.Obj()
+		default:
+			return nil
+		}
+	}
+
+	return target
+}
+
+// typeNameHasRuntimeClass reports whether the runtime writes the named type as
+// a class a value is built from. A constraint interface is not one, since it
+// only says which types may be used and is never built.
+func typeNameHasRuntimeClass(t gotypesstd.Type) bool {
+	t = gotypesstd.Unalias(t)
+
+	if t == nil {
+		return false
+	}
+
+	switch underlying := t.Underlying().(type) {
+	case *gotypesstd.Struct:
+		return true
+	case *gotypesstd.Interface:
+		return underlying.IsMethodSet()
+	}
+
+	return false
+}
+
+// typeReferenceObject writes the name a type object is reached by: its own name
+// in the package being emitted, and the package qualifier in front of it when
+// the package was imported. An alias and the type it names are the one type, so
+// both are written by the name the declaration gives them.
+func (e *emitter) typeReferenceObject(obj *gotypesstd.TypeName) string {
+	if obj == nil {
+		return ""
+	}
+
+	name := typeJavaScriptName(obj.Name())
+
+	if obj.Pkg() == nil {
 		return name
 	}
 
@@ -3141,6 +3273,7 @@ func (e *emitter) emitTopLevelVarDecl(decl *ast.GenDecl) error {
 		}
 
 		if e.multiValueSpec(valueSpec) {
+
 			e.writeIndent()
 			e.write("go2jsDeferInit(function* () {")
 			e.newline()
@@ -3352,6 +3485,43 @@ func isTypeSetInterface(t *ast.InterfaceType) bool {
 }
 
 func (e *emitter) emitType(spec *ast.TypeSpec) error {
+	// A type alias is the type it names and not a type of its own, so it is
+	// written as the name it stands for rather than as a class. A value of the
+	// alias is a value of that type, and building one from a second class would
+	// leave it without the methods the type carries.
+	if spec.Assign.IsValid() {
+		// A type alias names a type rather than declaring one of its own, so it
+		// is bound to the JavaScript value of the type it names instead of
+		// being written as a second class that would have none of its fields
+		// or methods. The binding waits until every class of the package is in
+		// place, because Go lets an alias name a type declared further down the
+		// file or in another one.
+		if reference, ok := e.aliasRuntimeReference(spec); ok {
+			e.needsRuntime = true
+
+			e.writeIndent()
+			e.write("let ")
+			e.write(typeJavaScriptName(spec.Name.Name))
+			e.write(";")
+			e.newline()
+
+			e.writeIndent()
+			e.write("go2jsDeferInit(function* () { ")
+			e.write(typeJavaScriptName(spec.Name.Name))
+			e.write(" = ")
+			e.write(reference)
+			e.write("; }, -2)")
+			e.newline()
+
+			return nil
+		}
+
+		// A type the runtime builds no value of, such as a named scalar, has
+		// nowhere to bind an alias to, but the methods the alias is asked about
+		// are still kept under its name.
+		return e.emitNamedTypeMethodSetRegistration(spec.Name)
+	}
+
 	switch t := spec.Type.(type) {
 	case *ast.InterfaceType:
 		if isTypeSetInterface(t) {
@@ -3535,7 +3705,7 @@ func (e *emitter) emitType(spec *ast.TypeSpec) error {
 			}
 		}
 
-		return nil
+		return e.emitNamedTypeMethodSetRegistration(spec.Name)
 	}
 
 	return nil

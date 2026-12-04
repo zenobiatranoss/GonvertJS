@@ -3290,10 +3290,15 @@ function go2jsReflectValueAddr(receiver) {
 
 	if (typeof receiver.get === "function" && typeof receiver.set === "function") {
 		// The address keeps the storage the value lives in, so a write through
-		// the pointer is a write to the value the address was taken of.
+		// the pointer is a write to the value the address was taken of. A field
+		// of a scalar has no storage of its own inside the value to overwrite,
+		// so the write has to go back through the setter as well.
 		let storage = receiver.get();
 
-		return go2jsReflectValue(go2jsPtr(() => storage, next => storage = next, name), type);
+		return go2jsReflectValue(go2jsPtr(() => storage, next => {
+			storage = next;
+			receiver.set(next);
+		}, name), type);
 	}
 
 	return go2jsReflectValue(go2jsNew(go2jsReflectRead(receiver), name), type);
@@ -3794,6 +3799,40 @@ function go2jsReflectValueSet(receiver, value, method) {
 	throw new TypeError("reflect: Set using unaddressable value");
 }
 
+// go2jsReflectNamedScalar gives a scalar of a named type the box that says
+// which type it is. A string or a number has nowhere on it to keep the methods
+// of the type it was declared with, and reflect hands back a value of that type
+// rather than the bare scalar, so a program that asks whether it implements an
+// interface gets an answer. A scalar whose type the emitter did not describe is
+// passed through, because there are no methods for the name to find.
+function go2jsReflectNamedScalar(value, type) {
+	if (type === null || type === undefined) {
+		return null;
+	}
+
+	if (value === null || value === undefined || value.__go2js_typed === true) {
+		return null;
+	}
+
+	if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean" && typeof value !== "bigint") {
+		return null;
+	}
+
+	const declared = go2jsReflectTypeLookupName(type);
+
+	if (typeof declared !== "string" || declared === "") {
+		return null;
+	}
+
+	const canonical = go2jsCanonicalNamedTypeName(declared);
+
+	if (go2jsMethodSets[canonical] === undefined && go2jsValueMethodSets[canonical] === undefined) {
+		return null;
+	}
+
+	return go2jsTyped(value, canonical, type.kind);
+}
+
 function go2jsReflectValueInterface(receiver) {
 	// A value obtained from an unexported field may be read by some of the
 	// reflect methods, but it may not be handed back as an interface value.
@@ -3839,6 +3878,12 @@ function go2jsReflectValueInterface(receiver) {
 		const name = go2jsReflectTypeString(receiver.t);
 
 		return go2jsInterface(value, name, name);
+	}
+
+	const named = go2jsReflectNamedScalar(value, receiver !== null && receiver !== undefined ? receiver.t : null);
+
+	if (named !== null) {
+		return named;
 	}
 
 	return value;

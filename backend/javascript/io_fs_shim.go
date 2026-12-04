@@ -70,7 +70,7 @@ func init() {
 }
 
 func ioFSRuntimeSource() string {
-	return `
+	return /* js */ `
 // go2jsFSPathError is the error a filesystem hands back when an operation could
 // not be carried out. It keeps the operation and the name apart from the
 // condition, so the message and the unwrapped error agree with Go.

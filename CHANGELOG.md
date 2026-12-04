@@ -26,6 +26,14 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - `github.com/mitchellh/mapstructure` decodes a struct with a map, slice, nested struct and pointer field, and reports the same errors as Go. For it: `reflect` `MapIndex` of a missing key and `Elem` of a nil pointer are the invalid Value, an interface value put into another interface is not wrapped twice, and `Type.PkgPath`.
 
+- Type aliases (`type A = B`, a chain of them, and an alias of a pointer, slice or map) are the type they name rather than a type of their own. A value built through an alias has the fields and methods of the target, a type switch or assertion written with an alias asks about the target, and an alias of a type in another package resolves the same way. Alias bindings run before the package variables, so a forward reference to a class declared later still works.
+
+- A named scalar keeps its method set through a pointer and an interface (`(*boolValue)(p)`, `(*time.Duration)`), and `MarshalYAML`/`UnmarshalYAML` declared with a value or pointer receiver is called on a named scalar field, including a hook that takes a `*yaml.Node`.
+
+- `yaml.Node` values keep their flow style when marshalled, and an alias of a `yaml` type marshals as the type it names.
+
+- `reflect`: `Addr` writes through to the value it addresses, a `time.Time` value reports its canonical type name, and a struct field whose type is a struct declared in the same package keeps its name, fields and package path when reflect reads it, so a decoder that walks a nested struct sees the type it declared.
+
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
 - `reflect`: `Append`, `AppendSlice`, `Copy`, `Swapper`, `Type.Bits`; a pointer made by `New` can be stored into a pointer field and read back.
 

@@ -1087,6 +1087,18 @@ function go2jsStructCopy(value) {
 		});
 	}
 
+	// A value of a type the runtime builds out of an object rather than out of a
+	// class, such as a moment, names its type the same way, and a copy has to
+	// keep saying what it is.
+	if (typeof value.__go2js_type === "string" && value.__go2js_type !== "") {
+		Object.defineProperty(copy, "__go2js_type", {
+			value: value.__go2js_type,
+			writable: true,
+			configurable: true,
+			enumerable: false
+		});
+	}
+
 	// An anonymous struct keeps the types of its embedded fields here, since
 	// it has no constructor to carry them. A copy loses its promoted methods
 	// without them, so they travel with the copy.
@@ -1230,7 +1242,9 @@ func (e *emitter) mapValueType(index *ast.IndexExpr) gotypes.Type {
 		return nil
 	}
 
-	switch value := info.Type.(type) {
+	// An alias is the type it stands for, so a map written through one is read
+	// as the map it names.
+	switch value := gotypes.Unalias(info.Type).(type) {
 	case *gotypes.Map:
 		return value.Elem()
 	case *gotypes.Named:
@@ -1260,7 +1274,7 @@ func (e *emitter) mapLiteralValueType(lit *ast.CompositeLit) gotypes.Type {
 		return nil
 	}
 
-	named, ok := info.Type.(*gotypes.Named)
+	named, ok := gotypes.Unalias(info.Type).(*gotypes.Named)
 	if !ok {
 		return nil
 	}
@@ -1279,11 +1293,13 @@ func (e *emitter) compositeElementType(lit *ast.CompositeLit) gotypes.Type {
 	}
 
 	if lit.Type == nil {
-		if slice, ok := e.expectedElementType.(*gotypes.Slice); ok {
+		expected := gotypes.Unalias(e.expectedElementType)
+
+		if slice, ok := expected.(*gotypes.Slice); ok {
 			return slice.Elem()
 		}
 
-		if named, ok := e.expectedElementType.(*gotypes.Named); ok {
+		if named, ok := expected.(*gotypes.Named); ok {
 			if underlying, ok := named.Underlying().(*gotypes.Slice); ok {
 				return underlying.Elem()
 			}
@@ -1301,7 +1317,7 @@ func (e *emitter) compositeElementType(lit *ast.CompositeLit) gotypes.Type {
 	}
 
 	if info, found := e.analysis.Types[lit]; found && info.Type != nil {
-		if named, ok := info.Type.(*gotypes.Named); ok {
+		if named, ok := gotypes.Unalias(info.Type).(*gotypes.Named); ok {
 			if underlying, ok := named.Underlying().(*gotypes.Slice); ok {
 				return underlying.Elem()
 			}
