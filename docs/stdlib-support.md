@@ -53,6 +53,7 @@ covered column is not by itself a promise that it compiles.
 | math         | 97      | 97    | 100  % | none |
 | math/rand    | 23      | 23    | 100  % | none |
 | net          | 102     | 102   | 100  % | none |
+| net/netip    | 19      | 19    | 100  % | none |
 | os           | 118     | 118   | 100  % | none |
 | os/signal    | 6       | 6     | 100  % | none |
 | path         | 9       | 9     | 100  % | none |
@@ -75,4 +76,4 @@ covered column is not by itself a promise that it compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4241 of 4241 package-level exported names (100%) covered across 63 packages.**
+**Total: 4260 of 4260 package-level exported names (100%) covered across 64 packages.**
