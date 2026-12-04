@@ -12036,11 +12036,15 @@ function go2jsZeroValue(type) {
 	}
 }
 
-function go2jsNilMethodReceiver(receiver) {
+function go2jsNilMethodReceiver(receiver, nilable) {
+	// A plain nil value is a valid receiver for nilable types (map, slice,
+	// func, chan, interface). For non-nilable types it means a nil pointer was
+	// dereferenced to call a value method.
 	if (receiver === null || receiver === undefined) {
-		return true;
+		return !nilable;
 	}
 
+	// A typed nil boxes a nil pointer on the way into an interface.
 	if (receiver.__go2js_typed_nil === true) {
 		return true;
 	}
