@@ -7023,8 +7023,101 @@ function go2jsRegexpPattern(pattern) {
 	// JS unicode regexps reject identity escapes that Go accepts (for example
 	// \', \", \#). Drop the backslash when it is not a valid JS escape lead.
 	source = source.replace(/\\([^\\^$.*+?()\[\]{}|\/dDsSwWbBpPfnrtvcxu0-9k])/g, "$1");
+	source = go2jsRegexpBraces(source);
 
 	return {source: source, flags: flags};
+}
+
+// go2jsRegexpBraces rewrites the brace characters the two engines read
+// differently. Go reads a brace that does not open a repetition as a literal
+// character, while a JavaScript unicode expression refuses it; Go also refuses
+// a repeat count above 1000 or a minimum above its maximum, which JavaScript
+// does not. A brace inside a character class or after an escape such as \p{L}
+// is copied through untouched.
+function go2jsRegexpBraces(source) {
+	const tick = String.fromCharCode(96);
+	let out = "";
+	let inClass = false;
+	let i = 0;
+
+	while (i < source.length) {
+		const ch = source[i];
+
+		if (ch === "\\") {
+			out += ch;
+
+			if (i + 1 >= source.length) {
+				i++;
+				continue;
+			}
+
+			const next = source[i + 1];
+
+			if ((next === "p" || next === "P") && source[i + 2] === "{") {
+				const close = source.indexOf("}", i + 3);
+
+				if (close !== -1) {
+					out += source.slice(i + 1, close + 1);
+					i = close + 1;
+					continue;
+				}
+			}
+
+			out += next;
+			i += 2;
+			continue;
+		}
+
+		if (inClass) {
+			if (ch === "]") {
+				inClass = false;
+			}
+
+			out += ch;
+			i++;
+			continue;
+		}
+
+		if (ch === "[") {
+			inClass = true;
+			out += ch;
+			i++;
+			continue;
+		}
+
+		if (ch === "{") {
+			const match = source.slice(i).match(/^\{(\d+)(,(\d*))?\}/);
+
+			if (match) {
+				const least = parseInt(match[1], 10);
+				const hasComma = match[2] !== undefined;
+				const most = hasComma ? (match[3] === "" ? Infinity : parseInt(match[3], 10)) : least;
+
+				if (least > 1000 || most > 1000 || (hasComma && most !== Infinity && least > most)) {
+					throw new Error("invalid repeat count: " + tick + match[0] + tick);
+				}
+
+				out += match[0];
+				i += match[0].length;
+				continue;
+			}
+
+			out += "\\{";
+			i++;
+			continue;
+		}
+
+		if (ch === "}") {
+			out += "\\}";
+			i++;
+			continue;
+		}
+
+		out += ch;
+		i++;
+	}
+
+	return out;
 }
 
 function go2jsRegexpNewRegExp(pattern, flags) {

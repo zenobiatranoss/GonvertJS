@@ -8,6 +8,11 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 ## [Unreleased]
 
+- `regexp` reads a brace that does not open a valid repetition as a literal character, the way Go does, and refuses a repeat count above 1000 or a minimum above its maximum with Go's `invalid repeat count` error. `Regexp.Longest` was already honoured for alternations and keeps a regression test.
+
+- The `*ptr = value` matrix (method receivers, slice elements, map values, closures, goroutines, embedded pointer fields) is covered by a parity test.
+
+
 - Multi-value calls spread into a variadic interface parameter (`fmt.Println(os.ReadFile(path))`, `fmt.Println(f())`) keep the declared type of each result, so a nil slice prints `[]` and a nil map prints `map[]` where the runtime used to print `<nil>`.
 
 - `math/cmplx` is answered by the runtime (`Abs`, `Phase`, `Conj`, `Sqrt`, `Exp`, `Log`, `Sin`/`Cos`, `Polar`/`Rect`, and the inverse functions), with a parity test against Go.
