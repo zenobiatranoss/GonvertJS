@@ -7818,10 +7818,13 @@ function go2jsPointerAccessor(ptr, accessor) {
 	return ptr !== null && ptr !== undefined && typeof ptr[accessor] === "function";
 }
 
-function go2jsPtr(get, set, typeName) {
+// go2jsPtr makes the value a Go pointer stands for. A getter that is known to
+// answer with a plain value, rather than with a generator, is marked direct so
+// reading through the pointer does not pay for a check it cannot need.
+function go2jsPtr(get, set, typeName, direct) {
 	const pointer = {
-		[go2jsPointerGet]: function () { return go2jsRunNow(get()); },
-		[go2jsPointerSet]: function (value) { return go2jsRunNow(set(value)); }
+		[go2jsPointerGet]: direct === true ? get : function () { return go2jsRunNow(get()); },
+		[go2jsPointerSet]: direct === true ? set : function (value) { return go2jsRunNow(set(value)); }
 	};
 
 	if (typeName !== undefined) {
@@ -11193,10 +11196,23 @@ function go2jsIndexPtr(owner, index, typeName) {
 		target = go2jsDeref(target);
 	}
 
-	const state = go2jsSliceState(target);
-	const data = state ? state.data : target;
-	const position = state ? state.offset + at : at;
-	const length = state ? state.length : go2jsLen(target);
+	// A plain array or a typed array stands for itself, so the element is read
+	// from it directly. go2jsSliceState would build a fresh description of it
+	// for every element read, which is a lot of garbage in an inner loop.
+	const state = go2jsSliceMeta.get(target);
+	let data = target;
+	let position = at;
+	let length = 0;
+
+	if (state !== undefined) {
+		data = state.data;
+		position = state.offset + at;
+		length = state.length;
+	} else if (target !== null && target !== undefined && (Array.isArray(target) || (ArrayBuffer.isView(target) && !(target instanceof DataView)))) {
+		length = target.length;
+	} else {
+		length = go2jsLen(target);
+	}
 
 	// The index is checked where the address is taken, and against the current
 	// length rather than the capacity, because Go refuses an element that the
@@ -11226,7 +11242,8 @@ function go2jsIndexPtr(owner, index, typeName) {
 			function(next) {
 				data[position] = next;
 			},
-			typeName
+			typeName,
+			true
 		);
 
 		pointers.set(position, pointer);
