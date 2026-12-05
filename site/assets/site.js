@@ -1,5 +1,5 @@
-// Colors the code blocks, adds a copy button to each, and opens and closes the
-// menu on a narrow screen. Nothing here is needed to read the pages.
+// small helpers for the site: highlight code, copy buttons, mobile menu, theme.
+// the pages read fine without any of it.
 (function () {
   "use strict";
 
@@ -8,49 +8,48 @@
   for (var i = 0; i < blocks.length; i++) {
     var code = blocks[i];
     var pre = code.parentNode;
-    var language = (code.className.match(/language-(\w+)/) || [])[1] || "";
-    var source = code.textContent;
+    var lang = (code.className.match(/language-(\w+)/) || [])[1] || "";
+    var text = code.textContent;
 
-    if (window.go2jsHighlight && (language === "go" || language === "js" || language === "javascript")) {
-      code.innerHTML = window.go2jsHighlight(source, language === "go" ? "go" : "js");
+    if (window.go2jsHighlight && (lang === "go" || lang === "js" || lang === "javascript")) {
+      code.innerHTML = window.go2jsHighlight(text, lang === "go" ? "go" : "js");
     }
 
-    var button = document.createElement("button");
-    button.type = "button";
-    button.className = "copy";
-    button.textContent = "Copy";
-    button.addEventListener("click", copier(button, source));
-    pre.appendChild(button);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "copy";
+    btn.textContent = "Copy";
+    btn.addEventListener("click", copyHandler(btn, text));
+    pre.appendChild(btn);
   }
 
-  function copier(button, text) {
+  function copyHandler(btn, text) {
     return function () {
-      var done = function () {
-        button.textContent = "Copied";
-        setTimeout(function () { button.textContent = "Copy"; }, 1400);
-      };
+      // no clipboard api (http, old browsers): just do nothing
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return;
 
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () {});
-      }
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1400);
+      }, function () {});
     };
   }
 
-  var toggle = document.querySelector(".menu-toggle");
-
-  if (toggle) {
-    toggle.addEventListener("click", function () {
+  var menu = document.querySelector(".menu-toggle");
+  if (menu) {
+    menu.addEventListener("click", function () {
       document.body.classList.toggle("menu-open");
     });
   }
 
-  var theme = document.querySelector(".theme-toggle");
-
-  if (theme) {
-    theme.addEventListener("click", function () {
-      var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  var themeBtn = document.querySelector(".theme-toggle");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      var now = document.documentElement.getAttribute("data-theme");
+      var next = now === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
 
+      // private mode can throw here, not worth caring about
       try { localStorage.setItem("gonvertjs-theme", next); } catch (e) {}
     });
   }
