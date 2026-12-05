@@ -36,6 +36,8 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - Accessing a promoted field through a nil embedded struct pointer panics with a nil dereference, including when taking the field address. Large `[N]byte` arrays are zeroed as typed arrays so they do not exhaust memory.
 
+- A short multi-return declaration that reuses an existing variable and also assigns a blank target (`b, _, err := f(...)`) no longer redeclares the reused variable.
+
 - Website: a full site generated from the repository by `tools/sitegen` (home, guide, docs, examples with output, comparison, install), published beside the playground.
 - `reflect`: `Append`, `AppendSlice`, `Copy`, `Swapper`, `Type.Bits`; a pointer made by `New` can be stored into a pointer field and read back.
 
