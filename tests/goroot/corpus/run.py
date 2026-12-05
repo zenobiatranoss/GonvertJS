@@ -25,6 +25,8 @@ CATEGORIES = [
     ("never collected", "garbage collector and finalizers (a JavaScript heap can't be observed)"),
     ("liveness", "stack liveness / stack objects (no Go stack)"),
     ("syscall", "package syscall (not available)"),
+    ("SetPanicOnFault", "syscall/mprotect/debug.SetPanicOnFault (raw memory fault handling)"),
+    ("mprotect", "syscall/mprotect/debug.SetPanicOnFault (raw memory fault handling)"),
     ("MakeFunc", "reflect.MakeFunc (not available)"),
     ("listing stdlib", "linker tests (need the Go toolchain's objects)"),
     ("TIMEOUT", "too slow (64-bit integer arithmetic through BigInt)"),
@@ -34,6 +36,12 @@ CATEGORIES = [
 def category(status, reason, name):
     if name.startswith("link"):
         return "linker tests (need the Go toolchain's objects)"
+    if name in ("cmp", "slicecap"):
+        return "unsafe / raw memory (Pointer, StringHeader, SliceHeader, uintptr tricks)"
+    if name in ("recover4",):
+        return "syscall/mprotect/debug.SetPanicOnFault (raw memory fault handling)"
+    if name in ("winbatch",):
+        return "Go source tree / environment specific"
     for key, label in CATEGORIES:
         if key in reason or key == status:
             return label
@@ -67,7 +75,7 @@ GOARCH = subprocess.check_output(["go", "env", "GOARCH"], text=True).strip()
 
 
 def build_ok(path):
-    head = open(path, errors="ignore").read(400).split("\n")[:6]
+    head = open(path, errors="ignore").read(800).split("\n")[:20]
     for line in head:
         line = line.strip()
         if line.startswith("//go:build "):
