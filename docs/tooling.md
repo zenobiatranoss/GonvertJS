@@ -1,90 +1,57 @@
-# Tooling
+# tooling
 
-go2js is a command line compiler. This page says how it fits around the tools
-a JavaScript project already uses, and where it does not.
+go2js is a command line compiler. this page is about how it fits with the js tools you probably already use, and where it doesnt.
 
-## Command line
+## command line
 
 ```sh
-go2js -module esm -o program.mjs .          # an ES module
-go2js -module commonjs -o program.js .      # a CommonJS module
-go2js -module iife -o program.js .          # a script for a page
-go2js -html -o page.html .                  # a page around the program
+go2js -module esm -o program.mjs .          # es module
+go2js -module commonjs -o program.js .      # commonjs module
+go2js -module iife -o program.js .          # plain script for a page
+go2js -html -o page.html .                  # page wrapped around the program
 go2js serve -addr 127.0.0.1:8080 .          # rebuild on change and serve
-go2js -sourcemap -minify -o app.mjs .       # inline map, shortened output
+go2js -sourcemap -minify -o app.mjs .       # inline map, shorter output
 ```
 
-The program and the runtime are written into one file. The runtime has no
-imports of its own, so the file can be copied, served or bundled without a
-companion.
+program and runtime end up in one file. the runtime imports nothing, so you can copy it, serve it or bundle it without any extra files.
 
-## Source maps
+## source maps
 
-`-sourcemap` appends an inline source map that names the Go file and line for
-each statement. Node and a browser's developer tools read it, so a stack trace
-names the Go function and the line it was written on. `go2js test` writes maps
-for its own generated program too.
+`-sourcemap` adds an inline source map with the go file and line for each statement. node and browser devtools read it, so stack traces show the go function and line. `go2js test` writes maps for its own generated program too.
 
-## Module formats
+## module formats
 
-- `esm` is the default and is what a bundler should be given.
-- `commonjs` is for `require` and for Node's default loader.
-- `iife` is for a plain `<script>` with no module system. `-html` chooses this
-  unless `-module esm` was asked for explicitly, because a page runs a
-  program as a script unless it has a reason not to.
+- `esm` is the default, and what a bundler wants.
+- `commonjs` is for `require` and node's default loader.
+- `iife` is for a plain `<script>` with no module system. `-html` picks this unless you ask for `-module esm` yourself, since a page runs a program as a script unless theres a reason not to.
 
-## Build tags
+## build tags
 
-The compiler reads a file as the Go tool would read it for `GOOS=js` and
-`GOARCH=wasm`, which is the machine the program runs on. So `//go:build js` is
-true and `//go:build linux` is false; a file named `main_linux.go` is not part
-of the build. The ordinary build constraint syntax is honoured, including
-`ignore`, `!`, `&&`, `||` and parentheses.
+the compiler reads files like the go tool would for `GOOS=js` and `GOARCH=wasm`, because thats the machine the program runs on. so `//go:build js` is true, `//go:build linux` is false, and `main_linux.go` is not part of the build. normal constraint syntax works, including `ignore`, `!`, `&&`, `||` and parentheses.
 
 ## `//go:embed`
 
-A `//go:embed` directive over a `string` or a `[]byte` is answered at build
-time: the named files are read from the package directory and written into the
-JavaScript as a literal, bytes intact. Wildcards are expanded, and a plain
-`string` or `[]byte` needs exactly one match, the same limit Go puts on it.
+`//go:embed` on a `string` or `[]byte` gets resolved at build time. the files are read from the package dir and written into the js as a literal, bytes intact. wildcards expand, and a plain `string` or `[]byte` needs exactly one match, same limit as go.
 
-`embed.FS` is refused with a compile error. An `embed.FS` is a filesystem, and
-a JavaScript bundle has none; pretending it were empty would be a wrong answer
-rather than a missing one. Use a string or a `[]byte` for a single file, or
-pass the data through `-shim` if a real filesystem is what the program needs.
+`embed.FS` is a compile error. its a filesystem and a js bundle doesnt have one, and pretending its empty would give wrong answers instead of missing ones. use a string or `[]byte` for a single file, or pass the data in with `-shim` if you really need a filesystem.
 
-## cgo, assembly and native packages
+## cgo, assembly, native packages
 
-A package that calls into C, or is written in assembly with no Go half for the
-machine, cannot be translated from source. The compiler refuses it and names
-the package. The way through is the one `go2js bind` and `go2js stubgen`
-support: describe the API in a `.stub` file, write the JavaScript behind it in
-a shim, and compile with `-stubs` and `-shim`.
+a package that calls c, or is assembly without a go fallback for the machine, cant be translated. the compiler refuses it and names the package. the way around it is `go2js bind` / `go2js stubgen`: describe the api in a `.stub` file, write the js behind it in a shim, compile with `-stubs` and `-shim`.
 
-## Bundlers
+## bundlers
 
-There is no official Vite or esbuild plugin yet. The supported arrangement is
-to compile first and bundle second:
+no official vite or esbuild plugin yet. compile first, bundle second:
 
 ```sh
 go2js -module esm -o src/program.mjs .
 npx vite build      # or: npx esbuild src/main.js --bundle --outfile=out.js
 ```
 
-`src/main.js` imports `./program.mjs`, which starts the Go program. The
-generated module does not import anything from `node_modules`, so the bundler
-has nothing to resolve for it.
+`src/main.js` imports `./program.mjs`, which starts the go program. the generated module imports nothing from `node_modules`, so the bundler has nothing to resolve for it.
 
-**Tree-shaking does not apply to the runtime.** The generated file starts the
-program when it is loaded, and the runtime is a single unit that the program
-can reach from anywhere; a bundler cannot tell which helpers a given program
-uses, so it keeps them all. A small program therefore carries the whole
-runtime. `-minify` shortens it, and `-readable` splits it from the program for
-reading, but neither removes what is not used.
+**tree-shaking doesnt work on the runtime.** the generated file starts the program when its loaded and the runtime is one big unit the program can reach from anywhere. a bundler cant tell which helpers you use so it keeps all of them. a tiny program still carries the whole runtime. `-minify` makes it shorter and `-readable` splits it from the program so you can read it, but neither removes unused stuff.
 
-## WebAssembly playground
+## wasm playground
 
-The page under `playground/` is the compiler itself built for the browser with
-`scripts/playground.sh` (it needs `WASI_SDK_PATH`). It is a separate program,
-not a mode of the command line, and it compiles the source pasted into it
-without running a Go toolchain on the visitor's machine.
+the page in `playground/` is the compiler itself built for the browser with `scripts/playground.sh` (needs `WASI_SDK_PATH`). its a separate program, not a mode of the cli, and it compiles whatever you paste in without any go toolchain on the visitors machine.

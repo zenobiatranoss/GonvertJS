@@ -1,27 +1,21 @@
-# Performance
+# performance
 
-go2js compiles Go to JavaScript and runs it on Node. It is not a native
-compiler, and the numbers below say so plainly. They are wall-clock times for
-whole programs, measured from outside the program so that nothing depends on
-`time.Now`, and they include process start-up in both columns.
+go2js turns go into javascript and runs it on node. its not a native compiler, so dont expect native speed. the numbers below are wall-clock times for whole programs, measured from outside so nothing depends on `time.Now`. both columns include process startup.
 
-Reproduce them with:
+to run it yourself:
 
 ```sh
 go build -o bin/go2js ./cmd/go2js
 GO2JS=bin/go2js ./bench/time.sh
 ```
 
-Each program under `bench/` is built once with the Go toolchain (the native
-baseline) and once with go2js, then run on Node. A program that takes longer
-than `TIMEOUT` seconds (120 by default) is reported as a timeout rather than a
-number.
+every program in `bench/` gets built once with the go toolchain (the native baseline) and once with go2js, then run on node. if something takes longer than `TIMEOUT` seconds (120 by default) it just says timeout instead of a number.
 
-## Current snapshot
+## current numbers
 
-Machine: Linux, amd64, Node 22, Go 1.24. The same run produced both columns.
+linux, amd64, node 22, go 1.24. same run made both columns.
 
-| Benchmark | Go (ms) | go2js+node (ms) | Ratio |
+| benchmark | go (ms) | go2js+node (ms) | ratio |
 |---|---:|---:|---:|
 | any_boxing | 2 | 73 | 36.5x |
 | binary_trees | 2 | 72 | 36.0x |
@@ -37,44 +31,24 @@ Machine: Linux, amd64, Node 22, Go 1.24. The same run produced both columns.
 | string_builder | 8 | 130 | 16.2x |
 | struct_sum | 3 | 154 | 51.3x |
 
-Small programs are dominated by Node's start-up (tens of milliseconds) and by
-the runtime bundle, so their ratios are not a measure of the loop itself. The
-large numeric and structure-heavy programs are.
+the small ones are mostly node startup (tens of ms) plus the runtime bundle, so the ratio there says nothing about the loop. the big numeric and struct heavy ones are the real picture, and yeah nbody is bad.
 
-## Where the time goes
+## where the time goes
 
-The cost is in the runtime, not in the parsing of the source. The pieces that
-show up again and again in profiles:
+its the runtime, not parsing. stuff that shows up in every profile:
 
-- **Pointers are proxies.** A Go pointer is a JavaScript `Proxy` whose getter
-  reads the value behind it. Taking the address of a slice element caches one
-  proxy per element, but reading and writing fields through it still crosses a
-  trap for every access. This is why `nbody`, which is a tight loop over a
-  handful of structs held in a slice, is the slowest entry by a wide margin.
-- **Integers are checked.** `int`, `int64`, `uint64` and the other fixed-width
-  kinds go through helpers such as `go2jsWideAdd` so that an operation that
-  overflows a double stays exact. The common case is answered in doubles and
-  never reaches `BigInt`, but the check is still a call.
-- **Goroutines are generators.** A goroutine is a generator that yields at
-  every point where it could wait. A program that never starts one still pays
-  for the generator wrapper around `main`.
-- **Maps are `Map`s with Go's ordering rules.** Iteration is collected and
-  sorted where Go would randomise, which is a cost per range loop over a map.
+- **pointers are proxies.** a go pointer is a js `Proxy` and every read goes through a trap. taking the address of a slice element caches one proxy per element, but reading and writing fields through it still hits a trap each time. thats why `nbody` (tight loop over a few structs in a slice) is the slowest by far.
+- **integers are checked.** `int`, `int64`, `uint64` and friends go through helpers like `go2jsWideAdd` so overflow stays exact. most of the time it stays in doubles and never touches `BigInt`, but its still a function call.
+- **goroutines are generators.** a goroutine yields everywhere it could wait. even a program with no goroutines pays for the generator around `main`.
+- **maps are `Map`s with go's ordering rules.** go randomizes iteration, so we collect and sort per range loop. costs something.
 
-## What was improved
+## what got better
 
-- `go2jsIndexPtr` no longer builds a fresh slice description for every element
-  of a plain array or typed array, which removed a large amount of garbage from
-  inner loops.
-- An element pointer's getter and setter are marked direct, so a read through
-  the pointer does not run the generator check that a computed pointer needs.
+- `go2jsIndexPtr` doesnt build a new slice description for every element of a plain array or typed array anymore. way less garbage in inner loops.
+- an element pointer's getter and setter are marked direct, so reading through it skips the generator check a computed pointer needs.
 
-These are correctness-preserving changes; the meaning of a pointer, an index
-or an overflow is unchanged.
+none of that changes what a pointer, an index or an overflow means.
 
-## What is not claimed
+## what this doesnt say
 
-This is not a claim that go2js is fast, and no number here is a promise about
-another machine. Nothing in the table compares generated code with hand-written
-JavaScript, and nothing measures compile time. The corpus and the real-library
-labs measure parity, not speed.
+this is not a claim that go2js is fast and none of it applies to your machine. nothing here compares generated code to hand written js, and compile time isnt measured. the corpus and the real-library labs check parity, not speed.
