@@ -1,10 +1,6 @@
 # Changelog
 
-This project follows [semantic versioning](#versioning). The versions below 1.0
-are **experimental releases**: each one is a snapshot of a tool that is being
-built in the open, faithful where it can be and honest where it cannot. Read
-[docs/limitations.md](docs/limitations.md) alongside any entry here — the things
-the tool does not do yet are as much a part of a release as the things it does.
+versioning is semver. everything below 1.0 is an experimental release: a snapshot of a tool thats still being built. read [docs/limitations.md](docs/limitations.md) next to any entry here, what it doesnt do yet is part of a release too.
 
 ## [Unreleased]
 
@@ -20,10 +16,10 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - `//go:embed` over a `string` or a `[]byte` is answered at build time: the named files are read, wildcards are expanded, and the bytes are written into the program as a literal. A file whose bytes are not UTF-8 keeps every byte. `embed.FS` is refused with a compile error instead of silently standing for an empty filesystem.
 
-- `docs/tooling.md` describes module formats, source maps, build-tag handling (the compiler is `GOOS=js`, `GOARCH=wasm`), the `//go:embed` limit, the cgo/assembly route through stubs and shims, and the honest state of bundler plugins and tree-shaking.
+- `docs/tooling.md` describes module formats, source maps, build-tag handling (the compiler is `GOOS=js`, `GOARCH=wasm`), the `//go:embed` limit, the cgo/assembly route through stubs and shims, and where bundler plugins stand and tree-shaking.
 
 
-- A benchmark set under `bench/` measures whole Go programs with the native toolchain and with go2js on Node, and `docs/performance.md` records the honest ratios and the reasons behind them. Element pointers no longer build a fresh slice description for every array access, and an element pointer's getter is marked direct so a read skips a generator check it cannot need.
+- A benchmark set under `bench/` measures whole Go programs with the native toolchain and with go2js on Node, and `docs/performance.md` records the ratios and the reasons behind them. Element pointers no longer build a fresh slice description for every array access, and an element pointer's getter is marked direct so a read skips a generator check it cannot need.
 
 
 - `regexp` reads a brace that does not open a valid repetition as a literal character, the way Go does, and refuses a repeat count above 1000 or a minimum above its maximum with Go's `invalid repeat count` error. `Regexp.Longest` was already honoured for alternations and keeps a regression test.
@@ -37,7 +33,7 @@ the tool does not do yet are as much a part of a release as the things it does.
 
 - `crypto/tls.Config`, `net/http/httptrace.ClientTrace`, `embed.FS` and `structs.HostLayout` can be constructed instead of failing with `ReferenceError: Config is not defined`. These are type surfaces, not full implementations, and their limits are documented.
 
-- Official Go `// run` corpus runner scans build constraints more reliably and categorizes unsafe/syscall/GC/environment-specific failures honestly; `RESULTS.md` refreshed to 117/137 passing (nilptr_aix skipped by build tag, inline_literal/nilptr confirmed passing).
+- Official Go `// run` corpus runner scans build constraints more reliably and categorizes unsafe/syscall/GC/environment-specific failures; `RESULTS.md` refreshed to 117/137 passing (nilptr_aix skipped by build tag, inline_literal/nilptr confirmed passing).
 
 - `reflect`: named type descriptors built from type names keep the short Go name, package path and qualified literal, and `go2jsSameReflectType` identifies named types by package identity instead of by short name alone. Pointers created with `new`/`&` carry their declared pointee type so `reflect.TypeOf` reports pointer, slice, map and array element/key types correctly.
 
