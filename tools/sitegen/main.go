@@ -232,7 +232,7 @@ func (s *site) collectExamples() {
 		body.WriteString("<h1>" + html.EscapeString(name) + "</h1>\n<p>" + desc + "</p>\n")
 		body.WriteString("<p><code>node examples/" + name + "/js/main.js</code> prints exactly the output below. ")
 		body.WriteString("<a href=\"" + repoURL + "/tree/main/" + dir + "\">open the folder on github</a> to read the generated js.</p>\n")
-		body.WriteString("<h2>main.go</h2>\n<pre><code class=\"language-go\">" + html.EscapeString(source) + "</code></pre>\n")
+		body.WriteString("<h2>main.go</h2>\n<pre><code class=\"language-go\">" + highlight(source, "go") + "</code></pre>\n")
 		body.WriteString("<h2>output</h2>\n<pre><code class=\"language-text\">" + html.EscapeString(output) + "</code></pre>\n")
 
 		p := &page{
