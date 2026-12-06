@@ -1,72 +1,46 @@
-# Release process
+# release process
 
-Releases are cut from a tag by `scripts/release.sh`, which does the local
-half (test everything, build the binaries, write the checksums) and lets CI
-do the public half (attach the artifacts and announce the version). The rule
-that governs code also governs releases: **a tag names a version whose full
-test suite is green.**
+releases come from a tag. `scripts/release.sh` does the local half (run all tests, build the binaries, write checksums) and ci does the public half (attach the files, announce the version). one rule: **a tag means the full test suite is green.**
 
-## Versioning
+## versions
 
-The project reads plain semantic versions. A tag is `v1.2.3`. The script
-refuses anything else; the workflow currently triggers on any `v*` tag, so a
-validation step would be needed if CI must refuse the rest too.
+plain semver. a tag looks like `v1.2.3`. the script refuses anything else. the workflow triggers on any `v*` tag though, so if you want ci to refuse bad tags too someone has to add a check.
 
-Before `1.0.0`, a release is an **experimental pre-release**: a `v0.x.y` tag is
-published as a GitHub pre-release rather than a full one, the tool reports the
-same `v0.x.y` from `go2js version`, and the release is announced with the warning
-that it is a trial build with known limitations (see
-[docs/limitations.md](limitations.md)). `1.0.0` is the point at which that
-warning comes off.
+before `1.0.0` every release is an experimental pre-release. a `v0.x.y` tag gets published as a github pre-release, `go2js version` prints the same `v0.x.y`, and the announcement says its a trial build with known limitations (see [limitations](limitations.md)). at `1.0.0` that warning goes away.
 
-## The changelog and the version
+## changelog and version
 
-[CHANGELOG.md](../CHANGELOG.md) is updated as part of cutting a release, before
-the tag is pushed: a new entry names the version, says what changed, and — for a
-pre-1.0 release — restates what the tool still does not do. The tag is pushed
-only once the entry is in place.
+update [CHANGELOG.md](../CHANGELOG.md) before you push the tag. new entry with the version, what changed, and for pre-1.0 releases a reminder of what still doesnt work.
 
-The same version is written into `compiler/version.go`, which `go2js version`
-reads back. The two are bumped together, so a released binary always reports the
-version it was tagged with.
+the same version goes in `compiler/version.go`, which is what `go2js version` prints. bump both together so a released binary always reports the version it was tagged with.
 
-## Cutting a release
+## cutting one
 
-From a working tree that is clean and whose tests pass:
+clean working tree, tests passing:
 
 ```sh
 git tag v0.9.0
 git push origin v0.9.0
 ```
 
-That's the whole ceremony. The tag fires `.github/workflows/release.yml`,
-which builds the binary for linux/amd64, linux/arm64, darwin/amd64,
-darwin/arm64 and windows/amd64,
-writes SHA-256 checksums, and publishes them on the GitHub release. The local
-script exists to let you *verify* the same artifacts before you push the tag:
+thats it. the tag fires `.github/workflows/release.yml`, which builds linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64, writes sha-256 checksums and puts them on the github release. if you want to check the artifacts before pushing the tag:
 
 ```sh
 scripts/release.sh v0.9.0
 ```
 
-It runs the full suite, builds every target into `dist/`, and prints the
-checksums. Nothing is published until you push the tag.
+it runs the whole suite, builds every target into `dist/` and prints the checksums. nothing gets published until you push the tag.
 
-## Why this shape
+## why like this
 
-- One-sentence rule: green tests, then ship. Nothing in `scripts/` or the
-  workflow skips `go test ./...`.
-- Artifacts are reproducible: the workflow pins the Go version and builds
-  from the tag, so the checksums a maintainer sees locally match what GitHub
-  publishes.
-- A failed step fails the run. There is no "best effort" release.
+- green tests then ship. nothing in `scripts/` or the workflow skips `go test ./...`.
+- the workflow pins the go version and builds from the tag, so checksums you see locally match what github publishes.
+- if a step fails the run fails. no best-effort releases.
 
-## What changes a release number
+## what bumps what
 
-- **patch** — a parity fix or a newly wired function, nothing that changes
-  behavior wire-format.
-- **minor** — a new stdlib package, a new CLI flag, a new verification rule.
-- **major** — a change that breaks compiled output or drops an option.
+- **patch**: a parity fix or a newly wired function, nothing that changes behavior.
+- **minor**: new stdlib package, new cli flag, new verification rule.
+- **major**: breaks compiled output or drops an option.
 
-The compiled JavaScript is output, and output can change shape quietly; only
-the *Go* API of the tool follows semver as strictly as this.
+the compiled js is output and output can change shape without much notice. only the go api of the tool follows semver this strictly.
