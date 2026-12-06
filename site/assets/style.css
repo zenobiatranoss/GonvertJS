@@ -149,3 +149,10 @@ footer.site a { display: block; color: var(--muted); }
   .hero { padding-top: 32px; }
   .hero h1 { font-size: 32px; }
 }
+
+/* code colors: just four, set by tools/sitegen/highlight.go */
+pre .k { color: #8a2be2; }
+pre .s { color: #1a7f37; }
+pre .n { color: #b35900; }
+pre .b { color: #0b5cad; }
+pre .c { color: #888888; font-style: italic; }

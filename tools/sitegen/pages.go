@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"html/template"
 	"os"
 	"path"
@@ -37,13 +36,13 @@ func (s *site) fixedPages() {
 	)
 }
 
-func escapeFile(name string) string {
+func escapeFile(name, lang string) string {
 	data, err := os.ReadFile(name)
 	if err != nil {
 		fatal(err.Error())
 	}
 
-	return html.EscapeString(strings.TrimRight(string(data), "\n"))
+	return highlight(strings.TrimRight(string(data), "\n"), lang)
 }
 
 func (s *site) landing() string {
@@ -63,8 +62,8 @@ func (s *site) landing() string {
   <h2>example</h2>
   <p class="sub">a go program and a piece of the js it makes. a small runtime covers what js doesnt have, like goroutines.</p>
   <div class="pair">
-    <div><h4>main.go</h4><pre><code class="language-go">` + escapeFile("site/demo/main.go") + `</code></pre></div>
-    <div><h4>javascript (excerpt)</h4><pre><code class="language-js">` + escapeFile("site/demo/excerpt.js") + `</code></pre></div>
+    <div><h4>main.go</h4><pre><code class="language-go">` + escapeFile("site/demo/main.go", "go") + `</code></pre></div>
+    <div><h4>javascript (excerpt)</h4><pre><code class="language-js">` + escapeFile("site/demo/excerpt.js", "js") + `</code></pre></div>
   </div>
   <pre><code class="language-sh">go2js demo.go -o demo.mjs
 node demo.mjs
