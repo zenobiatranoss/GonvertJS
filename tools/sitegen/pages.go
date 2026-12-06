@@ -54,7 +54,7 @@ func (s *site) landing() string {
   <div class="actions">
     <a class="button primary" href="playground/">open the playground</a>
     <a class="button" href="docs/guide.html">read the guide</a>
-    <a class="button" href="` + repoURL + `">GitHub</a>
+    <a class="button" href="` + repoURL + `">github</a>
   </div>
   <p class="notice">experimental and mostly one persons work. gopherjs is way more mature. <a href="compare.html">when to pick which.</a></p>
 </section>
@@ -220,7 +220,6 @@ var layout = template.Must(template.New("layout").Parse(`<!DOCTYPE html>
 <meta property="og:image" content="` + siteURL + `/assets/go2jslog.png">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/png" href="{{.Base}}assets/go2jslog.png">
-<script>try{var t=localStorage.getItem("gonvertjs-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="stylesheet" href="{{.Base}}assets/style.css">
 {{if .JSONLD}}<script type="application/ld+json">{{.JSONLD}}</script>{{end}}
 </head>
@@ -228,13 +227,11 @@ var layout = template.Must(template.New("layout").Parse(`<!DOCTYPE html>
 <header class="top"><div class="top-inner">
   <a class="brand" href="{{.Base}}"><img src="{{.Base}}assets/go2jslog.png" alt="GonvertJS logo"><span>GonvertJS</span></a>
   <nav class="nav" aria-label="Main">{{range .Nav}}<a href="{{.Href}}"{{if .Current}} class="current" aria-current="page"{{end}}>{{.Title}}</a>{{end}}<a href="{{.Repo}}" rel="noopener">github</a></nav>
-  <div class="tools"><button class="icon-button theme-toggle" type="button" aria-label="Switch between light and dark">theme</button><button class="menu-toggle" type="button" aria-label="Menu">menu</button></div>
 </div></header>
 <main>
 {{if .Page.DocsNav}}<div class="wrap docs">
   <aside class="side" aria-label="Documentation">{{range .Side}}<h5>{{.Title}}</h5>{{range .Items}}<a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{.Title}}</a>{{end}}{{end}}</aside>
   <article class="prose">{{.Page.Body}}
-    {{if .HasEdit}}<p class="edit"><a href="{{.Repo}}/edit/main/{{.Source}}">edit this page on github</a></p>{{end}}
     {{if or .Page.Prev .Page.Next}}<nav class="pager">{{if .Page.Prev}}<a href="{{.Base}}{{.Page.Prev.Path}}">← {{.Page.Prev.Title}}</a>{{else}}<span></span>{{end}}{{if .Page.Next}}<a href="{{.Base}}{{.Page.Next.Path}}">{{.Page.Next.Title}} →</a>{{end}}</nav>{{end}}
   </article>
 </div>{{else if eq .Page.Section "examples"}}<div class="wrap prose" style="padding:40px 0 70px">{{.Page.Body}}</div>
@@ -246,8 +243,6 @@ var layout = template.Must(template.New("layout").Parse(`<!DOCTYPE html>
   <div><h5>project</h5><a href="{{.Repo}}">github</a><a href="{{.Repo}}/releases">releases</a><a href="{{.Base}}docs/changelog.html">changelog</a></div>
   <div><h5>try</h5><a href="{{.Base}}playground/">playground</a><a href="{{.Base}}compare.html">gonvertjs vs gopherjs</a></div>
 </div></div></footer>
-<script src="{{.Base}}assets/highlight.js"></script>
-<script src="{{.Base}}assets/site.js"></script>
 </body>
 </html>
 `))
@@ -327,8 +322,6 @@ func (s *site) write() error {
 
 	for name, source := range map[string]string{
 		"assets/style.css":    "site/assets/style.css",
-		"assets/site.js":      "site/assets/site.js",
-		"assets/highlight.js": "site/assets/highlight.js",
 		"assets/go2jslog.png": "site/assets/go2jslog.png",
 	} {
 		data, err := os.ReadFile(source)
