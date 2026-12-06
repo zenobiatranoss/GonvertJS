@@ -44,3 +44,19 @@ func TestSlugMatchesGitHub(t *testing.T) {
 		}
 	}
 }
+
+func TestHighlight(t *testing.T) {
+	out := highlight("func main() { x := \"a<b\" // hi\n\treturn 42 }", "go")
+
+	for _, want := range []string{
+		`<span class="k">func</span>`,
+		`<span class="s">&#34;a&lt;b&#34;</span>`,
+		`<span class="c">// hi</span>`,
+		`<span class="n">42</span>`,
+		`<span class="k">return</span>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
