@@ -121,15 +121,15 @@ func (s *site) markdown(file, base string) (body, title string, r *renderer) {
 func (s *site) collectDocs() {
 	type entry struct{ file, out, title string }
 
-	entries := []entry{{"README.md", "docs/guide.html", "Guide"}}
+	entries := []entry{{"README.md", "docs/guide.html", "guide"}}
 
 	for _, name := range docOrder {
 		entries = append(entries, entry{"docs/" + name + ".md", "docs/" + name + ".html", ""})
 	}
 
 	entries = append(entries,
-		entry{"CHANGELOG.md", "docs/changelog.html", "Changelog"},
-		entry{"CONTRIBUTING.md", "docs/contributing.html", "Contributing"},
+		entry{"CHANGELOG.md", "docs/changelog.html", "changelog"},
+		entry{"CONTRIBUTING.md", "docs/contributing.html", "contributing"},
 	)
 
 	for _, e := range entries {
@@ -146,7 +146,7 @@ func (s *site) collectDocs() {
 
 		p := &page{
 			path: e.out, title: title, section: "docs", docsNav: true, body: template.HTML(body), source: e.file,
-			desc: "GonvertJS documentation: " + title + ".",
+			desc: "gonvertjs docs: " + title + ".",
 		}
 
 		s.docs = append(s.docs, p)
@@ -164,27 +164,27 @@ func (s *site) collectDocs() {
 	}
 
 	index := &page{
-		path: "docs/index.html", title: "Documentation", section: "docs", docsNav: true,
-		desc: "Documentation for GonvertJS (go2js): the guide, calling npm libraries with go2js bind, exporting functions to JavaScript, standard library support and limitations.",
+		path: "docs/index.html", title: "docs", section: "docs", docsNav: true,
+		desc: "docs for gonvertjs (go2js): the guide, calling npm libraries with go2js bind, exporting go functions to js, stdlib support and limitations.",
 	}
 
 	var cards strings.Builder
 
-	cards.WriteString("<h1>Documentation</h1>\n<p>These pages are generated from the Markdown files in the repository.</p>\n<div class=\"grid\">\n")
+	cards.WriteString("<h1>docs</h1>\n<p>these pages are generated from the markdown files in the repo.</p>\n<div class=\"grid\">\n")
 
 	summaries := map[string]string{
-		"docs/guide.html":               "The long version: build, use, what it understands, where it cheats, how it is tested.",
-		"docs/bind.html":                "Call any npm library from Go with typed bindings made from its .d.ts files.",
-		"docs/exporting-functions.html": "Hand Go functions over to plain JavaScript: callable, awaitable, able to block on channels.",
-		"docs/stdlib-support.html":      "Which standard library packages compile, and how far each one goes.",
-		"docs/compat.html":              "What go2js bind has been run against, and what is declarations only.",
-		"docs/limitations.html":         "Where the semantics and the tooling bend. Read before promising a deadline.",
-		"docs/troubleshooting.html":     "Errors you may meet, and what to do about them.",
-		"docs/architecture.html":        "How the compiler is put together, from parse to emitted JavaScript.",
-		"docs/roadmap.html":             "What is planned and what is not.",
-		"docs/release-process.html":     "How a release is cut and verified.",
-		"docs/changelog.html":           "What changed in each version.",
-		"docs/contributing.html":        "How to build, test and send a change.",
+		"docs/guide.html":               "the long version: build, use, what it supports, where it cheats, how its tested.",
+		"docs/bind.html":                "call npm libraries from go with typed bindings made from their .d.ts files.",
+		"docs/exporting-functions.html": "hand go functions to plain js. they can block on channels too.",
+		"docs/stdlib-support.html":      "which stdlib packages work and how far each one goes.",
+		"docs/compat.html":              "what go2js bind has been run against, and what is declarations only.",
+		"docs/limitations.html":         "where the semantics and tooling bend. read before promising a deadline.",
+		"docs/troubleshooting.html":     "errors you might hit and what to do.",
+		"docs/architecture.html":        "how the compiler is put together, parse to emitted js.",
+		"docs/roadmap.html":             "whats planned and whats not.",
+		"docs/release-process.html":     "how a release gets cut.",
+		"docs/changelog.html":           "what changed in each version.",
+		"docs/contributing.html":        "how to build, test and send a change.",
 	}
 
 	for _, p := range s.docs {
@@ -211,7 +211,7 @@ func (s *site) collectExamples() {
 
 	var cards strings.Builder
 
-	cards.WriteString("<h1>Examples</h1>\n<p>Complete Go programs with their output and the generated JavaScript. The tests check that both print the same.</p>\n<div class=\"grid\">\n")
+	cards.WriteString("<h1>examples</h1>\n<p>complete go programs with their output and the generated js. the tests check both print the same.</p>\n<div class=\"grid\">\n")
 
 	for _, dir := range dirs {
 		name := filepath.Base(dir)
@@ -231,24 +231,24 @@ func (s *site) collectExamples() {
 
 		body.WriteString("<h1>" + html.EscapeString(name) + "</h1>\n<p>" + desc + "</p>\n")
 		body.WriteString("<p><code>node examples/" + name + "/js/main.js</code> prints exactly the output below. ")
-		body.WriteString("<a href=\"" + repoURL + "/tree/main/" + dir + "\">Open the folder on GitHub</a> to read the generated JavaScript.</p>\n")
+		body.WriteString("<a href=\"" + repoURL + "/tree/main/" + dir + "\">open the folder on github</a> to read the generated js.</p>\n")
 		body.WriteString("<h2>main.go</h2>\n<pre><code class=\"language-go\">" + html.EscapeString(source) + "</code></pre>\n")
-		body.WriteString("<h2>Output</h2>\n<pre><code class=\"language-text\">" + html.EscapeString(output) + "</code></pre>\n")
+		body.WriteString("<h2>output</h2>\n<pre><code class=\"language-text\">" + html.EscapeString(output) + "</code></pre>\n")
 
 		p := &page{
 			path: "examples/" + name + ".html", title: name, section: "examples", body: template.HTML(body.String()),
-			desc: "A Go program and the JavaScript go2js makes from it: " + plain(desc), source: dir + "/main.go",
+			desc: "a go program and the js go2js makes from it: " + plain(desc), source: dir + "/main.go",
 		}
 
 		s.pages = append(s.pages, p)
 		cards.WriteString(fmt.Sprintf("<a class=\"card link\" href=\"%s.html\"><h3>%s</h3><p>%s</p></a>\n", name, html.EscapeString(name), desc))
 	}
 
-	cards.WriteString("</div>\n<h2>Programs that draw</h2>\n<p>These run in a browser: <a href=\"" + repoURL + "/tree/main/examples/temple-run\">temple-run</a> is an ebiten game compiled without the library installed, and <a href=\"" + repoURL + "/tree/main/examples/browser-game\">browser-game</a> uses the canvas and <code>requestAnimationFrame</code> through the DOM binding.</p>\n")
+	cards.WriteString("</div>\n<h2>programs that draw</h2>\n<p>these run in a browser: <a href=\"" + repoURL + "/tree/main/examples/temple-run\">temple-run</a> is an ebiten game compiled without the library installed, and <a href=\"" + repoURL + "/tree/main/examples/browser-game\">browser-game</a> uses the canvas and <code>requestAnimationFrame</code> through the dom binding.</p>\n")
 
 	s.pages = append(s.pages, &page{
-		path: "examples/index.html", title: "Examples", section: "examples", body: template.HTML(cards.String()),
-		desc: "Complete Go programs and the JavaScript GonvertJS makes from them: structs, errors, goroutines, generics, parsers, graphs, JSON.",
+		path: "examples/index.html", title: "examples", section: "examples", body: template.HTML(cards.String()),
+		desc: "complete go programs and the js gonvertjs makes from them: structs, errors, goroutines, generics, parsers, graphs, json.",
 	})
 }
 

@@ -1,125 +1,75 @@
-# How go2js works
+# how go2js works
 
-A short tour of the machinery, for people who want to understand (or poke at)
-the internals. Friendlier tour first, code maps after.
+quick tour of the internals if you wanna poke around. easy version first, file maps after.
 
-## The pipeline, top to bottom
+## the pipeline
 
-**1. Parse & check.** The compiler's `semantic` machinery reads a Go file or a
-package directory and checks it the way the Go toolchain would. A program that
-wouldn't compile in Go gets real Go-style errors here, not a "best effort"
-pass. In `compiler/`: `parser.go`, `package_analysis.go`, `analyzer.go`.
+**1. parse and check.** the compiler reads a go file or package dir and checks it like the go toolchain would. code that wouldnt compile in go gets real go-style errors here, not a best effort pass. files: `compiler/parser.go`, `package_analysis.go`, `analyzer.go`.
 
-**2. Emit JavaScript.** The checked program is walked and JavaScript is emitted
-for it. This is the biggest chunk of work, and it lives in
-`backend/javascript/` — a file per concern: `functions.go`, `methods.go`,
-`interfaces.go`, `generics.go`, `goroutines.go`, `channels.go`,
-`select_calls.go`, `defer.go`, `controlflow.go`, `range.go`, and so on.
+**2. emit javascript.** the checked program gets walked and js comes out. this is the biggest part and lives in `backend/javascript/`, one file per topic: `functions.go`, `methods.go`, `interfaces.go`, `generics.go`, `goroutines.go`, `channels.go`, `select_calls.go`, `defer.go`, `controlflow.go`, `range.go` and so on.
 
-**3. Bundle the runtime.** The programs people run don't stand alone — every
-generated program runs *against* a runtime. That runtime is JavaScript written
-inside Go files (`backend/javascript/runtime.go`,
-`backend/javascript/stdlib_packages.go`, and the `*_shim.go` files), so it ships
-with the tool, stays in sync with the compiler, and is easy to keep
-version-matched. Emitting a program pulls in only the runtime a program actually
-reaches (see "Only the runtime a program reaches" below).
+**3. bundle the runtime.** generated programs dont stand alone, they run against a runtime. the runtime is js written inside go files (`backend/javascript/runtime.go`, `stdlib_packages.go` and the `*_shim.go` files) so it ships with the tool and stays in sync with the compiler. only the parts a program reaches are emitted (see below).
 
-**4. Wrap exports and initialization.** Deferred package initialization
-(`init()`, package-level statements) is placed so it runs before anything else
-does, and anything a program hands over to JavaScript is wrapped into the final
-module (`exports.go`).
+**4. exports and init.** package init (`init()`, package level statements) is placed so it runs before anything else, and whatever the program hands to js gets wrapped into the final module (`exports.go`).
 
-The CLI in `cmd/go2js` is a thin shell over this — parse flags, build
-`compiler.Options`, call into the library, write the result.
+the cli in `cmd/go2js` is a thin shell on top: parse flags, build `compiler.Options`, call the library, write the result.
 
-## The runtime does the heavy lifting
+## the runtime does the heavy lifting
 
-Here's the thing people don't expect: the hard parts of Go aren't compiled away,
-they're *carried*. The compiler's job is to write Go-shaped code against a
-runtime that knows how to be Go-shaped. Concretely:
+the hard parts of go arent compiled away, the runtime carries them. the compiler writes go-shaped code and the runtime knows how to be go-shaped.
 
-### Functions become generators
+### functions are generators
 
-A Go function in go2js is written as a JavaScript **generator function**. Why?
-Because a Go function may pause — it can block on a channel, wait on a lock, or
-wait on a`select`. A generator can yield control and be resumed where it stopped,
-which is exactly the shape a cooperative goroutine needs.
+a go function is emitted as a js **generator function**, because a go function can pause: block on a channel, wait on a lock, sit in a `select`. a generator can yield and get resumed right where it stopped, which is what a cooperative goroutine needs.
 
-### Goroutines are cooperative
+functions that can never block get a plain version too (the `X$` variants), so hot code doesnt always pay for the generator.
 
-There is no thread pool and no parallelism. The runtime keeps goroutines as
-suspended generators and a scheduler runs whichever one can make progress:
-whenever a goroutine would block on a channel or a lock, the program runs the
-thing it's waiting on instead. That makes concurrency *deterministic in shape*
-— channels and `select` behave correctly — but it also means interleaving is
-not the interleaving of the Go program. This is a documented limitation, not a
-surprise waiting to happen.
+### goroutines are cooperative
 
-### Integers: numbers, and BigInt when needed
+no thread pool, no parallelism. goroutines are suspended generators and a scheduler runs whichever one can move. when a goroutine would block on a channel or lock, the program runs the thing its waiting for instead. channels and `select` behave right, but the interleaving is not what the go program would do. its a known limitation.
 
-An integer that fits in a JavaScript number is a number. An integer that
-doesn't — a `uint64` full of hash digits, a `math/big` count — is `BigInt`.
-The emitter decides per value which representation the Go value requires, so
-the arithmetic a Go program relies on keeps working past double precision.
+### integers
 
-### Stack traces belong to Go
+an integer that fits in a js number is a number. one that doesnt (a `uint64` full of hash bits, a `math/big` count) is a `BigInt`. the emitter picks per value so go arithmetic keeps working past double precision.
 
-Generated JavaScript names itself one way, but a panic speaks the other way.
-The output carries a *line table* mapping the JavaScript back to Go functions
-and source locations (`source_map.go`), and panics read it so a stack trace
-names the Go places a program came from. `-minify` drops this table, which is
-why minified programs lose their Go stack traces.
+### stack traces
 
-### Only the runtime a program reaches
+generated js names things one way but a panic should talk in go terms. the output has a line table mapping js back to go functions and source locations (`source_map.go`) and panics read it so traces point at go places. `-minify` drops the table, so minified programs lose go stack traces.
 
-The runtime is big; the output is only as big as it has to be. The compiler
-traces which runtime helpers a program actually reaches and emits only those
-(`runtime_bundle.go`), so a "hello world" stays a "hello world" and a full
-`net/http` server pulls in more only because it needs more.
+### only the runtime you reach
 
-## The standard library is shims, not packages
+the runtime is big but the output is only as big as it needs to be. the compiler traces which helpers a program reaches and emits just those (`runtime_bundle.go`). hello world stays small, a full `net/http` server pulls in more because it needs more.
 
-A call into `fmt`, `os`, `net/http`, `encoding/json`, `time`, `strings`, and
-the rest of the supported list isn't translated to a JavaScript package of the
-same name (there mostly isn't one). Instead, each supported package.Func maps
-to a runtime helper that implements the Go behavior in JavaScript.
+## the stdlib is shims, not packages
 
-Two places wire that up:
+a call into `fmt`, `os`, `net/http`, `encoding/json`, `time`, `strings` etc doesnt turn into a js package of the same name (mostly there isnt one). each supported package function maps to a runtime helper that does the go behavior in js.
 
-- `backend/javascript/stdlib.go` holds the maps from `package.Func` names to
-  `go2js…` runtime helpers (`fmtFuncs`, `strconvFuncs`, `mathFuncs`, …), plus
-  the multi-return flag table.
-- `backend/javascript/stdlib_packages.go` (and the `*_shim.go` files) hold the
-  helpers themselves: `go2jsFmtPrintln`, `go2jsStrconvQuote`,
-  `go2jsHTTP…`, and hundreds of friends.
+two places wire that up:
 
-Crypto and the hash packages use the same mechanism for most functions and lean
-on a couple of JavaScript libraries (`crypto/md5`, `crypto/sha1`,
-`crypto/sha256`). See CONTRIBUTING.md for the full walkthrough of adding one.
+- `backend/javascript/stdlib.go` has the maps from `package.Func` names to `go2js...` helpers (`fmtFuncs`, `strconvFuncs`, `mathFuncs`, ...) plus the multi-return table.
+- `backend/javascript/stdlib_packages.go` (and the `*_shim.go` files) have the helpers themselves: `go2jsFmtPrintln`, `go2jsStrconvQuote`, `go2jsHTTP...` and hundreds more.
 
-## Source file map
+crypto and hash packages work the same way for most functions. see CONTRIBUTING.md for how to add one.
 
-| Path | What's there |
+## file map
+
+| path | what |
 | --- | --- |
-| `cmd/go2js/` | the CLI: `go2js` and `go2js test` |
-| `compiler/` | the library: `Options`, parsing (`parser.go`), checking ([`compiler/semantic`](../compiler/semantic)), analysis, and the public API (`api.go`) |
-| `backend/javascript/` | the emitter and the runtime bundler, plus the runtime JS itself embedded in `.go` files |
-| `backend/javascript/semantics/` | shared semantic helpers used by the emitter |
-| `runtime/` | runtime support types the generated code is written against |
-| `types/` | compiler-internal type machinery |
+| `cmd/go2js/` | the cli: `go2js` and `go2js test` |
+| `compiler/` | the library: `Options`, parsing, checking ([`compiler/semantic`](../compiler/semantic)), analysis, public api (`api.go`) |
+| `backend/javascript/` | the emitter, the runtime bundler, and the runtime js embedded in `.go` files |
+| `backend/javascript/semantics/` | shared helpers for the emitter |
+| `runtime/` | support types the generated code uses |
+| `types/` | compiler internal type stuff |
 | `tests/compiler` | compiler behavior (parsing, options, diagnostics) |
 | `tests/runtime` | runtime mechanics |
-| `tests/integration` | the parity tests: same program, run as Go and as JS, output compared |
+| `tests/integration` | parity tests: same program as go and as js, output compared |
 
-## The pointers for feature work
+## where to start for common work
 
-- **New CLI surface:** `cmd/go2js/main.go` + `compiler/options.go`.
-- **New language feature:** follow a file like `backend/javascript/goroutines.go`
-  or `defer.go` — each is a self-contained story of how one construct is
-  emitted, with a matching integration parity test in `tests/integration/`.
-- **New stdlib function:** the CONTRIBUTING.md worked example.
-- **New runtime helper:** `backend/javascript/runtime.go` or
-  `stdlib_packages.go`, then register it and mark multi-returns.
+- **new cli flag:** `cmd/go2js/main.go` + `compiler/options.go`.
+- **new language feature:** look at a file like `backend/javascript/goroutines.go` or `defer.go`. each one is a self-contained story of how one construct gets emitted, with a parity test in `tests/integration/`.
+- **new stdlib function:** the example in CONTRIBUTING.md.
+- **new runtime helper:** `backend/javascript/runtime.go` or `stdlib_packages.go`, then register it and flag multi-returns.
 
-Every one of those paths ends the same way: a parity test that prints the same
-thing from `go run` and from `node`. That's the project's definition of "done".
+all of these end the same way: a parity test that prints the same thing from `go run` and from `node`. thats what done means here.
