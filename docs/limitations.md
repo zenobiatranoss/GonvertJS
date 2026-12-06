@@ -1,115 +1,43 @@
-# Honest limitations
+# limitations
 
-Nobody ships a perfect transpiler, and this one is honest about where it cuts
-corners. Read these before you promise a deadline around it.
+no transpiler is perfect and this one cuts some corners. read this before you promise anybody a deadline.
 
-## Measured against Go's own tests
+## go's own tests
 
-114 of the 138 top-level `// run` programs of Go 1.24.4's test suite pass (82.6%); the
-rest, and why, are in [tests/goroot/corpus/RESULTS.md](../tests/goroot/corpus/RESULTS.md).
+117 of the 137 top-level `// run` programs from go 1.24.4's test suite pass (85.4%). the rest, and why they fail, are in [tests/goroot/corpus/RESULTS.md](../tests/goroot/corpus/RESULTS.md). that file is updated by hand because a full rerun is flaky under load.
 
-## Where the semantics bend
+what still fails: unsafe/raw memory pointer identity (`cmp`, `slicecap`), syscall/mprotect faults (`recover4`), gc/finalizer/memory profile stuff (`deferfin`, `mallocfin`, `tinyfin`, `stackobj`, `finprofiled`), stack layout tests (`stack`, `stackobj2`, `stackobj3`), linker tests (`link*`), environment specific ones (`winbatch`), and bigint speed / gc sensitive timeouts (`divmod`, `heapsampling`, `init1`, `peano`, `chanlinear` / `maplinear` under load). these are known gaps, none of them give silently wrong answers.
 
-- **A range over a function is walked to its end before its first value is
-  used.** A yield in the middle of a function can't be resumed where it
-  stopped, so a sequence that never ends is a sequence that can't be walked.
-- **Goroutines and channels are cooperative.** A program that waits on one
-  runs it rather than leaving it to another thread. Concurrency is correct,
-  but the *timing* is not the timing of the Go program it came from — don't
-  rely on interleavings.
-- **Exported calls run on the calling thread.** A function handed to
-  JavaScript runs with the scheduler handling whatever it waits on. It's not
-  on a goroutine of its own, and a fault in it leaves the program's
-  goroutines where they were.
+## where the semantics bend
 
-## Where the tooling bends
+- **ranging over a function runs it to the end before the first value is used.** a yield in the middle of a function cant be resumed where it stopped, so a sequence that never ends cant be walked.
+- **goroutines and channels are cooperative.** a program waiting on one just runs it instead of leaving it to another thread. concurrency is correct but the *timing* isnt the timing of the go program. dont rely on interleavings.
+- **exported calls run on the calling thread.** a function handed to js runs with the scheduler handling whatever it waits on. its not on its own goroutine, and a fault in it leaves the programs goroutines where they were.
 
-- **Minification drops stack traces.** The table of lines stack traces read
-  back through isn't carried by `-minify`, so a minified program names no Go
-  places.
-- **A `go2js test` run is single-threaded.** A parallel test says so and then
-  waits for its peers, and benchmarks measure what the JavaScript took, not
-  what the Go would have taken.
-- **External test packages aren't run.** A test written as
-  `package subject_test` is skipped, and so are fuzz targets.
-- **Benchmark allocs read zero.** A JavaScript program doesn't hand out
-  memory the way a Go program does, so a benchmark that asks about allocation
-  is told it allocated nothing.
+## where the tooling bends
 
-## Where the runtime bends
+- **minify drops stack traces.** the line table that traces read isnt kept by `-minify`, so a minified program names no go places.
+- **`go2js test` is single threaded.** a parallel test says so and waits for its peers, and benchmarks measure what the js took, not what go would have taken.
+- **external test packages arent run.** a test in `package subject_test` is skipped, and so are fuzz targets.
+- **benchmark allocs are zero.** js doesnt hand out memory like go does, so a benchmark asking about allocation is told zero.
 
-- **`math` is exact where Go's own code is portable.** Go writes `Exp`, `Exp2`
-  and `Log` as platform assembly on amd64 and arm64, with a portable source
-  fallback that rounds differently, so no JavaScript can match a `go run` on
-  those builds bit-for-bit. Every result that rests on them — `Exp`, `Exp2`,
-  `Log`, `Log2`, `Log10`, `Pow`, `Sinh`, `Cosh`, `Tanh`, `Asinh`, `Acosh`,
-  `Erf`, `Erfc`, `Erfinv`, `Erfcinv` and the rest — may be answered a unit in
-  the last place away. The remaining transcendental functions are ported from
-  Go's portable source and match a `go run` on amd64 and arm64 bit-for-bit:
-  `Cbrt`, `Sin`, `Cos`, `Sincos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`,
-  `Log1p`, `Expm1` and `Atanh`. `Sqrt`, `Ldexp`, `Float64bits` and the like are
-  exact. A program that tests one of the inexact functions for exact equality
-  against a `go run` built for a different architecture can still see a
-  difference.
-- **`unsafe` has no raw bytes.** `unsafe.Sizeof`, `Alignof` and `Offsetof` are
-  compile-time constants. `Pointer` and `Uintptr` conversions carry a stable
-  address token, and `Slice`, `SliceData`, `String` and `StringData` rebuild a
-  view from the run an address came from, so the values agree with Go but the
-  digits of an address do not. `unsafe.Add` is refused with a "not available"
-  error because a JavaScript value has no bytes to step over.
-- **`regexp` accepts RE2 only.** A pattern the Go regexp engine would reject
-  is refused rather than quietly mis-compiled, and ECMAScript-only syntax never
-  makes it into the compiled program. The refusal is not always worded the way
-  Go words it, and two edges of Go's grammar are left as JavaScript leaves
-  them: a `{` that opens no quantifier is a literal in Go but a JavaScript
-  error, and a repeat count above Go's limit of 1000 is refused by Go but taken
-  here.
-- **`Regexp.Longest` is recorded but not honoured.** A program that asks for
-  leftmost-longest matching runs, but a choice between two matches of the same
-  start still goes the shorter way, which is what Go does before `Longest` is
-  asked for. A pattern that names what it wants with its own operators is
-  unaffected.
-- **Quoted runes beyond the BMP.** `strconv.QuoteRune` on an astral rune
-  reports what the rune is and prints a literal escape; the lone-surrogate
-  form of a string is not round-tripped.
-- **An address is a thing Go knows and JavaScript does not.** `%p`, and the
-  verbs that read a pointer, channel or function as a number or refuse it, all
-  show where the value sits. go2js hands each such value a stable address of
-  its own with the shape of a Go address, so the form is right while the digits
-  are not, and the address in a `%p` line or in a refusal such as
-  `%!s(*int=0x...)` can never match a `go run`. A nil pointer, channel or
-  function is the one case that does match: it is the zero address `0`.
+## where the runtime bends
 
-- **A nil slice or map a runtime helper hands straight to a call is `<nil>`.**
-  `fmt.Println(os.ReadFile(path))` writes `<nil>` for the nil bytes where Go
-  writes `[]`, because the results are spread into the printer's arguments
-  before a value of the declared kind is made. Storing the results first —
-  `data, err := os.ReadFile(path)` — writes `[]`, and a function written in the
-  program itself is unaffected.
+- **`math` is exact only where go's own code is portable.** go writes `Exp`, `Exp2` and `Log` as assembly on amd64 and arm64, with a portable fallback that rounds differently, so no js can match `go run` on those builds bit for bit. everything built on them (`Exp`, `Exp2`, `Log`, `Log2`, `Log10`, `Pow`, `Sinh`, `Cosh`, `Tanh`, `Asinh`, `Acosh`, `Erf`, `Erfc`, `Erfinv`, `Erfcinv` and the rest) can be one unit in the last place off. the other transcendental functions are ported from go's portable source and match `go run` on amd64 and arm64 bit for bit: `Cbrt`, `Sin`, `Cos`, `Sincos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Log1p`, `Expm1`, `Atanh`. `Sqrt`, `Ldexp`, `Float64bits` and similar are exact. if your program tests one of the inexact ones for exact equality against a `go run` built for another architecture you can still see a difference.
+- **`unsafe` has no raw bytes.** `unsafe.Sizeof`, `Alignof` and `Offsetof` are compile-time constants. `Pointer` and `Uintptr` conversions carry a stable address token, and `Slice`, `SliceData`, `String` and `StringData` rebuild a view from the run an address came from. values agree with go but the digits of an address dont. `unsafe.Add` is refused with a "not available" error because a js value has no bytes to step over.
+- **`regexp` only takes RE2.** a pattern go would reject is refused instead of quietly compiled wrong, and ecmascript-only syntax never reaches the compiled program. the error isnt always worded like go's, and two edges are left like js has them: a `{` that opens no quantifier is a literal in go but a js error, and a repeat count above go's limit of 1000 is refused by go but accepted here.
+- **`Regexp.Longest` is recorded but ignored.** a program asking for leftmost-longest still runs, but a choice between two matches with the same start goes the shorter way, which is what go does before `Longest` is asked for. patterns that say what they want with their own operators are fine.
+- **quoted runes outside the bmp.** `strconv.QuoteRune` on an astral rune reports what the rune is and prints a literal escape. the lone-surrogate form of a string doesnt round-trip.
+- **addresses.** `%p` and the verbs that print a pointer, channel or function as a number show where the value sits, and js doesnt know that. go2js gives each such value a stable fake address shaped like a go one, so the form is right and the digits are not. an address in a `%p` line or in a refusal like `%!s(*int=0x...)` will never match a `go run`. a nil pointer, channel or function is the one case that matches: zero address `0`.
+- **a nil slice or map from a runtime helper passed straight into a call prints `<nil>`.** `fmt.Println(os.ReadFile(path))` prints `<nil>` for the nil bytes where go prints `[]`, because the results get spread into the printers arguments before a value of the declared kind exists. store them first (`data, err := os.ReadFile(path)`) and it prints `[]`. functions written in the program itself are fine.
 
-## Things that simply are not there yet
+## stuff thats just not there yet
 
-The gap report — `go run ./tools/stdlib-gaps` — lists every package-level
-name the runtime does **not** answer for. A name in its "missing" column is
-currently a compile-time error, not a silent wrong answer. A name in the
-covered column is in the runtime registry, which includes deliberately refused
-names and report-only types, so coverage alone is not a promise that a program
-using it will compile. The honest limit is: whatever the report still lists as
-missing, plus the caveats above.
+`go run ./tools/stdlib-gaps` lists every package-level name the runtime does **not** answer for. a name in the missing column is a compile error, not a silent wrong answer. a name in the covered column is in the runtime registry, which includes deliberately refused names and report-only types, so being covered doesnt promise your program compiles. the real limit is: whatever the report still says is missing, plus the stuff above.
 
-- **`html/template` is refused rather than answered.** The package exists to
-  escape each value for the context it lands in, and the JavaScript runtime
-  does no contextual auto-escaping. Answering it would write unescaped HTML —
-  an XSS hole Go never had. A program that imports it does not compile, and
-  says so; escape the values yourself, or use `text/template`.
+- **`html/template` is refused.** its whole job is escaping each value for the context it lands in, and the js runtime does no contextual escaping. answering it would write unescaped html, an xss hole go never had. a program importing it doesnt compile and says why. escape the values yourself or use `text/template`.
+- **a lot of the standard library isnt wired up at all.** for example `compress/*`, `archive/*`, `encoding/xml`, `encoding/gob`, `encoding/pem`, `encoding/base32`, a lot of `crypto/*`, `go/*`, `image/*`, `mime/*`, `net/mail`, `net/smtp`, `net/rpc`, `net/textproto`, `text/scanner`, `container/ring`, `hash/maphash`, `unique`, `expvar`. importing one is a compile error. the generated [stdlib-support.md](stdlib-support.md) only covers packages the runtime knows about.
 
+## when parity cant be exact
 
-## Go `// run` corpus
-
-The tracked official Go `// run` corpus (`tests/goroot/corpus/RESULTS.md`) is 117/137 passing on Go 1.24.4 in this snapshot. Remaining failures are categorized: unsafe/raw-memory pointer identity (`cmp`, `slicecap`), syscall/mprotect fault handling (`recover4`), GC/finalizer/memory-profile behavior (`deferfin`, `mallocfin`, `tinyfin`, `stackobj`, `finprofiled`), stack-liveness/layout tests (`stack`, `stackobj2`, `stackobj3`), linker toolchain tests (`link*`), Go-source/environment specific (`winbatch`), and BigInt-speed/GC-sensitive timeouts (`divmod`, `heapsampling`, `init1`, `peano`, `chanlinear`/`maplinear` under load). These are documented gaps, not silent wrong answers.
-
-## When parity can't be exact
-
-Sometimes the two runtimes can't agree on a detail, and we're okay with that:
-goroutine timing, minified stack traces, and benchmark allocation counts are
-the three agreed exceptions. Everything else is a bug.
+sometimes the two runtimes cant agree on a detail and thats fine. goroutine timing, minified stack traces and benchmark allocation counts are the three agreed exceptions. anything else is a bug.
