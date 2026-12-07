@@ -83,11 +83,11 @@ type TestResult struct {
 	// which is what a run that failed to start is told of.
 	Command []string
 
-	// Tests, Benchmarks and Examples are the names of what was found, in the
-	// order the files were found in.
-	Tests      []string
-	Benchmarks []string
-	Examples   []string
+	// Tests, Benchmarks, FuzzTargets and Examples are the names of what was found.
+	Tests       []string
+	Benchmarks  []string
+	FuzzTargets []string
+	Examples    []string
 
 	// Package is the name of the package the tests were written in, which is what
 	// a run of them is reported against: a run of tests is a run of one package.
@@ -106,9 +106,10 @@ func (r TestResult) Failed() bool {
 // TestNames is everything a run of tests was run over, which is what a list of
 // them is a list of.
 func (r TestResult) TestNames() []string {
-	names := make([]string, 0, len(r.Tests)+len(r.Benchmarks)+len(r.Examples))
+	names := make([]string, 0, len(r.Tests)+len(r.Benchmarks)+len(r.FuzzTargets)+len(r.Examples))
 	names = append(names, r.Tests...)
 	names = append(names, r.Benchmarks...)
+	names = append(names, r.FuzzTargets...)
 	names = append(names, r.Examples...)
 	return names
 }
@@ -167,15 +168,17 @@ func (c *Compiler) RunTests(target string, options TestOptions) (TestResult, err
 	}
 
 	result := TestResult{
-		Tests:      found.tests.names(),
-		Benchmarks: found.benchmarks.names(),
-		Examples:   found.examples.names(),
-		Package:    name,
+		Tests:       found.tests.names(),
+		Benchmarks:  found.benchmarks.names(),
+		FuzzTargets: found.fuzz.names(),
+		Examples:    found.examples.names(),
+		Package:     name,
 	}
 
 	if options.List != "" {
 		result.Tests = matchTestNames(result.Tests, options.List)
 		result.Benchmarks = matchTestNames(result.Benchmarks, options.List)
+		result.FuzzTargets = matchTestNames(result.FuzzTargets, options.List)
 		result.Examples = matchTestNames(result.Examples, options.List)
 
 		return result, nil
@@ -724,13 +727,6 @@ func discoverTests(files []*ParsedFile, fset *token.FileSet) (foundTests, error)
 		}
 	}
 
-	if len(found.fuzz.entries) > 0 {
-		return found, fmt.Errorf(
-			"fuzz targets are not run yet: %s",
-			strings.Join(found.fuzz.names(), ", "),
-		)
-	}
-
 	return found, nil
 }
 
@@ -933,12 +929,13 @@ func generatedTestMain(packageName string, found foundTests) (string, error) {
 	out.WriteString("package " + packageName + "\n\n")
 	out.WriteString("import (\n\t\"os\"\n\t\"testing\"\n)\n\n")
 
-	writeTestList(&out, "go2jsTests", "InternalTest", found.tests.entries)
-	writeTestList(&out, "go2jsBenchmarks", "InternalBenchmark", found.benchmarks.entries)
+	writeTestList(&out, "go2jsTests", "InternalTest", "F", found.tests.entries)
+	writeTestList(&out, "go2jsBenchmarks", "InternalBenchmark", "F", found.benchmarks.entries)
+	writeTestList(&out, "go2jsFuzzTargets", "InternalFuzzTarget", "Fn", found.fuzz.entries)
 	writeExampleList(&out, "go2jsExamples", found.examples.entries)
 
 	out.WriteString("\nfunc main() {\n")
-	out.WriteString("\tm := testing.MainStart(nil, go2jsTests, go2jsBenchmarks, nil, go2jsExamples)\n")
+	out.WriteString("\tm := testing.MainStart(nil, go2jsTests, go2jsBenchmarks, go2jsFuzzTargets, go2jsExamples)\n")
 
 	if found.testMain != "" {
 		out.WriteString("\t" + found.testMain + "(m)\n")
@@ -952,11 +949,11 @@ func generatedTestMain(packageName string, found foundTests) (string, error) {
 
 // writeTestList is the list of the tests of one kind that a run of tests is
 // handed: each of them named as it was found, and the function that is one.
-func writeTestList(out *strings.Builder, name, kind string, entries []testEntry) {
+func writeTestList(out *strings.Builder, name, kind, fnField string, entries []testEntry) {
 	out.WriteString("var " + name + " = []testing." + kind + "{\n")
 
 	for _, entry := range entries {
-		out.WriteString("\t{" + testEntryFields(entry) + "},\n")
+		out.WriteString("\t{" + testEntryFields(entry, fnField) + "},\n")
 	}
 
 	out.WriteString("}\n\n")
@@ -970,7 +967,7 @@ func writeExampleList(out *strings.Builder, name string, entries []testEntry) {
 	out.WriteString("var " + name + " = []testing.InternalExample{\n")
 
 	for _, entry := range entries {
-		out.WriteString("\t{" + testEntryFields(entry) + "},\n")
+		out.WriteString("\t{" + testEntryFields(entry, "F") + "},\n")
 	}
 
 	out.WriteString("}\n\n")
@@ -979,8 +976,8 @@ func writeExampleList(out *strings.Builder, name string, entries []testEntry) {
 // testEntryFields is what one entry of a list is made of, which is the name it
 // was found by and the function that is one, and for an example what it is held
 // to having printed.
-func testEntryFields(entry testEntry) string {
-	fields := []string{"Name: " + strconv.Quote(entry.Name), "F: " + entry.Function}
+func testEntryFields(entry testEntry, fnField string) string {
+	fields := []string{"Name: " + strconv.Quote(entry.Name), fnField + ": " + entry.Function}
 
 	if entry.Output != "" {
 		fields = append(fields, "Output: "+quoteTestOutput(entry.Output))
