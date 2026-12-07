@@ -11343,7 +11343,7 @@ function go2jsIndexCheck(value, index) {
 	go2jsIndex(value, index);
 }
 
-// go2jsDivide keeps an integer division honest: a divisor of zero stops the
+// go2jsDivide keeps integer division exact: a divisor of zero stops the
 // program where Go stops it rather than answering Infinity or NaN.
 // A whole number Go can be asked for goes past the point where a double holds
 // every one of its numbers, and JavaScript has a second kind of whole number for
