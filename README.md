@@ -483,6 +483,10 @@ different tradeoffs. transpiling keeps the semantics you wrote, makes the output
 
 this project is older than this repo. it was developed locally for months before it went on github, so the commit history here starts late and doesnt show all of that. the repo (and the github account) just came later.
 
+## ai
+
+i used an ai assistant while building this. its not a project written by ai, but it helped, and most of what it did was tests (the parity tests and test programs), plus some help with docs and comments. the design and the decisions are mine. if you see something that reads like it, its probably from there. bugs are still mine to fix, so report them.
+
 ## contributing
 
 the bar is simple: **make the parity test pass.** whatever you add, a go program has to print the same thing from go and from js.
