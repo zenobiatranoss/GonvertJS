@@ -2,7 +2,7 @@
 # The experiment of compiling real GOROOT packages: each probe under probes/
 # imports packages from the Go installation itself, and this script asks both
 # Go and go2js to build and run it, then reports which of the two answered
-# differently. A probe that go2js can't compile yet is the honest status of
+# differently. A probe that go2js can't compile yet is just the current status of
 # that package's port, not a silent hole.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
