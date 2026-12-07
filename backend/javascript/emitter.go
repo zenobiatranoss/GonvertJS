@@ -1376,6 +1376,7 @@ func runtimeSourceParts() []string {
 		cryptoHashRuntimeSource(),
 		cryptoRandGeneratedRuntimeSource(),
 		tabwriterRuntimeSource(),
+		iterRuntimeSource(),
 		testingShimRuntimeSource(),
 		sortSliceShimRuntimeSource(),
 		execRuntimeSource(),
