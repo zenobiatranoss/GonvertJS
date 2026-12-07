@@ -74,6 +74,25 @@ var testingMethods = map[string]map[string]string{
 		"Deadline": "go2jsTestingDeadline",
 		"Output":   "go2jsTestingOutput",
 	},
+	"testing.F": {
+		"Add":     "go2jsTestingFAdd",
+		"Fuzz":    "go2jsTestingFFuzz",
+		"Fail":    "go2jsTestingFail",
+		"FailNow": "go2jsTestingFailNow",
+		"Failed":  "go2jsTestingFailed",
+		"Fatal":   "go2jsTestingFatal",
+		"Fatalf":  "go2jsTestingFatalf",
+		"Error":   "go2jsTestingError",
+		"Errorf":  "go2jsTestingErrorf",
+		"Log":     "go2jsTestingLogArgs",
+		"Logf":    "go2jsTestingLogf",
+		"Name":    "go2jsTestingName",
+		"Skip":    "go2jsTestingSkip",
+		"SkipNow": "go2jsTestingSkipNow",
+		"Skipf":   "go2jsTestingSkipf",
+		"Skipped": "go2jsTestingSkipped",
+		"Helper":  "go2jsTestingHelper",
+	},
 	"testing.B": {
 		"Error":          "go2jsTestingBError",
 		"Errorf":         "go2jsTestingBErrorf",
@@ -1112,6 +1131,15 @@ function go2jsTestingRunOnce(m) {
 		}
 	}
 
+	for (const entry of m.fuzzTargets) {
+		if (!go2jsTestingMatch(go2jsTestingState.runPattern, String(entry.Name))) {
+			continue;
+		}
+
+		go2jsTestingRan();
+		go2jsTestingFRunOne(go2jsTestingF(String(entry.Name), null), entry.Fn === undefined ? entry.F : entry.Fn);
+	}
+
 	for (const entry of m.examples) {
 		if (!go2jsTestingMatch(go2jsTestingState.runPattern, String(entry.Name))) {
 			continue;
@@ -1319,6 +1347,50 @@ function go2jsTestingBRunName(b, fn) {
 // having run, and says what it cost, which is the whole of what a benchmark is
 // for: a number of what one of them costs, and a number of how many of them were
 // run to make it.
+function go2jsTestingFAdd(f, ...args) {
+	f.seeds.push(args);
+	return null;
+}
+
+function go2jsTestingFFuzz(f, body) {
+	for (let i = 0; i < f.seeds.length; i++) {
+		const seed = f.seeds[i];
+		const child = go2jsTestingT("seed#" + i, f);
+		f.children.push(child);
+		go2jsTestingRan();
+		go2jsTestingRunChild(child, function* (ct) {
+			return go2jsCallNow(go2jsUnwrap(body), null, [ct, ...seed]);
+		});
+	}
+	return null;
+}
+
+function go2jsTestingF(name, parent) {
+	const t = go2jsTestingT(name, parent);
+	t.kind = "F";
+	t.seeds = [];
+	t.Add = go2jsTestingFAdd.bind(null, t);
+	t.Fuzz = go2jsTestingFFuzz.bind(null, t);
+	return t;
+}
+
+function go2jsTestingFRunOne(f, fn) {
+	go2jsTestingAnnounce(f);
+	try {
+		go2jsCallNow(fn, null, [f]);
+	} catch (error) {
+		if (error !== go2jsTestingFailNowSignal) {
+			go2jsTestingFail(f);
+			go2jsTestingLog(f, go2jsTestingPanicText(error));
+		}
+	}
+	go2jsTestingRunCleanups(f);
+	go2jsTestingRestore(f);
+	go2jsTestingCount(f);
+	go2jsTestingReport(f);
+	return !go2jsTestingFailed(f);
+}
+
 function go2jsTestingBRunOne(b, fn) {
 	const target = go2jsTestingBenchTime();
 
