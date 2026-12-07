@@ -103,6 +103,7 @@ function go2jsIterPull2(seq) {
 function go2jsIterStart(seq, width) {
 	if (seq === null || seq === undefined) {
 		return {
+			width: width,
 			next: function* () { return {done: true}; },
 			stop: function () {},
 		};
@@ -118,6 +119,7 @@ function go2jsIterStart(seq, width) {
 		let at = 0;
 
 		return {
+			width: width,
 			next: function* () {
 				if (at >= values.length) {
 					return {done: true};
@@ -137,6 +139,7 @@ function go2jsIterStart(seq, width) {
 	let ended = false;
 
 	return {
+		width: width,
 		next: function* () {
 			while (!ended) {
 				const step = iterator.next(resume);
@@ -174,13 +177,10 @@ function go2jsIterStart(seq, width) {
 // nothing at all has no zero to give back.
 function go2jsIterZero(started, index) {
 	let value = started === null || started === undefined ? undefined : started.last;
+	const width = started === null || started === undefined ? 1 : started.width;
 
-	if (index === 1 && Array.isArray(value)) {
-		value = value[1];
-	}
-
-	if (index === 0 && Array.isArray(value)) {
-		value = value[0];
+	if (width === 2 && Array.isArray(value)) {
+		value = index === 1 ? value[1] : value[0];
 	}
 
 	if (typeof value === "number" || typeof value === "bigint") {
