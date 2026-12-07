@@ -1,0 +1,28 @@
+name: labs
+
+# compiles real third-party go libraries with go2js and diffs the output
+# against `go run`. a lab that differs fails the job.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 5 * * 1'
+
+jobs:
+  labs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: build
+        run: go build -o bin/go2js ./cmd/go2js
+      - name: run every lab
+        run: GO2JS=$PWD/bin/go2js ./scripts/labs.sh
