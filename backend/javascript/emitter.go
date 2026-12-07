@@ -16,6 +16,7 @@ import (
 )
 
 type emitter struct {
+	directElements      map[*ast.UnaryExpr]bool
 	receiver            string
 	funcLitDepth        int
 	plain               map[*gotypesstd.Func]bool
@@ -1139,6 +1140,7 @@ func emitFilePassWith(file *ast.File, analysis *gotypes.Result, context *semanti
 		semantic:         context,
 		target:           normalizeTarget(target),
 		localStructTypes: localStructTypeNames(file),
+		directElements:   markDirectElementAliases(file, analysis),
 		selfPackagePath:  selfPackagePath,
 		qualifiers:       qualifiers,
 		sourceLines:      make(map[int]string),

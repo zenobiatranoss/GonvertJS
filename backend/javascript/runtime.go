@@ -11496,13 +11496,13 @@ function go2jsWideRemainderBig(a, b) {
 }
 
 function go2jsWideAdd(left, right, typeName) {
-	// Two plain numbers whose answer is a whole number that fits thirty-two bits
+	// Two plain numbers whose answer is a whole number a double holds exactly
 	// need none of what follows, and are by far the commonest case, so they are
 	// answered first.
 	if (typeof left === "number" && typeof right === "number") {
 		const fast = left + right;
 
-		if ((fast | 0) === fast && (fast >= 0 || go2jsWideUnsigned[typeName] !== true)) {
+		if (Number.isSafeInteger(fast) && (fast >= 0 || go2jsWideUnsigned[typeName] !== true)) {
 			return fast;
 		}
 	}
@@ -11533,13 +11533,13 @@ function go2jsWideBinary(left, right, whole, big, typeName) {
 }
 
 function go2jsWideSub(left, right, typeName) {
-	// Two plain numbers whose answer is a whole number that fits thirty-two bits
+	// Two plain numbers whose answer is a whole number a double holds exactly
 	// need none of what follows, and are by far the commonest case, so they are
 	// answered first.
 	if (typeof left === "number" && typeof right === "number") {
 		const fast = left - right;
 
-		if ((fast | 0) === fast && (fast >= 0 || go2jsWideUnsigned[typeName] !== true)) {
+		if (Number.isSafeInteger(fast) && (fast >= 0 || go2jsWideUnsigned[typeName] !== true)) {
 			return fast;
 		}
 	}
@@ -11548,13 +11548,13 @@ function go2jsWideSub(left, right, typeName) {
 }
 
 function go2jsWideMul(left, right, typeName) {
-	// Two plain numbers whose answer is a whole number that fits thirty-two bits
+	// Two plain numbers whose answer is a whole number a double holds exactly
 	// need none of what follows, and are by far the commonest case, so they are
 	// answered first.
 	if (typeof left === "number" && typeof right === "number") {
 		const fast = left * right;
 
-		if ((fast | 0) === fast && (fast >= 0 || go2jsWideUnsigned[typeName] !== true)) {
+		if (Number.isSafeInteger(fast) && (fast >= 0 || go2jsWideUnsigned[typeName] !== true)) {
 			return fast;
 		}
 	}

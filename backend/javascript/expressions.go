@@ -1159,6 +1159,25 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			// and moves on to another one still holds the first, so a closure
 			// that read the index again would point at the wrong element.
 			if index, ok := x.X.(*ast.IndexExpr); ok && !e.isChannelExpr(index.X) {
+				if e.directElements[x] {
+					// the element is the struct, and it is the pointer to itself
+					e.write("go2jsIndex(")
+
+					if err := e.emitExpr(index.X); err != nil {
+						return err
+					}
+
+					e.write(", ")
+
+					if err := e.emitExpr(index.Index); err != nil {
+						return err
+					}
+
+					e.write(")")
+
+					return nil
+				}
+
 				e.write("go2jsIndexPtr(")
 
 				if err := e.emitExpr(index.X); err != nil {

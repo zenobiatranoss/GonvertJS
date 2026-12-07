@@ -4,6 +4,8 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- speed: `b := &s[i]` on a slice or array of structs is the struct itself instead of a proxy when nothing in the rest of the block can replace the element or hand over the turn (`tests/integration/element_alias_parity_test.go` has the cases that must keep the proxy). `nbody` benchmark: 1936 ms to about 130 ms.
+- speed: `+`, `-` and `*` on `int`, `int64`, `uint`, `uint64` stay plain numbers while the answer is exact in a double (was 32 bits). edge cases are in `wide_int_fastpath_parity_test.go`.
 - differential fuzz harness (`tools/fuzzdiff`): runs seed go programs through `go run` and through go2js+node and compares output. seeds are in `tests/fuzz/testdata`.
 - real-library labs for go-yaml, go-cmp, logrus, go-runewidth and BurntSushi/toml, next to the older pflag, cobra, uuid, semver and mapstructure ones. the go-cmp lab normalizes non-breaking-space indentation so the diff is stable.
 - struct fields named `constructor`, `__proto__`, `toString`, `valueOf` or `hasOwnProperty` get renamed in the generated js (a js class cant have a field called `constructor`, and the others hide methods the runtime calls). declarations, selectors, literal keys and promoted fields are renamed together. reflect and printing still show the go name. this is what lets go-yaml load.
