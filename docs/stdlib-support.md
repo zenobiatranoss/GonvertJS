@@ -46,6 +46,7 @@ doesnt promise your program compiles.
 | http (`net/http`) | 184     | 184   | 100  % | none |
 | httptest (`net/http/httptest`) | 9       | 9     | 100  % | none |
 | io           | 52      | 52    | 100  % | none |
+| iter         | 4       | 4     | 100  % | none |
 | json (`encoding/json`) | 25      | 25    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
 | log/slog     | 72      | 72    | 100  % | none |
@@ -76,4 +77,4 @@ doesnt promise your program compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4260 of 4260 package-level exported names (100%) covered across 64 packages.**
+**Total: 4264 of 4264 package-level exported names (100%) covered across 65 packages.**
