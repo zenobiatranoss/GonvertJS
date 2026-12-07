@@ -58,7 +58,7 @@ var testingMethods = map[string]map[string]string{
 		"Fatal":    "go2jsTestingFatal",
 		"Fatalf":   "go2jsTestingFatalf",
 		"Helper":   "go2jsTestingHelper",
-		"Log":      "go2jsTestingLog",
+		"Log":      "go2jsTestingLogArgs",
 		"Logf":     "go2jsTestingLogf",
 		"Name":     "go2jsTestingName",
 		"Parallel": "go2jsTestingParallel",
@@ -508,6 +508,11 @@ function go2jsTestingErrorf(test, format, ...args) {
 	go2jsTestingLog(test, go2jsTestingFormat(format, args));
 }
 
+// go2jsTestingLogArgs is what a test has to say, said as values.
+function go2jsTestingLogArgs(test, ...args) {
+	go2jsTestingLog(test, go2jsTestingOperands(args));
+}
+
 // go2jsTestingLogf is what a test has to say, said as the format it was given
 // says it.
 function go2jsTestingLogf(test, format, ...args) {
@@ -536,7 +541,7 @@ function go2jsTestingSkip(test, ...args) {
 // comes after it may be worth saying too.
 function go2jsTestingError(test, ...args) {
 	go2jsTestingFail(test);
-	go2jsTestingLog(test, go2jsTestingFormat(args[0], args.slice(1)));
+	go2jsTestingLog(test, go2jsTestingOperands(args));
 }
 
 // go2jsTestingFail marks a test as failed without saying anything about it,
@@ -577,7 +582,7 @@ function go2jsTestingFailNow(test) {
 
 // go2jsTestingFatal says a test has found something wrong and ends it there.
 function go2jsTestingFatal(test, ...args) {
-	go2jsTestingLog(test, go2jsTestingFormat(args[0], args.slice(1)));
+	go2jsTestingLog(test, go2jsTestingOperands(args));
 	go2jsTestingFailNow(test);
 }
 
@@ -585,7 +590,7 @@ function go2jsTestingFatal(test, ...args) {
 // as though it had passed.
 function go2jsTestingSkipNow(test, ...args) {
 	if (args.length > 0) {
-		go2jsTestingLog(test, go2jsTestingFormat(args[0], args.slice(1)));
+		go2jsTestingLog(test, go2jsTestingOperands(args));
 	}
 
 	test.skipped = true;
@@ -1199,16 +1204,16 @@ function go2jsTestingCaptureOutput(into) {
 // it: a benchmark that keeps running is a benchmark whose numbers mean little.
 function go2jsTestingBError(b, ...args) {
 	go2jsTestingBFail(b);
-	go2jsTestingBLog(b, go2jsTestingFormat(args[0], args.slice(1)));
+	go2jsTestingLog(b, go2jsTestingOperands(args));
 }
 
 function go2jsTestingBFatal(b, ...args) {
-	go2jsTestingBLog(b, go2jsTestingFormat(args[0], args.slice(1)));
+	go2jsTestingLog(b, go2jsTestingOperands(args));
 	go2jsTestingFailNow(b);
 }
 
 function go2jsTestingBLog(b, ...args) {
-	return go2jsTestingLog(b, go2jsTestingFormat(args[0], args.slice(1)));
+	return go2jsTestingLog(b, go2jsTestingOperands(args));
 }
 
 function go2jsTestingBFail(b) {
