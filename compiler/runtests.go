@@ -3,6 +3,7 @@ package compiler
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"os"
 	"os/exec"
@@ -129,16 +130,27 @@ func (c *Compiler) RunTests(target string, options TestOptions) (TestResult, err
 	fset := token.NewFileSet()
 	parseOptions := ParseOptions{ParseComments: true}
 
+	internal, rewrites, err := rewriteExternalTests(files)
+	if err != nil {
+		return TestResult{}, err
+	}
+
 	parsed := make([]*ParsedFile, 0, len(files)+1)
 
 	for _, path := range files {
-		file, err := ParseFileWithFileSet(fset, path, parseOptions)
+		var file *ParsedFile
+		if source, ok := rewrites[path]; ok {
+			file, err = ParseSourceWithFileSet(fset, path, source, parseOptions)
+		} else {
+			file, err = ParseFileWithFileSet(fset, path, parseOptions)
+		}
 		if err != nil {
 			return TestResult{}, err
 		}
 
 		parsed = append(parsed, file)
 	}
+	_ = internal
 
 	found, err := discoverTests(parsed, fset)
 	if err != nil {
@@ -421,6 +433,132 @@ func asExitError(err error, target **exec.ExitError) bool {
 
 	*target = exitErr
 	return true
+}
+
+func rewriteExternalTests(files []string) (string, map[string][]byte, error) {
+	internal := ""
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		name, err := packageClauseName(path)
+		if err != nil {
+			return "", nil, err
+		}
+		internal = name
+		break
+	}
+
+	rewrites := map[string][]byte{}
+	for _, path := range files {
+		name, err := packageClauseName(path)
+		if err != nil {
+			return "", nil, err
+		}
+		if !strings.HasSuffix(name, "_test") {
+			continue
+		}
+		if internal == "" {
+			internal = strings.TrimSuffix(name, "_test")
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			return "", nil, err
+		}
+		rewritten, err := rewriteExternalTestSource(source, path, internal)
+		if err != nil {
+			return "", nil, err
+		}
+		rewrites[path] = rewritten
+	}
+	return internal, rewrites, nil
+}
+
+func packageClauseName(path string) (string, error) {
+	source, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), path, source, parser.PackageClauseOnly)
+	if err != nil {
+		return "", err
+	}
+	return file.Name.Name, nil
+}
+
+func rewriteExternalTestSource(source []byte, filename, internal string) ([]byte, error) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, filename, source, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	offset := func(pos token.Pos) int { return fset.Position(pos).Offset }
+
+	alias := ""
+	imported := map[*ast.ImportSpec]bool{}
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err != nil || filepath.Base(path) != internal {
+			continue
+		}
+		imported[spec] = true
+		if spec.Name != nil {
+			alias = spec.Name.Name
+		} else {
+			alias = filepath.Base(path)
+		}
+		break
+	}
+	if len(imported) == 0 {
+		return nil, fmt.Errorf("%s: external test package %s does not import %q, so it cannot be joined to it", filename, file.Name.Name, internal)
+	}
+
+	type edit struct {
+		start int
+		end   int
+		text  string
+	}
+	edits := []edit{{start: offset(file.Name.Pos()), end: offset(file.Name.End()), text: internal}}
+
+	if alias != "" && alias != "." && alias != "_" {
+		ast.Inspect(file, func(node ast.Node) bool {
+			selector, ok := node.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			name, ok := selector.X.(*ast.Ident)
+			if !ok || name.Name != alias {
+				return true
+			}
+			edits = append(edits, edit{start: offset(name.Pos()), end: offset(selector.Sel.Pos())})
+			return true
+		})
+	}
+
+	for spec := range imported {
+		start := offset(spec.Pos())
+		end := offset(spec.End())
+		for start > 0 && source[start-1] != '\n' {
+			start--
+		}
+		for end < len(source) && source[end] != '\n' {
+			end++
+		}
+		edits = append(edits, edit{start: start, end: end})
+	}
+
+	sort.Slice(edits, func(i, j int) bool {
+		if edits[i].start == edits[j].start {
+			return edits[i].end > edits[j].end
+		}
+		return edits[i].start > edits[j].start
+	})
+
+	out := append([]byte(nil), source...)
+	for _, change := range edits {
+		out = append(out[:change.start], append([]byte(change.text), out[change.end:]...)...)
+	}
+	return out, nil
 }
 
 // TestSourceFiles are the files a run of tests is made of: what the package is
