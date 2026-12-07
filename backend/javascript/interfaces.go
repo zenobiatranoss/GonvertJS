@@ -474,7 +474,7 @@ func interfaceDynamicTypeName(t gotypes.Type) (string, bool) {
 // namedBasicTypeName reports the name of a defined (non-alias) type whose
 // underlying type is a basic type. JavaScript erases that identity, so such
 // values must be boxed before they are stored in an interface to keep type
-// assertions and type switches faithful to Go.
+// assertions and type switches behave like Go.
 func namedBasicTypeName(t gotypes.Type) (string, bool) {
 	if t == nil {
 		return "", false

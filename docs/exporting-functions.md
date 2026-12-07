@@ -78,7 +78,7 @@ package main
 
 import "time"
 
-// Fibonacci is the slow, honest version.
+// Fibonacci is the slow version.
 //
 //go2js:export fibonacci
 func Fibonacci(n int) int {
