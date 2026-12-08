@@ -8,25 +8,24 @@ import (
 	gotypes "github.com/zenobiatranoss/GonvertJS/types"
 )
 
-// A pointer to a struct is the struct object itself, but the address of an
-// element of a slice or an array is a proxy that reads the slot every time, so
-// that a store into the slot (s[i] = v) or a grow of the slice is seen through
-// the pointer the way Go shows it. A proxy costs a trap for every field that is
-// read or written, which is most of the time in a loop over structs.
+// a pointer to a struct is just the struct object. but &s[i] is a proxy that
+// re-reads the slot every time, so s[i] = v or an append that regrows the slice
+// shows through the pointer like in go. nice, except the proxy traps on every
+// field read and write, and a loop over structs is nothing but field reads and
+// writes. so it's slow. very slow.
 //
-// For the common shape
+// the common shape:
 //
 //	b := &s[i]
 //	... b.x ... b.y += ...
 //
-// the proxy is not needed, as long as nothing that follows could put another
-// object in the slot or hand the turn to another goroutine. That is decided
-// here, before the program is written, and only for what can be seen to be so:
-// b is only used as the base of a field selector, and the rest of the block
-// holds no call but a conversion, a builtin that does not change a slice and a
-// function of math, no store into an element or through a pointer, no closure,
-// no channel operation, no go or defer, no goto and no loop that could wait for
-// another goroutine. Anything else keeps the proxy.
+// no proxy needed there as long as nothing after it can put a different object
+// in the slot or hand the turn to another goroutine. we decide that up front and
+// only when we can actually see it's true: b is only ever the base of a field
+// selector, and the rest of the block has no calls except conversions, builtins
+// that don't touch the slice and math funcs. no stores into elements or through
+// pointers, no closures, no channel ops, no go or defer, no goto, and no loop
+// that might sit waiting on another goroutine. anything else keeps the proxy
 func markDirectElementAliases(file *ast.File, analysis *gotypes.Result) map[*ast.UnaryExpr]bool {
 	if analysis == nil {
 		return nil
@@ -170,8 +169,8 @@ func aliasNodeIsSafe(analysis *gotypes.Result, node ast.Node, stack []ast.Node, 
 		return n.Op != token.ARROW
 
 	case *ast.ForStmt:
-		// a loop with no init and no post is the kind that may be waiting for
-		// another goroutine, and is given turns up
+		// a loop with no init and no post might be waiting on another goroutine,
+		// so it gets preempted
 		return n.Init != nil || n.Post != nil
 
 	case *ast.RangeStmt:
@@ -222,9 +221,8 @@ func aliasNodeIsSafe(analysis *gotypes.Result, node ast.Node, stack []ast.Node, 
 	return true
 }
 
-// isPlainAssignTarget is a variable, a field, or an element that holds a plain
-// number, string or boolean. Those change what a variable or a field holds and
-// never which object a slot of a slice holds.
+// a variable, a field, or an element holding a plain number, string or bool.
+// those change what a variable or field holds, never which object a slot holds
 func isPlainAssignTarget(analysis *gotypes.Result, target ast.Expr) bool {
 	if target == nil {
 		return true
