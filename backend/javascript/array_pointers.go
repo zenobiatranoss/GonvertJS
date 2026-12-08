@@ -5,12 +5,10 @@ import (
 	gotypesstd "go/types"
 )
 
-// derefArrayPointerOperands writes out what Go leaves implicit: indexing
-// and slicing a pointer to an array all work
-// on the array it points at (p[i] is (*p)[i]). A pointer to an array is a holder
-// around the array in the output, so the operand has to be taken out of it first.
-// It is done on the syntax tree before emitting, once: the operand it leaves
-// behind is the array itself, which is not asked again.
+// p[i] on a pointer to an array really means (*p)[i], go just doesn't make you
+// say it. here a pointer to an array is a wrapper around the array, so we spell
+// out the deref before emitting. runs once on the ast, and the operand it leaves
+// behind is the array itself so nothing derefs it twice
 func derefArrayPointerOperands(file *ast.File, types map[ast.Expr]gotypesstd.TypeAndValue) {
 	if types == nil {
 		return

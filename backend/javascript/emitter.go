@@ -65,20 +65,18 @@ type emitter struct {
 
 	functionBody *ast.BlockStmt
 
-	// The body that has to declare its named results. A named function and an
-	// anonymous one each have their own, and the receiver binding belongs only
-	// to the named one.
+	// named results get declared in this body. named funcs and anonymous ones
+	// each have their own, and the receiver binding only belongs to the named one
 	namedResultsBody *ast.BlockStmt
 	deferNamedReturn bool
 	localStructTypes map[string]bool
 
-	// The deferred arguments are passed to the call by a name of their own, so
-	// what each of them holds is kept here for the calls that are written
-	// against those names.
+	// deferred args get passed in under names of their own, so this remembers
+	// what each one holds for the calls written against those names
 	deferredArgChannels map[string]bool
 
-	// True while an expression that is about to be assigned to is being
-	// written, where a bounds check has no room to stand.
+	// true while we're writing something that's about to be assigned to.
+	// a bounds check has nowhere to go in there
 	inTarget        bool
 	selectBodyLabel string
 	selectBodyCount int
@@ -88,9 +86,9 @@ type emitter struct {
 	gotoListDepths  map[int]bool
 	gotoStmtDepth   int
 
-	// An expression Go evaluates once for a statement that is written over it
-	// more than once is written to a name of its own, and this holds where that
-	// name stands for the expression until the statement has been written.
+	// go evaluates an expression once, but we sometimes write it out more than
+	// once. those get a temp name, and this is where the name lives until the
+	// statement is done
 	exprOverride       map[ast.Expr]string
 	promotionRewritten map[*ast.SelectorExpr]bool
 	resultJSNames      map[*ast.BlockStmt][]string
@@ -105,10 +103,9 @@ type emitter struct {
 	qualifiers         map[string]string
 }
 
-// emitTargetIndexChecks writes the bounds check that writing to a slice or an
-// array element needs. A check cannot sit inside the target itself, because an
-// assignment needs a plain reference there, so each one is written first as a
-// statement of its own.
+// writes the bounds check for storing into a slice or array element. it can't
+// sit inside the target (assignments want a plain reference there) so every
+// check becomes its own statement up front
 func (e *emitter) emitTargetIndexChecks(targets []ast.Expr) error {
 	for _, target := range targets {
 		index, ok := unparen(target).(*ast.IndexExpr)
@@ -138,10 +135,9 @@ func (e *emitter) emitTargetIndexChecks(targets []ast.Expr) error {
 	return nil
 }
 
-// targetRunsSomething reports whether reading an assignment target a second
-// time would run part of it a second time as well. A name, a field of a name,
-// and a plain index into one read the same place every time; a call, a receive,
-// or a type assertion does not.
+// would reading this target twice run something twice? names, fields of
+// names and plain indexes are fine, they hit the same spot every time. calls,
+// receives and type assertions are not
 func targetRunsSomething(expr ast.Expr) bool {
 	switch target := expr.(type) {
 	case *ast.CallExpr, *ast.TypeAssertExpr:
@@ -166,10 +162,9 @@ func targetRunsSomething(expr ast.Expr) bool {
 	}
 }
 
-// hoistTargetPart gives a part of an assignment target a name of its own, so
-// the target can be written over more than once without running that part more
-// than once. Go evaluates the left-hand side of an assignment once, whichever
-// way the assignment goes on to use it.
+// gives part of an assignment target a temp name so we can write the target
+// more than once without running that part more than once. go only evaluates
+// the left side once, no matter what the assignment does with it after
 func (e *emitter) hoistTargetPart(expr ast.Expr, overrides map[ast.Expr]string) error {
 	name := e.nextTemp("lhs")
 
@@ -190,10 +185,9 @@ func (e *emitter) hoistTargetPart(expr ast.Expr, overrides map[ast.Expr]string) 
 	return nil
 }
 
-// prepareTarget evaluates the parts of an assignment target that would
-// otherwise run twice: the base and index of an element, the base of a field,
-// and the pointer of a dereference. It reports whether anything was hoisted and
-// returns the function that puts the previous names back.
+// hoists the bits of a target that would otherwise run twice: base and index
+// of an element, base of a field, pointer of a deref. says whether it hoisted
+// anything and hands back a func that puts the old names back
 func (e *emitter) prepareTarget(target ast.Expr, overrides map[ast.Expr]string) (bool, error) {
 	switch place := target.(type) {
 	case *ast.IndexExpr:
@@ -238,9 +232,8 @@ func (e *emitter) prepareTarget(target ast.Expr, overrides map[ast.Expr]string) 
 	return false, nil
 }
 
-// prepareTargets sets aside the parts of every target that would run more than
-// once if the assignment wrote them out more than once. It reports whether
-// anything changed and returns the function that restores the previous state.
+// same thing for every target in the assignment. returns whether anything
+// changed plus the undo func
 func (e *emitter) prepareTargets(targets []ast.Expr) (bool, func(), error) {
 	previous := e.exprOverride
 	overrides := make(map[ast.Expr]string, len(previous)+2)
@@ -270,8 +263,7 @@ func (e *emitter) prepareTargets(targets []ast.Expr) (bool, func(), error) {
 	return true, func() { e.exprOverride = previous }, nil
 }
 
-// unparen returns an expression with the parentheses around it taken away,
-// since they say how it is read and not what it names.
+// strips parens. they change how something is read, not what it is
 func unparen(expr ast.Expr) ast.Expr {
 	for {
 		paren, ok := expr.(*ast.ParenExpr)
@@ -283,9 +275,8 @@ func unparen(expr ast.Expr) ast.Expr {
 	}
 }
 
-// narrowIntTarget reports whether a place is simple enough to be read and
-// written twice in a row without running anything twice, which is what lets a
-// narrowed result be put back into it.
+// can this place be read and written back without running anything twice?
+// that's what lets us put a narrowed result back into it
 func narrowIntTarget(expr ast.Expr) bool {
 	switch target := unparen(expr).(type) {
 	case *ast.Ident, *ast.SelectorExpr:
@@ -299,21 +290,20 @@ func narrowIntTarget(expr ast.Expr) bool {
 	}
 }
 
-// emitNarrowIntAssign writes an operation on a narrow integer and puts the
-// result back, read back through the width of the type. A number too wide for
-// its type is not an error in Go, it is the number that fits, so an int8 one
-// past its largest is the smallest int8 and a uint8 one below its smallest is
-// the largest uint8. JavaScript has no width of its own to give, so the width is
-// asked for by name. In an inline context, such as the post statement of a for
-// loop, the result is an expression rather than a statement of its own.
+// does an op on a narrow int and stores the result back through the type's
+// width. overflow isn't an error in go, you just get the number that fits: one
+// past the biggest int8 is the smallest int8, one under the smallest uint8 is
+// the biggest. js doesn't do widths so we ask for it by name. in an inline spot
+// (post statement of a for loop, say) the result is an expression instead of a
+// statement
 func (e *emitter) emitNarrowIntAssign(target ast.Expr, operator string, rhs ast.Expr) bool {
 	name, ok := narrowIntTypeName(e.analyzedType(target))
 	if !ok || !narrowIntTarget(target) {
 		return false
 	}
 
-	// an entry of a map is a read and a write back, not a place JavaScript can
-	// assign through, so it is left to the map path
+	// map entries are a read plus a write back, not something js can assign
+	// through. the map path deals with those
 	if index, isIndex := unparen(target).(*ast.IndexExpr); isIndex && e.isMapExpr(index.X) {
 		return false
 	}
@@ -328,12 +318,12 @@ func (e *emitter) emitNarrowIntAssign(target ast.Expr, operator string, rhs ast.
 		return true
 	}
 
-	// a thirty-two bit multiply can answer past what a double keeps, so the
-	// low thirty-two bits of it are worked out by a multiply held exactly
+	// a 32-bit multiply can blow past what a double holds exactly, so the low 32
+	// bits come from a multiply that stays exact
 	imul := operator == "*" && isInt32MulType(e.analyzedType(target))
 
-	// a JavaScript shift is thirty-two bits wide whatever the count says, so a
-	// shift is read through the runtime that asks for the count Go was given
+	// js shifts are 32 bits wide no matter what the count is. so shifts go
+	// through the runtime, which takes the count go actually gave us
 	shifts := operator == "<<" || operator == ">>"
 
 	e.write(" = go2jsIntWrap(")
@@ -352,8 +342,7 @@ func (e *emitter) emitNarrowIntAssign(target ast.Expr, operator string, rhs ast.
 		return true
 	}
 
-	// Go clears bits with an operator of its own, which JavaScript writes as
-	// the marks left over once what is to be cleared has been turned inside out.
+	// go has its own bit clear operator. in js that's and-with-the-flipped-mask
 	if shifts {
 		e.write(", ")
 	} else if operator == "&^" {
@@ -392,15 +381,13 @@ func (e *emitter) emitNarrowIntAssign(target ast.Expr, operator string, rhs ast.
 	return true
 }
 
-// compoundAssignOperator gives back the operator a compound assignment applies,
-// which is the plain operator it is written with the equals sign taken off.
+// the plain operator behind a compound assignment, so just the op minus the =
 func compoundAssignOperator(tok token.Token) string {
 	return strings.TrimSuffix(tok.String(), "=")
 }
 
-// compoundDerefTarget reports whether a statement assigns through a pointer
-// using one of the compound operators, which is a form JavaScript cannot write
-// on its own because a call is not something it can assign through.
+// is this a compound assignment through a pointer? js can't do that directly,
+// you can't assign through a call
 func compoundDerefTarget(stmt *ast.AssignStmt) (*ast.StarExpr, bool) {
 	if stmt == nil || len(stmt.Lhs) != 1 || len(stmt.Rhs) != 1 {
 		return nil, false
@@ -419,8 +406,8 @@ func compoundDerefTarget(stmt *ast.AssignStmt) (*ast.StarExpr, bool) {
 	return star, ok
 }
 
-// compoundAssignBinaryOp turns an assignment that works itself out into the
-// operation it works out, so that the two are done the same way.
+// turns `x op= y` into the binary op it means, so both forms go down the
+// same path
 func compoundAssignBinaryOp(tok token.Token) (token.Token, bool) {
 	switch tok {
 	case token.ADD_ASSIGN:
@@ -450,12 +437,10 @@ func compoundAssignBinaryOp(tok token.Token) (token.Token, bool) {
 	}
 }
 
-// emitStep writes a step of one on a whole number wider than a double as the
-// operation the runtime runs, for the same reason every other operation on one
-// is: JavaScript will not step the two kinds of whole number together, and
-// JavaScript will not write a step back to a lookup or through a pointer. It
-// reports that it did nothing for every other type, which steps as it always
-// did.
+// a step of one on an int wider than a double becomes a runtime op. js won't
+// step the two kinds of whole number together, and it won't write a step back
+// to a lookup or through a pointer either. returns false for every other type,
+// those step the way they always did
 func (e *emitter) emitStep(stmt *ast.IncDecStmt) bool {
 	if stmt == nil {
 		return false
@@ -471,8 +456,7 @@ func (e *emitter) emitStep(stmt *ast.IncDecStmt) bool {
 	op, _ := compoundAssignBinaryOp(tok)
 	target := e.analyzedType(stmt.X)
 
-	// a step on an entry of a map is a read of that entry, the step, and a
-	// write back, for any element type at all
+	// a step on a map entry is read, step, write back. any element type
 	if index, ok := unparen(stmt.X).(*ast.IndexExpr); ok && e.isMapExpr(index.X) {
 		return e.emitMapCompoundAssign(index, nil, tok)
 	}
@@ -484,12 +468,12 @@ func (e *emitter) emitStep(stmt *ast.IncDecStmt) bool {
 	name, _ := wideIntOperator(op)
 	e.needsRuntime = true
 
-	// a span of time is a whole number with a name and a way of being written
-	// out of its own accord, and a step of one on one gives that back
+	// time.Duration is a named int with its own printing, and a step of one on it
+	// has to give that back
 	wrapDuration := isDurationGoType(target)
 
-	// a step through a pointer is a read of what it points at, the step, and a
-	// write back, because JavaScript will not step a call on its own
+	// a step through a pointer is read, step, write back. js won't step a call
+	// on its own
 	if deref, ok := unparen(stmt.X).(*ast.StarExpr); ok {
 		if !e.inlineMode {
 			e.writeIndent()

@@ -14,9 +14,8 @@ import (
 	"unicode/utf8"
 )
 
-// javaScriptStringLiteral renders a Go string as a JavaScript string literal.
-// Go escapes such as \a and \U0001f600 are not valid JavaScript, so the value
-// is escaped explicitly instead of reusing strconv.Quote.
+// turns a go string into a js string literal. go escapes like \a and \U0001f600
+// aren't valid js, so we escape by hand instead of leaning on strconv.Quote
 func javaScriptStringLiteral(value string) string {
 	var builder strings.Builder
 
@@ -25,10 +24,10 @@ func javaScriptStringLiteral(value string) string {
 	for index := 0; index < len(value); {
 		char, size := utf8.DecodeRuneInString(value[index:])
 
-		// A byte that is not the UTF-8 of a rune has nowhere to sit in a
-		// JavaScript string of runes, so it is held the way the runtime holds
-		// one: a lone low surrogate, which is read back as the very byte it was
-		// wherever the string is measured, sliced, indexed or written out.
+		// a byte that isn't utf-8 for any rune has nowhere to live in a js string of
+		// runes. so we do what the runtime does: park it as a lone low surrogate, which
+		// reads back as the exact byte when the string gets measured, sliced, indexed
+		// or printed
 		if char == utf8.RuneError && size == 1 {
 			fmt.Fprintf(&builder, `\u%04x`, 0xdc00+int(value[index]))
 			index++
@@ -101,9 +100,9 @@ func (e *emitter) isGenericInstantiation(expr ast.Expr) bool {
 	return false
 }
 
-// isArithmeticOp reports whether an operator works a number out rather than
-// asking a question about one, since a question has an answer of its own type
-// and a number worked out has the type of the numbers it worked on.
+// true for ops that compute a number, false for ops that ask a question about
+// one. a question answers in its own type, a computed number has the type of
+// its operands
 func isArithmeticOp(op token.Token) bool {
 	switch op {
 	case token.ADD, token.SUB, token.MUL, token.QUO,
@@ -115,9 +114,8 @@ func isArithmeticOp(op token.Token) bool {
 	}
 }
 
-// isOrderComparison reports whether an operator asks which of two values comes
-// first, which is the question a string answers over its bytes rather than over
-// the units JavaScript keeps it in.
+// true for ordering ops (< > etc). strings order by bytes in go, not by the
+// utf-16 units js keeps them in
 func isOrderComparison(op token.Token) bool {
 	switch op {
 	case token.LSS, token.LEQ, token.GTR, token.GEQ:
@@ -127,8 +125,7 @@ func isOrderComparison(op token.Token) bool {
 	}
 }
 
-// isStringType reports whether a type is a string, whether or not it carries a
-// name of its own.
+// is it a string, named type or not
 func isStringType(t gotypes.Type) bool {
 	if t == nil {
 		return false
@@ -142,8 +139,7 @@ func isStringType(t gotypes.Type) bool {
 	return basic.Kind() == gotypes.String || basic.Kind() == gotypes.UntypedString
 }
 
-// isFloat32Type reports whether a number is kept in the width a float32 has,
-// which is fewer digits than the width a float64 has.
+// is this a float32? fewer digits than float64, so it needs rounding
 func isFloat32Type(t gotypes.Type) bool {
 	if t == nil {
 		return false
@@ -157,9 +153,8 @@ func isFloat32Type(t gotypes.Type) bool {
 	return basic.Kind() == gotypes.Float32
 }
 
-// isFloat64Type reports whether a type is the float64 basic type. Numbers this
-// wide are the ones JavaScript already keeps, so nothing is rounded on the way
-// in as it is for a float32.
+// is it exactly float64? that's what js already keeps, so no rounding on the
+// way in like float32 needs
 func isFloat64Type(t gotypes.Type) bool {
 	if t == nil {
 		return false
@@ -173,10 +168,9 @@ func isFloat64Type(t gotypes.Type) bool {
 	return basic.Kind() == gotypes.Float64
 }
 
-// foldedFloatConstant gives back the worked out answer for an expression whose
-// every part is a constant, written as it stands. The working out behind it was
-// exact, and the working out a JavaScript engine would do over the same numbers
-// is not, so the answer is written down rather than left to be found again.
+// for an expression made only of constants, returns the answer written out.
+// go does that math exactly and a js engine would not, so we write down go's
+// answer instead of letting js find a slightly different one later
 func (e *emitter) foldedFloatConstant(expr ast.Expr) (string, bool) {
 	if e.analysis == nil {
 		return "", false
@@ -187,31 +181,27 @@ func (e *emitter) foldedFloatConstant(expr ast.Expr) (string, bool) {
 		return "", false
 	}
 
-	// A conversion is a rounding the program asks for by name, and rounding
-	// one over again is a different number than the one the program asked
-	// for, so a conversion is never folded here. Folding it would drop the
-	// width the number was brought to on its way in.
+	// conversions are a rounding the program asked for by name, and rounding twice
+	// gives a different number. never fold one, it would lose the width the number
+	// was brought to
 	if call, ok := expr.(*ast.CallExpr); ok && e.isTypeConversion(call) {
 		return "", false
 	}
 
-	// A float32 constant is written from the digits a float32 keeps, and the
-	// conversion that does that is one the program asks for by name, so folding
-	// it here would drop the name the printing goes by.
+	// a float32 constant is written from the digits a float32 keeps, via a
+	// conversion the program asked for. fold it and the printing loses its name
 	if info.Type != nil && isFloat32Type(info.Type) {
 		return "", false
 	}
 
 	switch info.Value.Kind() {
 	case constant.Float:
-		// A constant standing in for a float64 is rounded to the number nearest
-		// it, which is the rounding Go makes when it converts one, and written
-		// in the fewest digits that read back as that same number.
+		// a float64 constant gets rounded to the nearest double, same as go does when
+		// it converts one, and written with the fewest digits that read back the same
 		number, _ := constant.Float64Val(info.Value)
 
-		// A constant too large for the number it stands in would not have been
-		// allowed past the compiler in the first place, so a result that is not
-		// a number means there is nothing safe to write down here.
+		// a constant too big for its type would never get past the compiler, so if
+		// the result isn't a number there's nothing safe to write. bail
 		if math.IsInf(number, 0) || math.IsNaN(number) {
 			return "", false
 		}
@@ -224,12 +214,11 @@ func (e *emitter) foldedFloatConstant(expr ast.Expr) (string, bool) {
 	}
 }
 
-// foldedIntConstant writes down the answer to a worked out whole number, in the
-// fewest digits that read back as the same whole number. Go works constant
-// arithmetic out exactly, with as many digits as the answer has, and a program
-// that has an answer like two to the sixty second plus one is asking for a
-// number no double holds. Working it out here, where the exact value is in
-// hand, is the only way to write it down at all.
+// writes the answer to a constant integer expression with the fewest digits
+// that read back the same. go does constant math exactly, as many digits as it
+// needs, and a program with 2^62+1 in it wants a number no double can hold.
+// this is the only place the exact value is still around, so this is where it
+// has to be written down
 func (e *emitter) foldedIntConstant(expr ast.Expr) (string, bool) {
 	if e.analysis == nil {
 		return "", false
@@ -240,8 +229,8 @@ func (e *emitter) foldedIntConstant(expr ast.Expr) (string, bool) {
 		return "", false
 	}
 
-	// only whole numbers are worked out here, and only when they are free of a
-	// type that would round the answer on its way to being written down
+	// only plain whole numbers, and only when no type would round the answer
+	// on the way out
 	value := constant.ToInt(info.Value)
 
 	if value.Kind() != constant.Int {
@@ -249,9 +238,8 @@ func (e *emitter) foldedIntConstant(expr ast.Expr) (string, bool) {
 	}
 
 	if info.Type != nil {
-		// a type with a name of its own is written the way it is written in Go,
-		// through the operation that makes it, since folding it away would take
-		// away the shape the name gives it
+		// a named type gets written the way go writes it, through the op that makes
+		// it. folding would throw away the shape the name gives it
 		if _, named := info.Type.(*gotypes.Named); named {
 			return "", false
 		}
@@ -262,9 +250,8 @@ func (e *emitter) foldedIntConstant(expr ast.Expr) (string, bool) {
 			return "", false
 		}
 
-		// a narrow type is wrapped on the way to being used rather than worked
-		// out, so folding one here would take the wrapping away from it, and a
-		// type that carries no name of its own has nothing to be folded to
+		// narrow types get wrapped at use time instead of computed, so folding would
+		// lose the wrap. and a type with no name has nothing to fold to
 	}
 
 	text, ok := new(big.Int).SetString(value.ExactString(), 10)
@@ -272,8 +259,8 @@ func (e *emitter) foldedIntConstant(expr ast.Expr) (string, bool) {
 		return "", false
 	}
 
-	// a whole number a double holds exactly is written as one, since that is
-	// what every other part of the program expects to be handed
+	// an int a double holds exactly is written as a plain number, since that's
+	// what everything else in the program expects
 	if text.IsInt64() && text.Int64() <= maxSafeIntegerLiteral && text.Int64() >= -maxSafeIntegerLiteral {
 		return text.String(), true
 	}
@@ -285,8 +272,7 @@ func (e *emitter) foldedIntConstant(expr ast.Expr) (string, bool) {
 	return text.String() + "n", true
 }
 
-// constantInt reads a whole number written in the source, which is what an
-// array's length is written as.
+// reads an int written in the source. array lengths are written that way
 func (e *emitter) constantInt(expr ast.Expr) (int, bool) {
 	if expr == nil || e.analysis == nil {
 		return 0, false
@@ -305,9 +291,8 @@ func (e *emitter) constantInt(expr ast.Expr) (int, bool) {
 	return int(value), true
 }
 
-// hasFloatOperand reports whether any part of an expression is a number with a
-// decimal point in it, which is what makes a worked out answer something the
-// numbers of a JavaScript engine cannot be trusted to find again.
+// does any part of this have a decimal point? then js can't be trusted to
+// find the same answer twice
 func (e *emitter) hasFloatOperand(expr ast.Expr) bool {
 	if e.analysis == nil || expr == nil {
 		return false
@@ -331,17 +316,13 @@ func (e *emitter) hasFloatOperand(expr ast.Expr) bool {
 	return false
 }
 
-// narrowIntTypeName reports the name of an integer type narrow enough that
-// arithmetic on it can run past its own ends, which is what makes a result have
-// to be brought back. Go does not stop an int8 from passing its largest value,
-// it gives the number that fits instead. A float, a string and a type as wide
-// as the machine word are left out, because a number that wide is not one
-// JavaScript loses track of.
-// wideIntOperator names the runtime function that runs an operation over whole
-// numbers, whichever of the two kinds of whole number it is handed. It is only
-// needed where the type the answer lands in can hold digits a double cannot
-// keep, which for a narrower type cannot happen, so a program working in int32 or
-// below is left with the plain operator.
+// name of an int type narrow enough that math on it can run off its own ends,
+// which is why the result has to be brought back. go doesn't stop an int8 at
+// its max, it gives you the number that fits. floats, strings and anything
+// machine-word wide are left out, js doesn't lose track of those
+// the runtime function that does an op on whole numbers, whichever of the two
+// kinds it's handed. only needed when the result type can hold digits a double
+// can't. int32 and narrower can't, so those keep the plain operator
 func wideIntOperator(op token.Token) (string, bool) {
 	switch op {
 	case token.ADD:
@@ -367,11 +348,10 @@ func wideIntOperator(op token.Token) (string, bool) {
 	}
 }
 
-// isWideIntType reports whether a type can hold whole numbers with more digits
-// in them than a double keeps exactly, which is what makes an operation over it
-// something a double cannot be trusted with.
-// isUnsignedWideIntType is a whole number wider than a double keeps that never
-// goes below zero, which is the kind a signed answer would be wrong for.
+// can this type hold more digits than a double keeps exactly? then a double
+// can't be trusted with math on it
+// a whole-number type wider than a double that never goes below zero, the one
+// kind a signed answer would be wrong for
 func isUnsignedWideIntType(t gotypes.Type) bool {
 	if t == nil {
 		return false
@@ -410,10 +390,10 @@ func narrowIntTypeName(t gotypes.Type) (string, bool) {
 		return "", false
 	}
 
-	// A type named over a narrow whole number keeps its own name through the
-	// marks written on it, so a file mode still says what it is after the marks
-	// put on it are read off it. Another package may give the type a name of
-	// its own, which is a name for it rather than another type.
+	// a type named over a narrow int keeps its name through the marks written on
+	// it, so a file mode still knows what it is after the marks come off. another
+	// package can give the type a name of its own, that's a name for it, not a
+	// new type
 	named, isNamed := gotypes.Unalias(t).(*gotypes.Named)
 
 	switch basic.Kind() {
@@ -431,8 +411,8 @@ func narrowIntTypeName(t gotypes.Type) (string, bool) {
 	}
 }
 
-// isInt32MulType reports whether a whole number type is thirty-two bits wide,
-// which is the one width a multiply on can answer past what a double keeps.
+// is it a 32-bit int? the one width where a multiply can answer past what a
+// double keeps
 func isInt32MulType(t gotypes.Type) bool {
 	if t == nil {
 		return false
@@ -478,8 +458,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		return err
 	}
 
-	// The flags of a file are the numbers of the file shim, whichever machine
-	// the program was compiled on.
+	// file flags are the numbers of the file shim, whatever machine we compiled on
 	if e.analysis != nil {
 		if info, ok := e.analysis.Types[expr]; ok && info.Value != nil && info.Value.Kind() == constant.Int {
 			if flags, ok := e.linuxOpenFlags(expr); ok {
@@ -490,9 +469,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 	}
 
-	// A constant of a library whose declarations came with the program is written
-	// as the value the declarations give it, so the shim behind the library need
-	// not repeat what the declarations already say.
+	// a constant from a library whose declarations came along with the program is
+	// written as the value those declarations give it. the shim doesn't need to
+	// repeat what they already say
 	if sel, isSelector := expr.(*ast.SelectorExpr); isSelector && e.analysis != nil {
 		if path, resolved := e.packageImportPath(sel); resolved && go2jstypes.IsVirtualPackage(path) {
 			if info, ok := e.analysis.Types[expr]; ok && info.Value != nil {
@@ -505,9 +484,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 	}
 
-	// A whole-number constant that the program uses as a float or a complex
-	// number is a number of that type, and a constant wider than a double
-	// holds is kept as digits, so it is written as the float it stands for.
+	// an int constant the program uses as a float or complex is that type, and
+	// one wider than a double holds is kept as digits, so write it as the float
+	// it stands for
 	if id, isIdent := expr.(*ast.Ident); isIdent && e.analysis != nil && id.Name != "nil" {
 		if info, ok := e.analysis.Types[expr]; ok && info.Value != nil && info.Type != nil && (info.Value.Kind() == constant.Int || info.Value.Kind() == constant.Float) {
 			if basic, isBasic := info.Type.Underlying().(*gotypes.Basic); isBasic {
@@ -604,10 +583,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.write(value)
 
 		default:
-			// A whole number written where a float is expected is a float, and
-			// Go rounds the constant on its way into the type. A number wider
-			// than a double would otherwise be written as the whole number it
-			// is, which is not the float the program means.
+			// an int written where a float is expected is a float, and go rounds the
+			// constant on its way into the type. a number wider than a double would
+			// otherwise come out as the plain int, which isn't what the program means
 			if x.Kind == token.INT && isFloatType(e.analyzedType(x)) {
 				if text, err := floatLiteralJavaScript(x); err == nil {
 					if isFloat32Type(e.analyzedType(x)) {
@@ -631,10 +609,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 
 	case *ast.BinaryExpr:
-		// A constant is worked out before the program runs, and the working out
-		// is exact in a way the numbers JavaScript has are not, so the answer Go
-		// has already found is written down rather than worked out a second time
-		// out of numbers that cannot hold it.
+		// constants are worked out before the program runs, and that math is exact in
+		// a way js numbers aren't. so write the answer go already found instead of
+		// working it out again from numbers that can't hold it
 		if folded, ok := e.foldedFloatConstant(x); ok {
 			e.write(folded)
 
@@ -659,17 +636,15 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return err
 		}
 
-		// A span of time is a shape rather than a number, so JavaScript would
-		// answer a question about two of them by asking whether they are one
-		// object, and a question about their order by handing both to a
-		// coercion that has to be asked for first. The whole number inside is
-		// what Go compares, so both questions are asked of that.
+		// a duration is a wrapped value, not a bare number, so js would ask whether
+		// two of them are the same object, and order them by coercing both, which
+		// needs asking for. go compares the int inside, so we do too
 		if handled, err := e.emitDurationComparison(x); handled {
 			return err
 		}
 
-		// A nil slice or a nil map keeps a value of its own, so asking whether
-		// one is nil has to be answered by the runtime.
+		// a nil slice or nil map has a value of its own, so "is it nil" has to go
+		// through the runtime
 		if handled, err := e.emitCollectionNilComparison(x); handled {
 			return err
 		}
@@ -682,10 +657,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return e.emitComplexBinary(x)
 		}
 
-		// A string is ordered by the bytes it is made of, and JavaScript orders
-		// the sixteen bit units it keeps a string in, which part company for a
-		// character outside the basic plane, so the question is asked of the
-		// bytes the runtime reads back out of both strings.
+		// go orders strings by bytes, js orders utf-16 units. they disagree for
+		// characters outside the basic plane, so ask about the bytes the runtime reads
+		// back out of both
 		if isOrderComparison(x.Op) && isStringType(e.analyzedType(x.X)) && isStringType(e.analyzedType(x.Y)) {
 			e.needsRuntime = true
 			e.write("(go2jsStrCompare(")
@@ -706,17 +680,15 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return nil
 		}
 
-		// A shift is however many bits a program asks for in Go, and a
-		// JavaScript shift is thirty-two bits wide whatever the count says, so
-		// both are read through the runtime rather than through an operator that
-		// cannot be asked for more.
+		// go shifts however many bits you ask for. js shifts are 32 bits wide no
+		// matter the count. so both go through the runtime instead of an operator that
+		// can't be asked for more
 		if (x.Op == token.SHL || x.Op == token.SHR) && e.isIntegerExpr(x.X) && (e.isIntegerExpr(x.Y) || e.exprOverride[x.Y] != "") {
 			e.needsRuntime = true
 			wrapName, wraps := narrowIntTypeName(e.analyzedType(x))
 
-			// a shift of a span of time is a span of time, and the runtime gives
-			// back the whole number it shifted, so the shape goes back on around
-			// the whole of the call
+			// shifting a duration gives a duration, and the runtime hands back the bare
+			// int, so the wrapper goes back on around the whole call
 			wrapDuration := e.isDurationType(x)
 
 			if wrapDuration {
@@ -743,8 +715,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				return err
 			}
 
-			// a shift lands inside the width of the type it is for, which says
-			// so, and a number with no type of its own is left where it lands
+			// a shift lands inside the width of its type, which says so. a number with no
+			// type is left where it lands
 			if isWideIntType(e.analyzedType(x)) {
 				if basic := basicOf(e.analyzedType(x)); basic != nil {
 					e.write(", ")
@@ -767,22 +739,21 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return nil
 		}
 
-		// A divisor of zero has to stop the program, and a remainder by zero
-		// stops it the same way, so both are read through the runtime.
+		// dividing by zero has to stop the program, and so does a remainder by zero.
+		// both go through the runtime
 		if (x.Op == token.QUO || x.Op == token.REM) && e.isIntegerExpr(x.X) && e.isIntegerExpr(x.Y) {
 			e.needsRuntime = true
 
-			// The runtime gives back a bare number, and a narrow type is given
-			// the number that fits rather than a number that does not, so the
-			// answer is read back through the width of the type it is for.
+			// the runtime hands back a bare number, and a narrow type gets the number that
+			// fits, not the one that doesn't. so read it back through the type's width
 			wrapName, wraps := narrowIntTypeName(e.analyzedType(x))
 
 			if wraps {
 				e.write("go2jsIntWrap(")
 			}
 
-			// a span of time divided by a number is a span of time, and the
-			// runtime gives back a bare number, so it is given its shape back
+			// a duration divided by a number is a duration. the runtime returns a bare
+			// number so it gets its shape back
 			if e.isDurationType(x) {
 				e.write("go2jsDuration(")
 			}
@@ -803,8 +774,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				return err
 			}
 
-			// A whole number wider than a double keeps is worked out inside the
-			// width of its own type, which is what tells it from a signed one.
+			// an int wider than a double is worked out inside its own type's width, which
+			// is what tells it apart from a signed one
 			if isUnsignedWideIntType(e.analyzedType(x)) {
 				e.write(", ")
 				e.write(strconv.Quote(e.analyzedType(x).Underlying().(*gotypes.Basic).Name()))
@@ -825,8 +796,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return nil
 		}
 
-		// Arithmetic on time.Duration yields a Duration, but plain JS operators
-		// would return a bare number, so the result is rewrapped.
+		// math on time.Duration gives a Duration, but plain js operators give a bare
+		// number. so wrap it again
 		wrapDuration := e.isDurationType(x) && isDurationArithmetic(x.Op)
 
 		if wrapDuration {
@@ -834,10 +805,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.write("go2jsDuration(")
 		}
 
-		// An operation on whole numbers lands in the type both operands share,
-		// and a narrow one is given the number that fits rather than a number
-		// that does not, so the result is read back through the width of the
-		// type it is for.
+		// an op on ints lands in the type both operands share, and a narrow one gets
+		// the number that fits. read the result back through the type's width
 		wrapName, wraps := narrowIntTypeName(e.analyzedType(x))
 
 		if wraps {
@@ -845,9 +814,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.write("go2jsIntWrap(")
 		}
 
-		// A float32 keeps a number of digits a float64 keeps more of, and a
-		// result that has been given up those digits is a different number, so
-		// a float32 result is brought back to the width it is kept in.
+		// a float32 keeps fewer digits than a float64, and a result that's been
+		// rounded down to them is a different number. so bring float32 results back to
+		// their width
 		frounds := isArithmeticOp(x.Op) && isFloat32Type(e.analyzedType(x))
 
 		if frounds {
@@ -855,9 +824,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.write("go2jsFloat32(")
 		}
 
-		// A whole number wider than a double can keep is worked out by the
-		// runtime, which reads both kinds of whole number the same way, and the
-		// plain operator is left for the types a double does cover.
+		// an int wider than a double is worked out by the runtime, which reads both
+		// kinds of int the same way. plain operator stays for the types a double
+		// covers
 		wideName, wide := "", false
 		wideType := ""
 
@@ -872,9 +841,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.write("(")
 		}
 
-		// two thirty-two bit numbers can multiply past everything a double keeps,
-		// so the low thirty-two bits of the answer are worked out by a multiply
-		// JavaScript holds exactly rather than by one it greys over
+		// two 32-bit numbers can multiply past everything a double keeps, so the low
+		// 32 bits come from a multiply js holds exactly. the plain one would be wrong
+		// and polite about it
 		int32Mul := x.Op == token.MUL && !wide && e.isIntegerExpr(x.X) &&
 			e.isIntegerExpr(x.Y) && isInt32MulType(e.analyzedType(x))
 
@@ -918,9 +887,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 
 		if wide {
-			// the answer is given back inside the width of the type it is for,
-			// since a number wider than that type is the number that fits rather
-			// than a fault
+			// the answer comes back inside the width of its type. a number past that
+			// width is the number that fits, not a fault
 			e.write(", ")
 			e.write(strconv.Quote(wideType))
 			e.write(")")
@@ -953,11 +921,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		e.write(")")
 
 	case *ast.UnaryExpr:
-		// A minus sign in front of a worked out floating constant is worked out
-		// with it, which keeps the number the program asked for: Go reads -0.0 as
-		// the same number as 0.0, since a negative nothing is not a number a
-		// constant can be, while a JavaScript engine reading -0.0 would keep a
-		// negative nothing and answer a question about it differently.
+		// a minus in front of a float constant gets folded with it. go reads -0.0 as
+		// plain 0.0 (a constant can't be negative nothing), js would keep the negative
+		// zero and answer questions about it differently
 		if x.Op == token.SUB || x.Op == token.ADD {
 			if basic, ok := e.analyzedType(x).(*gotypes.Basic); ok && basic.Info()&gotypes.IsFloat != 0 {
 				if folded, ok := e.foldedFloatConstant(x); ok {
@@ -982,15 +948,14 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// a span of time turned inside out or negated is a span of time still,
-		// and the shape has to be given back around the whole number left over
+		// a duration turned inside out or negated is still a duration, so the wrapper
+		// goes back on around what's left
 		if (x.Op == token.XOR || x.Op == token.SUB) && e.isDurationType(x) {
 			e.needsRuntime = true
 			e.write("go2jsDuration(")
 
-			// the count is answered inside the width it is kept in, so the
-			// smallest of them turned inside out is itself rather than a count
-			// one past what that width holds
+			// the count is answered inside its width, so the smallest one flipped is
+			// itself, not one past what the width holds
 			e.needsRuntime = true
 			e.write("go2jsWideWrap(")
 
@@ -1010,9 +975,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return nil
 		}
 
-		// A whole number turned inside out or negated lands inside the width of
-		// the type it is for, and a narrow one is given the number that fits
-		// rather than a number that does not.
+		// an int flipped or negated lands inside its type's width, and a narrow one
+		// gets the number that fits
 		if x.Op == token.XOR || x.Op == token.SUB {
 			if name, ok := narrowIntTypeName(e.analyzedType(x)); ok {
 				e.needsRuntime = true
@@ -1035,11 +999,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// A whole number wider than a double can keep is held as digits, and
-		// turning it inside out is a digit thing, so the answer is given back
-		// inside the width it is held in. A plus sign in front of it changes
-		// nothing in Go but makes JavaScript try to read the digits it keeps as
-		// a plain number, which is a fault where the digits are wider than one.
+		// an int wider than a double is held as digits, and flipping it is a digit
+		// thing, so the answer comes back inside the width it lives in. a plus sign in
+		// front does nothing in go, but in js it tries to read those digits as a plain
+		// number, and that blows up once they're wider than one
 		if x.Op == token.XOR && isWideIntType(e.analyzedType(x)) && !e.isSmallConstant(x) {
 			basic := e.analyzedType(x).Underlying().(*gotypes.Basic)
 			e.needsRuntime = true
@@ -1153,14 +1116,13 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				return nil
 			}
 
-			// The address of an element keeps that element, and the index it was
-			// written with is read where the address is taken, because that is
-			// where Go reads it. A program that takes the address of one element
-			// and moves on to another one still holds the first, so a closure
-			// that read the index again would point at the wrong element.
+			// the address of an element keeps that element, and the index is read where
+			// the address is taken, because that's where go reads it. take the address of
+			// one element, move on to another, and you still hold the first. a closure
+			// that re-read the index later would point at the wrong one.
 			if index, ok := x.X.(*ast.IndexExpr); ok && !e.isChannelExpr(index.X) {
 				if e.directElements[x] {
-					// the element is the struct, and it is the pointer to itself
+					// the element is the struct, and it's the pointer to itself
 					e.write("go2jsIndex(")
 
 					if err := e.emitExpr(index.X); err != nil {
@@ -1196,10 +1158,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				return nil
 			}
 
-			// A pointer to the same variable is the same address every time, so
-			// it is kept in a variable of its own and handed out again rather
-			// than built afresh, which is what lets two pointers to one variable
-			// compare equal and lets a copy of a pointer stay the same pointer.
+			// a pointer to the same variable is the same address every time. so it gets
+			// kept in a variable and handed out again instead of rebuilt, which is what
+			// makes two pointers to one variable compare equal and a copy of a pointer
+			// stay the same pointer
 			if target, ok := e.addressTargetOf(x.X); ok {
 				if binding := e.addressBinding(target); binding != "" {
 					e.write("(")
@@ -1306,16 +1268,15 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// What the call has to be written as comes from what the target turned
-		// out to be: a function of this package is a generator the call steps, a
-		// name whose shape is not settled is one the runtime runs, and anything
-		// else is called where it stands. The same question is answered by the
-		// opening and the closing of the call, so it is answered once here.
+		// how the call gets written depends on what the target turned out to be: a
+		// func in this package is a generator the call steps through, a name whose
+		// shape isn't settled is something the runtime runs, and anything else is just
+		// called where it stands. the opening and the closing of the call both need
+		// the answer, so it's worked out once here
 		callForm := e.callFormFor(x.Fun)
 
-		// A frame is written under the place a call was made from, which is the
-		// call itself rather than the statement it stands in, so the line of the
-		// call is the one the place belongs to.
+		// a frame is written under the place the call was made from. that's the call
+		// itself, not the statement around it, so the line is the call's line
 		e.markSourceLine(x)
 
 		if name, ok := formatFuncName(x); ok && name != "" {
@@ -1368,8 +1329,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 
 		if selector, ok := x.Fun.(*ast.SelectorExpr); ok {
-			// A helper that waits is written as a delegation, which is closed
-			// in parentheses so that it can stand wherever a value is expected.
+			// a helper that waits is written as a delegation, wrapped in parens so it can
+			// stand anywhere a value can
 			delegated := false
 
 			if handled, err := e.emitFileCall(x, selector); handled {
@@ -1409,8 +1370,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 			if pkg, ok := selector.X.(*ast.Ident); ok {
 				if name, ok := e.stdlibFuncNameForIdent(pkg, selector.Sel.Name); ok {
-					// A helper that waits is a delegation, which is what lets a
-					// sleep hand the turn to another goroutine.
+					// a helper that waits is a delegation. that's what lets a sleep hand the turn
+					// to another goroutine
 					if runtimeGeneratorHelpers[name] {
 						e.needsRuntime = true
 						e.write("(yield* ")
@@ -1427,8 +1388,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 							e.write(", ")
 						}
 
-						// Go spreads a multi-value call used as the sole
-						// argument into the variadic parameter list.
+						// go spreads a multi-value call used as the only argument into the variadic
+						// parameter list
 						spread := len(x.Args) == 1 && e.isVariadicCall(x) && e.isMultiValueCall(arg)
 
 						boxed := false
@@ -1501,10 +1462,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 					return err
 				}
 
-				// A method the file being written declares was written as a
-				// generator, so the call hands the turn to it. A method that
-				// came in with an import is a helper in the runtime, which runs
-				// where it stands.
+				// a method declared in the file being written was written as a generator, so
+				// the call hands the turn to it. a method that came in with an import is a
+				// runtime helper and just runs where it stands
 				programMethod := false
 				plainMethod := false
 				if selection := e.selectionOf(selector); selection != nil && e.programFunction(selection.Obj()) {
@@ -1515,7 +1475,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 						e.write("(yield* ")
 					}
 				} else if selection := e.selectionOf(selector); selection != nil && e.waitingStub(selection.Obj()) {
-					// a method of a bound library that waits for a promise is a generator in its shim
+					// a method of a bound library that waits on a promise is a generator in its
+					// shim
 					programMethod = true
 					e.write("(yield* ")
 				} else if e.waitingRuntimeMethod(selector) {
@@ -1528,8 +1489,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 					return err
 				}
 
-				// A method the struct has by way of one it embeds is called on the
-				// embedded value itself, found by the fields it is reached through.
+				// a method the struct has through an embedded field is called on the embedded
+				// value itself, found by the fields it's reached through
 				for _, embedded := range e.embeddedPath(selector) {
 					e.write(".")
 					e.write(embedded)
@@ -1560,8 +1521,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 
 		if name, ok := e.builtinName(x); ok && (name == "go2jsLen" || name == "go2jsCap") && len(x.Args) == 1 {
-			// The length of a pointer to an array is the length of its type, even
-			// for a nil pointer, but the operand is still evaluated.
+			// the length of a pointer to an array is the length of its type, even when
+			// it's nil, but the operand still gets evaluated
 			if length, isArrayPointer := e.pointerToArrayLength(x.Args[0]); isArrayPointer {
 				e.write("(")
 
@@ -1575,9 +1536,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// A map made with make takes no arguments. The one named map whose
-		// methods live on a runtime object is a header, which is made as that
-		// object rather than as a plain map.
+		// make on a map takes no args. the one named map whose methods live on a
+		// runtime object is a header, so it gets made as that object and not a plain
+		// map
 		if name, ok := e.builtinName(x); ok && name == "go2jsMakeMap" {
 			full := ""
 			typeArgs := ""
@@ -1651,8 +1612,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				return nil
 			}
 
-			// A delete names the key of a map, so the key is written the way the
-			// map's key type is written, the same as a lookup and a store.
+			// delete names the key of a map, so the key is written the way the map's key
+			// type is written. same as a lookup or a store
 			if name == "go2jsMapDelete" && len(x.Args) == 2 {
 				e.write("(")
 
@@ -1692,8 +1653,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// A delegated call carries its arguments in a list rather than between
-		// parentheses, since the runtime is the one making the call.
+		// a delegated call carries its args in a list, not between parens, because
+		// the runtime is the one making the call
 		if callForm != callDelegate {
 			e.write("(")
 		}
@@ -1730,8 +1691,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				e.write(")")
 				continue
 			}
-			// Go forwards a multi-value call used as the sole argument of a
-			// call whose parameters match those results.
+			// go forwards a multi-value call used as the only arg of a call whose params
+			// match those results
 			if len(x.Args) == 1 && (e.spreadsMultiValueCall(x, arg) || e.builtinSpreadsMultiValueCall(x, arg)) {
 				if name, ok := e.builtinName(x); ok && (name == "go2jsBuiltinPrint" || name == "go2jsBuiltinPrintln" || name == "go2jsPrint" || name == "go2jsPrintln") {
 					e.needsRuntime = true
@@ -1829,9 +1790,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 				declaredType := ""
 
-				// A promoted method is looked up through the embedding proxy,
-				// not through the outer type's method table, which would call
-				// the promoted method with the wrong receiver.
+				// a promoted method is looked up through the embedding proxy, not the outer
+				// type's method table, which would call it with the wrong receiver
 				if operandType := e.analyzedType(x.X); operandType != nil && !e.isPromotedNamedStructMethod(x) {
 					declaredType = goTypeName(operandType)
 				}
@@ -1882,8 +1842,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				e.write(", ")
 				e.write(strconv.FormatBool(e.methodValueCopiesReceiver(signature)))
 
-				// A pointer method may be asked of a nil pointer, which carries no
-				// class of its own, so the class of the type is handed over.
+				// a pointer method can be asked of a nil pointer, which has no class of its
+				// own. so the type's class gets passed in
 				if t := e.analyzedType(x.X); t != nil {
 					if ptr, isPtr := gotypes.Unalias(t).(*gotypes.Pointer); isPtr {
 						t = ptr.Elem()
@@ -1983,10 +1943,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return nil
 		}
 
-		// Reading past the end of a slice or an array is a runtime fault in Go,
-		// while JavaScript would answer undefined or quietly grow the array.
-		// A target is left alone, because a check cannot stand where the
-		// assignment needs a plain reference.
+		// reading past the end of a slice or array is a runtime fault in go. js would
+		// say undefined or quietly grow the array. targets are left alone, a check
+		// can't stand where an assignment wants a plain reference
 		if !e.inTarget && e.isArrayOrSliceExpr(x.X) {
 			e.needsRuntime = true
 			e.write("go2jsIndex(")
@@ -2111,8 +2070,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return err
 		}
 
-		// A map type may be written under any name it has been given, so the
-		// type decides rather than the words used to spell it.
+		// a map type can have any name, so the type decides, not how it's spelled
 		if isMapType(e.analyzedType(x)) {
 			mapValue := e.mapLiteralValueType(x)
 			mapType := e.analyzedType(x)
@@ -2182,14 +2140,13 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 		elementType := e.compositeElementType(x)
 
-		// A literal written as [N]T is an array and one written as []T is a
-		// slice, and the two are told apart here by the length rather than by
-		// the brackets, which are the same for both. An array is a value of its
-		// own, so one built here is marked as such and a copy of it is a copy
-		// rather than a second name for the same elements.
-		// The type of the literal is asked of the analysis rather than read off
-		// the brackets, because an element of a composite literal may leave its
-		// own type out and take the type of the element it stands in.
+		// [N]T is an array and []T is a slice, and we tell them apart by length, not
+		// by the brackets (same for both, thanks). an array is a value, so one built
+		// here is marked as such and copying it makes a real copy, not a second name
+		// for the same elements.
+		// the literal's type comes from the analysis, not the brackets, because an
+		// element of a composite literal can leave its own type out and borrow the one
+		// it sits in
 		fixedArray := false
 
 		switch t := e.analyzedType(x); {
@@ -2203,18 +2160,16 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// An array literal that names no elements is the zero value of the
-		// array type, which is as many elements as the type says and every one
-		// of them at the zero value of the element type.
+		// an array literal with no elements is the zero value of the array type: as
+		// many elements as the type says, each at the zero value of the element type
 		if fixedArray && len(x.Elts) == 0 {
 			e.write(e.zeroValue(e.analyzedType(x)))
 			return nil
 		}
 
-		// An array written with fewer values than it holds is the whole of the
-		// array all the same, with the elements that were left out at their own
-		// zero values rather than a shorter array wearing the length it was
-		// written with.
+		// an array written with fewer values than it holds is still the whole array,
+		// with the missing ones at their zero values. not a shorter array pretending
+		// to have the length
 		arrayLength := 0
 
 		if fixedArray {
@@ -2236,9 +2191,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			}
 		}
 
-		// A slice of a type of its own says what it holds when it is asked, the
-		// same way a map literal is marked with the type it was written as, so
-		// that a printed slice is written out with the type Go gives it.
+		// a slice of a named type says what it holds when asked, same as a map
+		// literal is marked with the type it was written as, so printing gives the
+		// type go gives it
 		sliceTypeName := ""
 
 		if !fixedArray {
@@ -2287,11 +2242,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				previous := e.expectedElementType
 				e.expectedElementType = elementType
 
-				// An element of a slice or an array is a value of the element
-				// type, so one that is a struct is a copy of that struct rather
-				// than the struct itself. Two elements written from the same one
-				// are then two structs, which is what a slice of records built
-				// from a template depends on.
+				// an element of a slice or array is a value of the element type, so a struct
+				// there is a copy, not the struct itself. two elements written from the same
+				// one are two structs, which is what a slice of records built from a template
+				// needs
 				if err := e.emitStructFieldValue(elt, elementType); err != nil {
 					e.expectedElementType = previous
 					return err
@@ -2338,9 +2292,9 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 
 	case *ast.FuncLit:
-		// A Go function is a generator: calling it delegates with yield*, which
-		// is what lets it wait on a channel without taking its caller down with
-		// it, and lets the caller wait on it in turn.
+		// a go function is a generator. calling it delegates with yield*, which is
+		// how it can wait on a channel without taking its caller down with it, and how
+		// the caller can wait on it in turn
 		e.write("function*(")
 
 		if x.Type.Params != nil {
@@ -2387,9 +2341,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 	return nil
 }
 
-// emitFuncLiteralBody writes the body of an anonymous function, which brings
-// results and named results of its own rather than borrowing the ones of the
-// function around it.
+// writes the body of an anonymous func. it brings its own results and named
+// results instead of borrowing the ones from the func around it
 func (e *emitter) emitFuncLiteralBody(literal *ast.FuncLit) error {
 	previousNamed := e.namedResultsBody
 	previousSignature := e.currentSignature
@@ -2422,9 +2375,8 @@ func (e *emitter) packageTypeConstructor(named *gotypes.Named) string {
 	return packageTypeConstructorFor(named.Obj().Pkg().Name(), named.Obj().Name())
 }
 
-// typeOfExpression is the type the analysis gives an expression, or nothing at
-// all where it gives none, which is what a question about the expression cannot
-// be answered from.
+// the type the analysis gives an expression, or nothing when it has none,
+// which is what you can't answer questions from
 func (e *emitter) typeOfExpression(expr ast.Expr) gotypes.Type {
 	if e.analysis == nil || expr == nil {
 		return nil
@@ -2438,11 +2390,10 @@ func (e *emitter) typeOfExpression(expr ast.Expr) gotypes.Type {
 	return info.Type
 }
 
-// isClassBackedPointer reports whether a pointer is to a type of Go that the
-// program does not declare, which the runtime answers with a class of its own
-// where the class is the value rather than a holder standing around it. Such a
-// pointer is the value itself, so there is nothing behind it to take out from
-// under it, and a copy of the pointer is a copy of the value for the same reason.
+// is this a pointer to a go type the program doesn't declare? the runtime
+// answers those with a class of its own, where the class is the value and not
+// a holder around it. so the pointer is the value itself, nothing to take out
+// from under it, and copying the pointer copies the value
 func (e *emitter) isClassBackedPointer(t gotypes.Type) bool {
 	if t == nil {
 		return false
@@ -2461,9 +2412,9 @@ func (e *emitter) isClassBackedPointer(t gotypes.Type) bool {
 	return e.packageTypeConstructor(named) != ""
 }
 
-// packageTypeConstructorFor writes the expression a value of a type the program
-// does not declare is built from, so a literal of that type builds a value the
-// rest of the runtime recognises rather than a class that is never emitted.
+// writes the expression a value of an undeclared type gets built from, so a
+// literal of that type builds something the rest of the runtime recognises and
+// not a class that never gets emitted
 func packageTypeConstructorFor(pkg, name string) string {
 	key := pkg + "." + name
 

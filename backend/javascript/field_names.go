@@ -7,13 +7,12 @@ import (
 	gotypes "github.com/zenobiatranoss/GonvertJS/types"
 )
 
-// go2jsFieldName is the JavaScript property name of a Go struct field. Most
-// field names are usable as they are. A class cannot declare a field called
-// constructor, __proto__ is an accessor on Object.prototype rather than a plain
-// own property, and a field called toString, valueOf or hasOwnProperty hides a
-// method the runtime may call on any instance. Those names are given a suffix
-// that no Go identifier can contain. The Go name is kept in type information
-// and in the reflect descriptors.
+// the js property name for a go struct field. most names are fine as is. a class
+// can't declare a field called constructor, __proto__ is an accessor on
+// Object.prototype and not a plain own property, and a field named toString,
+// valueOf or hasOwnProperty hides a method the runtime might call on any
+// instance. those get a suffix no go identifier can contain. the real go name
+// lives on in the type info and the reflect descriptors
 func go2jsFieldName(name string) string {
 	switch name {
 	case "constructor", "__proto__", "toString", "valueOf", "hasOwnProperty":
@@ -23,11 +22,10 @@ func go2jsFieldName(name string) string {
 	}
 }
 
-// renameReservedFields rewrites the fields whose names are reserved by
-// JavaScript and every reference to them in this file. The names come from type
-// information rather than from the spelling of the selector, so a method or a
-// local variable that happens to be called constructor is left alone. Running
-// the pass twice is harmless: a renamed field is no longer reserved.
+// renames fields with js-reserved names, plus every reference to them in this
+// file. names come from type info, not from how the selector is spelled, so a
+// method or local called constructor is left alone. running it twice is fine,
+// a renamed field isn't reserved anymore
 func renameReservedFields(file *ast.File, analysis *gotypes.Result) {
 	if file == nil || analysis == nil {
 		return
