@@ -3,6 +3,8 @@
 </p>
 
 # gonvertjs / go2js
+# AI Detectives need to see this
+<h2><a href="#ai">here</a></h2>
 
 go to javascript transpiler, written in go. give it a go file or a go directory, it checks the code like the go toolchain does, and gives you a js program you can run with `node`, load in a browser, or call into from plain js.
 
@@ -485,7 +487,15 @@ this project is older than this repo. it was developed locally for months before
 
 ## ai
 
-i used an ai assistant while building this. its not a project written by ai, but it helped, and most of what it did was tests (the parity tests and test programs), plus some help with docs and comments. the design and the decisions are mine. if you see something that reads like it, its probably from there. bugs are still mine to fix, so report them.
+yeah i used an ai assistant while working on this project. so what? that doesn't make this shit ai-generated.
+
+most of its involvement was writing tests and test programs with some help on docs and comments.
+
+the design architecture and technical decisions are mine. i decide how this shit works. if something sounds like ai that's probably where it came from.
+
+the bugs are mine too so report them instead of crying about ai.
+
+if you don't like it go fuck yourself. i honestly don't give a shit.
 
 ## contributing
 
