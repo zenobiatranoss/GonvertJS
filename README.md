@@ -4,7 +4,7 @@
 
 # gonvertjs / go2js
 # AI Detectives need to see this
-<h2><a href="#ai">AI</a></h2>
+<h2><a href="#ai">here</a></h2>
 
 go to javascript transpiler, written in go. give it a go file or a go directory, it checks the code like the go toolchain does, and gives you a js program you can run with `node`, load in a browser, or call into from plain js.
 
