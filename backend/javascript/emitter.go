@@ -1646,6 +1646,18 @@ func (e *emitter) emitForHeader(stmt *ast.ForStmt) error {
 	e.write("; ")
 
 	if stmt.Post != nil {
+		if e.isPlainCounterLoop(stmt) {
+			// the name goes through the normal path, shadowed counters get
+			// renamed (i$4) and writing the raw go name loops forever
+			if err := e.emitExpr(stmt.Post.(*ast.IncDecStmt).X); err != nil {
+				return err
+			}
+
+			e.write("++")
+
+			return nil
+		}
+
 		if err := e.emitInlineStmt(stmt.Post); err != nil {
 			return err
 		}
