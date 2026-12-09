@@ -37,7 +37,7 @@ the small ones are mostly node startup (tens of ms) plus the runtime bundle, so 
 
 its the runtime, not parsing. stuff that shows up in every profile:
 
-- **pointers are proxies.** a go pointer to a variable or to a slice element is a js `Proxy` and every read goes through a trap. a pointer to a struct that is just the struct itself is fine, but `b := &bodies[i]` used to be a proxy, which made `nbody` 215x slower than go. now the compiler skips the proxy when it can see the element cant be replaced while `b` is in use (see below). anything it cant prove keeps the proxy.
+- **pointers are proxies.** a go pointer to a variable or to a slice element is a js `Proxy` and every read goes through a trap. that includes `&T{...}` and `&x` of a struct, a linked list node is a proxy around the struct and a loop over 300k of them takes about 800 ms (go: 17 ms). a pointer receiver sees the struct itself, but anything that stores or passes the address gets the proxy. `b := &bodies[i]` used to be one too, which made `nbody` 215x slower than go. now the compiler skips the proxy when it can see the element cant be replaced while `b` is in use (see below). anything it cant prove keeps the proxy.
 - **integers are checked.** `int`, `int64`, `uint64` and friends go through helpers like `go2jsWideAdd` so overflow stays exact. most of the time it stays in doubles and never touches `BigInt`, but its still a function call.
 - **goroutines are generators.** a goroutine yields everywhere it could wait. even a program with no goroutines pays for the generator around `main`.
 - **maps are `Map`s with go's ordering rules.** go randomizes iteration, so we collect and sort per range loop. costs something.
@@ -49,7 +49,15 @@ its the runtime, not parsing. stuff that shows up in every profile:
 - `go2jsIndexPtr` doesnt build a new slice description for every element of a plain array or typed array anymore. way less garbage in inner loops.
 - an element pointer's getter and setter are marked direct, so reading through it skips the generator check a computed pointer needs.
 
+- `for i := 0; i < n; i++` is a plain `++` when the counter starts at a small constant and the body never assigns it or takes its address.
+- a struct literal with no calls in it is built by assigning into the new object instead of through `Object.assign`.
+- nil checks and generator checks used to ask a pointer proxy for a property, which the proxy forwards to what it points at, and on down a chain of pointers. one `x == nil` on a list of n pointers cost n hops. that is why go's `peano` test took over 100 s, it takes about 2 s now (with `-stack`).
+
 none of that changes what a pointer, an index or an overflow means.
+
+## not done yet
+
+making `&T{...}` the struct itself would fix the linked list case (51 ms in a quick try) but it breaks 12 tests. an interface holding a pointer, `%v` of one, `reflect` and type switches all tell a pointer from a value by the proxy, so the pointer-ness has to live somewhere else first. thats the next big change here, and it needs care.
 
 ## what this doesnt say
 
