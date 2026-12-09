@@ -56,7 +56,7 @@ def run_one(path):
     os.makedirs(out_dir, exist_ok=True)
     expected = path[:-3] + ".out"
     try:
-        c = subprocess.run([GO2JS, "-module", "commonjs", "-o", out_dir + "/o.js", path],
+        c = subprocess.run([GO2JS, "-module", "commonjs", "-stack", "1000", "-o", out_dir + "/o.js", path],
                            capture_output=True, text=True, timeout=180)
         if c.returncode:
             return name, "COMPILE", (c.stderr or c.stdout)[:200].strip().replace("\n", " ")
