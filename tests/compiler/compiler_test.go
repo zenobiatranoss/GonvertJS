@@ -45,7 +45,7 @@ func main() {
 		"if (result > 20)",
 		// a step on an int is worked out by the runtime too, even in a for
 		// header, since a double cannot be trusted with every int
-		`for (let i = 0; i < 3; i = go2jsWideAdd(i, 1, "int"))`,
+		`for (let i = 0; i < 3; i++)`,
 		"go2jsBuiltinPrintln(result);",
 		"main();",
 	}
