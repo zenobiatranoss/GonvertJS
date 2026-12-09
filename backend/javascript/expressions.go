@@ -2757,7 +2757,17 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 		return false, nil
 	}
 
-	if constructor := e.packageTypeConstructor(named); constructor != "" {
+	// when every value is call free (nothing that could yield, no closure) a
+	// literal is built by assigning straight into the new object. the generic
+	// path goes through Object.assign with a throwaway object and that showed
+	// up as a fifth of a loop that does nothing but build small structs
+	direct := e.packageTypeConstructor(named) == "" &&
+		e.genericNamedTypeArgsExpression(named) == "" &&
+		structLiteralIsDirect(x, structType)
+
+	if direct {
+		e.write("(($o) => (")
+	} else if constructor := e.packageTypeConstructor(named); constructor != "" {
 		e.needsRuntime = true
 		e.write("Object.assign(")
 		e.write(constructor)
@@ -2794,12 +2804,19 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 
 			// JavaScript object keys may be reserved words, so the declared field
 			// name is written verbatim to match how field reads are emitted.
+			if direct {
+				e.write("$o.")
+			}
 			if ident, ok := kv.Key.(*ast.Ident); ok {
 				e.write(ident.Name)
 			} else if err := e.emitExpr(kv.Key); err != nil {
 				return true, err
 			}
-			e.write(": ")
+			if direct {
+				e.write(" = ")
+			} else {
+				e.write(": ")
+			}
 
 			fieldType := structFieldType(structType, kv.Key)
 			if isInterfaceTarget(fieldType) {
@@ -2827,8 +2844,15 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 
 		written++
 
+		if direct {
+			e.write("$o.")
+		}
 		e.write(go2jsFieldName(field.Name()))
-		e.write(": ")
+		if direct {
+			e.write(" = ")
+		} else {
+			e.write(": ")
+		}
 
 		fieldType := field.Type()
 		if isInterfaceTarget(fieldType) {
@@ -2840,8 +2864,66 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 		}
 	}
 
+	if direct {
+		if written > 0 {
+			e.write(", ")
+		}
+
+		e.write("$o))(new ")
+
+		if isAlias && alias.Obj() != nil {
+			e.write(e.typeReferenceObject(alias.Obj()))
+		} else {
+			e.write(e.typeReference(named))
+		}
+
+		e.write("())")
+
+		return true, nil
+	}
+
 	e.write("})")
 	return true, nil
+}
+
+// can the literal be built by assigning into the new object? only when no
+// value in it can yield or run a closure, because that would end up inside an
+// arrow function that is not a generator.
+func structLiteralIsDirect(lit *ast.CompositeLit, structType *gotypes.Struct) bool {
+	if len(lit.Elts) == 0 {
+		return false
+	}
+
+	for _, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			if _, isIdent := kv.Key.(*ast.Ident); !isIdent {
+				return false
+			}
+
+			elt = kv.Value
+		}
+
+		clean := true
+
+		ast.Inspect(elt, func(node ast.Node) bool {
+			switch n := node.(type) {
+			case *ast.CallExpr, *ast.FuncLit, *ast.CompositeLit, *ast.TypeAssertExpr:
+				clean = false
+			case *ast.UnaryExpr:
+				if n.Op == token.ARROW || n.Op == token.AND {
+					clean = false
+				}
+			}
+
+			return clean
+		})
+
+		if !clean {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (e *emitter) functionResultCount(fn *ast.FuncDecl) int {
