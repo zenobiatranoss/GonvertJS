@@ -292,6 +292,12 @@ function go2jsGenerator(value) {
 	// A generator answers to next, throw and return together. A struct of the
 	// program that has a method called next is not one, and running it as one
 	// would wait on a task that never was.
+	// a pointer proxy answers for whatever it points at, so asking one for next
+	// would ask the pointee, then the pointee's pointee, down a whole chain
+	if (value !== null && typeof value === "object" && go2jsPointerCells.has(value)) {
+		return false;
+	}
+
 	return value !== null && typeof value === "object" && typeof value.next === "function" && typeof value.throw === "function" && typeof value.return === "function";
 }`
 }

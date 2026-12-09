@@ -7814,6 +7814,12 @@ function go2jsEmbedProxy(target, embedded) {
 const go2jsPointerGet = Symbol("go2js.get");
 const go2jsPointerSet = Symbol("go2js.set");
 
+// every pointer made by go2jsPtr is a Proxy, and asking a Proxy for anything
+// runs its trap. reading and writing through a pointer is the hottest thing a
+// pointer does, so the cell behind each proxy is also kept here, where a
+// lookup by the proxy itself skips the trap entirely
+const go2jsPointerCells = new WeakMap();
+
 function go2jsPointerAccessor(ptr, accessor) {
 	return ptr !== null && ptr !== undefined && typeof ptr[accessor] === "function";
 }
@@ -7831,7 +7837,7 @@ function go2jsPtr(get, set, typeName, direct) {
 		pointer.__go2js_new_type = typeName;
 	}
 
-	return new Proxy(pointer, {
+	const proxy = new Proxy(pointer, {
 		get(target, property, receiver) {
 			if (property === go2jsPointerGet || property === go2jsPointerSet) {
 				return Reflect.get(target, property);
@@ -7871,6 +7877,10 @@ function go2jsPtr(get, set, typeName, direct) {
 			return value !== null && value !== undefined && property in Object(value);
 		}
 	});
+
+	go2jsPointerCells.set(proxy, pointer);
+
+	return proxy;
 }
 
 // Taking the address of a field through a pointer checks the pointer where the
@@ -7917,6 +7927,12 @@ function go2jsDeref(ptr) {
 	if (ptr === null || ptr === undefined) {
 		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 	}
+	const cell = go2jsPointerCells.get(ptr);
+
+	if (cell !== undefined) {
+		return cell[go2jsPointerGet]();
+	}
+
 	if (!go2jsPointerAccessor(ptr, go2jsPointerGet)) {
 		throw new TypeError("value is not a pointer");
 	}
@@ -8016,6 +8032,14 @@ function go2jsStorePtr(ptr, value) {
 	if (ptr === null || ptr === undefined) {
 		throw new TypeError(go2jsRuntimeErrorPrefix + "invalid memory address or nil pointer dereference");
 	}
+	const cell = go2jsPointerCells.get(ptr);
+
+	if (cell !== undefined) {
+		cell[go2jsPointerSet](value);
+
+		return;
+	}
+
 	if (!go2jsPointerAccessor(ptr, go2jsPointerSet)) {
 		if (go2jsStoreStructPtr(ptr, value)) {
 			return;
@@ -13275,6 +13299,14 @@ function go2jsNilInterface(value, typeName, shape, uncomparable) {
 function go2jsIsNil(value) {
 	if (value === null || value === undefined) {
 		return true;
+	}
+
+	// a pointer from go2jsPtr is never nil. asking it anything goes through its
+	// proxy and on to whatever it points at, which for a chain of pointers
+	// (a linked list, peano numbers) walks the entire chain for one nil check.
+	// it was also wrong: a pointer to a nil slice answered as if it were nil
+	if (go2jsPointerCells.has(value)) {
+		return false;
 	}
 
 	return value.__go2js_nil === true || value.__go2js_typed_nil === true;
