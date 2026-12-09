@@ -84,6 +84,16 @@ func (e *emitter) emitInterfaceFieldValue(expr ast.Expr, fieldType types.Type) e
 				}
 			}
 		}
+
+		// a struct or array stored in an interface is a copy, same as when it's
+		// assigned to a variable of that type. without this the interface kept
+		// the very same object and saw later changes to the original
+		if exprType != nil && !isInterfaceGoType(exprType) {
+			switch exprType.Underlying().(type) {
+			case *types.Struct, *types.Array:
+				return e.emitStructFieldValue(expr, exprType)
+			}
+		}
 	}
 
 	return e.emitExpr(expr)
