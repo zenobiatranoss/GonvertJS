@@ -480,6 +480,7 @@ var sourceBuiltStdlib = map[string]bool{
 	"container/ring":       true,
 	"encoding/ascii85":     true,
 	"encoding/asn1":        true,
+	"internal/saferio":     true,
 	"encoding/base32":      true,
 	"encoding/pem":         true,
 	"mime":                 true,

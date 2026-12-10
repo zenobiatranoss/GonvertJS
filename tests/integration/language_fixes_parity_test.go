@@ -121,3 +121,25 @@ func main() {
 }
 `)
 }
+
+func TestSizeofTypeParameter(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"unsafe"
+)
+
+func capFor[E any](n uint64) int {
+	var e E
+	if unsafe.Sizeof(e) == 0 {
+		return int(n)
+	}
+	return int(n)
+}
+
+func main() {
+	fmt.Println(capFor[int](5), capFor[string](7))
+}
+`)
+}
