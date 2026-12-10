@@ -1214,19 +1214,16 @@ function go2jsSyncMapDelete(store, key) {
 }
 
 function go2jsSyncMapSwap(store, key, value) {
-	const previous = store.entries.get(key);
+	const loaded = store.entries.has(key);
+	const previous = loaded ? store.entries.get(key) : null;
+
 	store.entries.set(key, value);
-	return previous;
+
+	return [previous, loaded];
 }
 
 function go2jsSyncMapCompareAndSwap(store, key, old, next) {
-	if (!store.entries.has(key)) {
-		if (old !== undefined && old !== null) {
-			return false;
-		}
-	}
-
-	if (store.entries.get(key) !== old) {
+	if (!store.entries.has(key) || !go2jsEqual(store.entries.get(key), old)) {
 		return false;
 	}
 
@@ -1234,9 +1231,25 @@ function go2jsSyncMapCompareAndSwap(store, key, old, next) {
 	return true;
 }
 
+function go2jsSyncMapCompareAndDelete(store, key, old) {
+	if (!store.entries.has(key) || !go2jsEqual(store.entries.get(key), old)) {
+		return false;
+	}
+
+	store.entries.delete(key);
+	return true;
+}
+
+function go2jsSyncMapClear(store) {
+	store.entries.clear();
+}
+
+// the walk stops when the callback answers false, which is what Range is for
 function go2jsSyncMapRange(store, fn) {
-	for (const [key, value] of store.entries) {
-		go2jsCallNow(fn, null, [key, value]);
+	for (const [key, value] of Array.from(store.entries)) {
+		if (go2jsCallNow(fn, null, [key, value]) === false) {
+			break;
+		}
 	}
 }
 

@@ -1324,12 +1324,110 @@ function go2jsBase64DecodedLen(encoding, n) {
 	return Math.floor(value / 4) * 3;
 }
 
-function go2jsBase64NewEncoder() {
-	return go2jsBase64StdEncoding();
+// base64.NewEncoder is an io.WriteCloser. whole groups of three bytes are
+// encoded and written as they arrive, up to two are held back until more come
+// or Close pads them out.
+function go2jsBase64NewEncoder(encoding, destination) {
+	let held = [];
+	let failure = null;
+
+	return {
+		Write: function* (chunk) {
+			if (failure !== null) {
+				return [0, failure];
+			}
+
+			const data = held.concat(Array.from(go2jsToArray(chunk), Number));
+			const whole = data.length - (data.length % 3);
+
+			held = data.slice(whole);
+
+			if (whole > 0) {
+				const text = go2jsBase64EncodeToString(encoding, data.slice(0, whole));
+				const result = yield* go2jsInterfaceCall(destination, "Write", go2jsStringToBytes(text));
+
+				if (result[1] !== null && result[1] !== undefined) {
+					failure = result[1];
+
+					return [0, failure];
+				}
+			}
+
+			return [go2jsToArray(chunk).length, null];
+		},
+		Close: function* () {
+			if (failure !== null) {
+				return failure;
+			}
+
+			if (held.length > 0) {
+				const text = go2jsBase64EncodeToString(encoding, held);
+
+				held = [];
+
+				const result = yield* go2jsInterfaceCall(destination, "Write", go2jsStringToBytes(text));
+
+				if (result[1] !== null && result[1] !== undefined) {
+					failure = result[1];
+				}
+			}
+
+			return failure;
+		}
+	};
 }
 
-function go2jsBase64NewDecoder() {
-	return go2jsBase64StdEncoding();
+// base64.NewDecoder is an io.Reader. the source is read to its end the first
+// time anything is asked of it and then handed out in the sizes asked for.
+function go2jsBase64NewDecoder(encoding, source) {
+	let decoded = null;
+	let position = 0;
+	let failure = null;
+
+	return {
+		Read: function* (buffer) {
+			if (decoded === null) {
+				const raw = [];
+
+				for (;;) {
+					const part = new Array(4096).fill(0);
+					const result = yield* go2jsInterfaceCall(source, "Read", part);
+					const count = Number(result[0]);
+
+					for (let index = 0; index < count; index++) {
+						raw.push(part[index]);
+					}
+
+					if (result[1] !== null && result[1] !== undefined) {
+						if (result[1] !== go2jsIOEOF() && !go2jsErrorsIs(result[1], go2jsIOEOF())) {
+							return [0, result[1]];
+						}
+
+						break;
+					}
+				}
+
+				const result = go2jsBase64DecodeBytes(encoding, raw);
+
+				decoded = result[0];
+				failure = result[1];
+			}
+
+			if (position >= decoded.length) {
+				return [0, failure !== null ? failure : go2jsIOEOF()];
+			}
+
+			const count = Math.min(buffer.length, decoded.length - position);
+
+			for (let index = 0; index < count; index++) {
+				buffer[index] = decoded[position + index];
+			}
+
+			position += count;
+
+			return [count, null];
+		}
+	};
 }
 
 // go2jsBase64EncodeInto is base64.Encoding.Encode: what was encoded is written

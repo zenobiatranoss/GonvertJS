@@ -548,6 +548,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			e.write(")")
 		} else if name := e.stubPackageName(x); name != "" {
 			e.write(name)
+		} else if e.namesPackageLevelFunc(x) {
+			// `code := code(n)`: the new local is renamed, but the call on the
+			// right still means the function, which has to keep its own name
+			e.write(javaScriptIdentifier(x.Name))
 		} else {
 			e.write(e.resolveName(x.Name))
 		}
@@ -3646,4 +3650,22 @@ func (e *emitter) stubPackageName(ident *ast.Ident) string {
 	}
 
 	return pkg.Imported().Name()
+}
+
+// is this identifier a use of a function the package declares at its top level?
+func (e *emitter) namesPackageLevelFunc(ident *ast.Ident) bool {
+	if e.analysis == nil || len(e.scopes) == 0 {
+		return false
+	}
+
+	function, ok := e.analysis.Uses[ident].(*gotypes.Func)
+
+	if !ok || function.Pkg() == nil || function.Pkg() != e.analysis.Package {
+		return false
+	}
+
+	// methods have a receiver and live on their type, only plain functions
+	signature, ok := function.Type().(*gotypes.Signature)
+
+	return ok && signature.Recv() == nil && function.Parent() == function.Pkg().Scope()
 }

@@ -561,7 +561,7 @@ func (e *emitter) emitScalarNamedMethodCall(call *ast.CallExpr, selector *ast.Se
 		e.write("(yield* ")
 	}
 
-	e.write(scalarNamedMethodName(typeName, method.Name()))
+	e.write(e.qualifiedFunction(method.Pkg(), scalarNamedMethodName(typeName, method.Name())))
 	e.write("(")
 
 	signature, _ := method.Type().(*gotypesstd.Signature)
@@ -598,7 +598,7 @@ func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.S
 				e.write("(yield* ")
 			}
 
-			e.write(scalarNamedMethodName(typeName, method))
+			e.write(e.qualifiedFunction(e.scalarNamedMethodObject(selector).Pkg(), scalarNamedMethodName(typeName, method)))
 			e.write("(")
 
 			if err := e.emitExpr(selector.X); err != nil {
@@ -664,7 +664,7 @@ func (e *emitter) emitScalarNamedPointerCall(call *ast.CallExpr, selector *ast.S
 		e.write("(yield* ")
 	}
 
-	e.write(scalarNamedMethodName(typeName, method))
+	e.write(e.qualifiedFunction(e.scalarNamedMethodObject(selector).Pkg(), scalarNamedMethodName(typeName, method)))
 	e.write("(cell")
 	e.write(e.genericSelectorArgList(selector))
 
@@ -733,7 +733,7 @@ func (e *emitter) emitScalarNamedMethodValue(selector *ast.SelectorExpr) (bool, 
 	// method asked of a value borrows its address, while a value method asked of
 	// a pointer reads the value the pointer holds.
 	e.write("((receiver) => function* (...args) { return yield* ")
-	e.write(scalarNamedMethodName(typeName, method.Name()))
+	e.write(e.qualifiedFunction(method.Pkg(), scalarNamedMethodName(typeName, method.Name())))
 	e.write("(receiver")
 
 	if args := e.genericSelectorArgList(selector); args != "" {
@@ -1652,7 +1652,7 @@ func (e *emitter) emitScalarNamedMethodExpr(selector *ast.SelectorExpr) (bool, e
 	}
 
 	e.write("function* (receiver, ...args) { return yield* ")
-	e.write(scalarNamedMethodName(typeName, method.Name()))
+	e.write(e.qualifiedFunction(method.Pkg(), scalarNamedMethodName(typeName, method.Name())))
 	e.write("(receiver")
 
 	if args := e.genericSelectorArgList(selector); args != "" {
