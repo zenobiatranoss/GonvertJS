@@ -137,6 +137,14 @@ func (e *emitter) emitUnsafeSize(call *ast.CallExpr, align bool) (bool, error) {
 		return false, nil
 	}
 
+	// a type parameter has no layout until it is instantiated and generics are
+	// erased here, so it gets one word. callers only use the answer to size a
+	// buffer (internal/saferio), where a word is a fine guess.
+	if _, generic := info.Type.(*gotypesstd.TypeParam); generic {
+		e.write("8")
+		return true, nil
+	}
+
 	size := unsafeSizes.Sizeof(info.Type)
 	if align {
 		size = int64(unsafeSizes.Alignof(info.Type))
