@@ -14,6 +14,8 @@ what still fails: unsafe/raw memory pointer identity (`cmp`, `slicecap`), syscal
 - **goroutines and channels are cooperative.** a program waiting on one just runs it instead of leaving it to another thread. concurrency is correct but the *timing* isnt the timing of the go program. dont rely on interleavings.
 - **exported calls run on the calling thread.** a function handed to js runs with the scheduler handling whatever it waits on. its not on its own goroutine, and a fault in it leaves the programs goroutines where they were.
 
+- **some stdlib packages are built from go's source and need a go.mod.** the ones listed in the changelog (`compress/*`, `mime`, `encoding/asn1` and friends) are compiled like a dependency, so a single file importing them is refused with a message saying so.
+
 ## where the tooling bends
 
 - **minify drops stack traces.** the line table that traces read isnt kept by `-minify`, so a minified program names no go places.
