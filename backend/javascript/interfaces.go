@@ -705,9 +705,9 @@ func (e *emitter) emitNamedMethodCall(expr ast.Expr, named *gotypes.Named, name 
 		// The methods of a named slice, map or array are written under a name of
 		// their own, apart from the ones of a named number or string.
 		if e.isNamedAggregateType(named.Obj().Name()) {
-			e.write(namedAggregateMethodName(namedMethodRegisteredName(named), name))
+			e.write(e.qualifiedFunction(local.Pkg(), namedAggregateMethodName(namedMethodRegisteredName(named), name)))
 		} else {
-			e.write(scalarNamedMethodName(namedMethodRegisteredName(named), name))
+			e.write(e.qualifiedFunction(local.Pkg(), scalarNamedMethodName(namedMethodRegisteredName(named), name)))
 		}
 
 		e.write("(")
@@ -1168,7 +1168,7 @@ func (e *emitter) declaresInSource(fn *gotypes.Func) bool {
 		}
 	}
 
-	return false
+	return methodOfCompiledPackage(fn)
 }
 
 // isEmptyInterfaceType reports whether a type is the interface with no methods,
