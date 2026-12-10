@@ -4,6 +4,12 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- stdlib packages with no shim are built from go's own source now, like a third-party module: `container/ring`, `encoding/base32`, `encoding/pem`, `encoding/ascii85`, `encoding/asn1`, `net/textproto`, `net/mail`, `mime`, `mime/quotedprintable`, `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/zlib`. they need a go.mod (compile the directory). a single file importing one says so instead of failing somewhere weird.
+- methods of named non-struct types (`type Level int`, named slices and maps) work across packages: they get exported and called with the package qualifier.
+- a local that shadows the function being called (`code := code(n)`) calls the function now.
+- a named slice/map/basic value stored in an interface field keeps its type (and its methods).
+- `base64.NewEncoder` and `NewDecoder` stream for real. known gap: a corrupt short stream says illegal base64 data where go says unexpected EOF.
+- `sync.Map`: `Swap`, `CompareAndDelete`, `CompareAndSwap` and `Clear` added, `Range` stops when the callback returns false.
 - speed: `b := &s[i]` on a slice or array of structs is the struct itself instead of a proxy when nothing in the rest of the block can replace the element or hand over the turn (`tests/integration/element_alias_parity_test.go` has the cases that must keep the proxy). `nbody` benchmark: 1936 ms to about 130 ms.
 - speed: `+`, `-` and `*` on `int`, `int64`, `uint`, `uint64` stay plain numbers while the answer is exact in a double (was 32 bits). edge cases are in `wide_int_fastpath_parity_test.go`.
 - differential fuzz harness (`tools/fuzzdiff`): runs seed go programs through `go run` and through go2js+node and compares output. seeds are in `tests/fuzz/testdata`.

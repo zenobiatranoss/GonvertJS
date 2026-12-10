@@ -761,7 +761,7 @@ func (p *project) isTranspilable(path string) bool {
 }
 
 func (p *project) dependencyDir(path string) (string, bool) {
-	if path == "" || !strings.Contains(path, ".") {
+	if path == "" || (!strings.Contains(path, ".") && !javascript.IsSourceBuiltStdlib(path)) {
 		return "", false
 	}
 
@@ -913,6 +913,19 @@ func exportedNames(pkg *Package, analysis *Analysis) []string {
 				if d.Recv == nil && d.Name != nil && ast.IsExported(d.Name.Name) && !seen[d.Name.Name] {
 					seen[d.Name.Name] = true
 					names = append(names, d.Name.Name)
+				}
+
+				// a method of a named number or string is a function of the
+				// package, and a package that uses the type calls it by name
+				if d.Recv != nil && d.Name != nil && analysis != nil && analysis.Types != nil {
+					if method, ok := analysis.Types.Defs[d.Name].(*types.Func); ok {
+						if signature, ok := method.Type().(*types.Signature); ok && signature.Recv() != nil {
+							if name, ok := javascript.ScalarMethodFunction(signature.Recv().Type(), d.Name.Name); ok && !seen[name] {
+								seen[name] = true
+								names = append(names, name)
+							}
+						}
+					}
 				}
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {

@@ -2263,7 +2263,7 @@ func (e *emitter) emitStmt(stmt ast.Stmt) error {
 					return err
 				}
 				e.write(", ")
-				if err := e.emitInterfaceValue(s.Rhs[0], e.valueKindTarget(s.Lhs[0])); err != nil {
+				if err := e.emitInterfaceValue(s.Rhs[0], e.assignmentStoreTarget(s.Lhs[0], s.Rhs[0])); err != nil {
 					return err
 				}
 				e.write(");")
@@ -2378,7 +2378,7 @@ func (e *emitter) emitStmt(stmt ast.Stmt) error {
 
 			e.write(", ")
 
-			if err := e.emitInterfaceValue(s.Rhs[0], e.valueKindTarget(s.Lhs[0])); err != nil {
+			if err := e.emitInterfaceValue(s.Rhs[0], e.assignmentStoreTarget(s.Lhs[0], s.Rhs[0])); err != nil {
 				return err
 			}
 
@@ -2428,7 +2428,13 @@ func (e *emitter) emitStmt(stmt ast.Stmt) error {
 				if ident, ok := s.Lhs[i].(*ast.Ident); ok {
 					target = e.variableType(ident)
 				} else {
-					target = e.valueKindTarget(s.Lhs[i])
+					var value ast.Expr
+
+					if len(s.Rhs) == len(s.Lhs) {
+						value = s.Rhs[i]
+					}
+
+					target = e.assignmentStoreTarget(s.Lhs[i], value)
 				}
 			}
 
@@ -5314,6 +5320,36 @@ func (e *emitter) interfaceStoreTarget(target ast.Expr) gotypesstd.Type {
 	if e.analysis != nil {
 		if t := e.analyzedType(target); t != nil && isEmptyInterfaceType(t) {
 			return t
+		}
+	}
+
+	return e.valueKindTarget(target)
+}
+
+// a named slice, map, array or number stored into a place that is an interface
+// with methods has to be wrapped like it would be going into a variable of that
+// type, or the interface call can't tell what it holds. anything else, pointers
+// and structs especially, is stored as it is: the runtime's own writers and
+// readers (a buffer given to exec, say) look for the raw value
+func (e *emitter) assignmentStoreTarget(target, value ast.Expr) gotypesstd.Type {
+	if e.analysis != nil {
+		t := e.analyzedType(target)
+
+		var v gotypesstd.Type
+
+		if value != nil {
+			v = e.analyzedType(value)
+		}
+
+		if t != nil && v != nil {
+			if iface, ok := t.Underlying().(*gotypesstd.Interface); ok && iface.NumMethods() > 0 {
+				if named, ok := gotypesstd.Unalias(v).(*gotypesstd.Named); ok {
+					switch named.Underlying().(type) {
+					case *gotypesstd.Slice, *gotypesstd.Map, *gotypesstd.Array, *gotypesstd.Basic:
+						return t
+					}
+				}
+			}
 		}
 	}
 

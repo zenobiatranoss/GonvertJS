@@ -154,6 +154,12 @@ func isStandardLibraryPath(path string) bool {
 		return false
 	}
 
+	// a package built from go's own source is treated like any other package
+	// of the program, not like one the runtime answers for
+	if sourceBuiltStdlib[path] {
+		return false
+	}
+
 	// "C" and "unsafe" are not in the list of packages with source, but they are
 	// the language's own.
 	return standardLibraryPaths[path] || path == "unsafe" || path == "C"
@@ -163,6 +169,14 @@ func (e *emitter) checkSupportedPackageSelector(selector *ast.SelectorExpr) erro
 	pkg, name, ok := e.packageSelectorName(selector)
 	if !ok {
 		return nil
+	}
+
+	// a package built from go's own source only exists when the program is
+	// compiled as a module. a single file has nowhere to build it into, and
+	// compiling it anyway would write calls to a package that isn't there
+	if path, resolved := e.packageImportPath(selector); resolved && sourceBuiltStdlib[path] && e.selfPackagePath == "" {
+		return e.unsupportedStdlibError(e.positionOf(selector),
+			"package %q is not available in the JavaScript standard library for a single file: it is built from go's source, which needs a module; run go mod init in the directory and compile the directory", path)
 	}
 
 	// Local and third-party packages are not part of the standard library
@@ -452,4 +466,30 @@ func isStdlibPkgAlias(name string) bool {
 	}
 
 	return false
+}
+
+// standard library packages the runtime has no shim for but that are plain go,
+// so they're compiled from go's own source the way a library from the module
+// cache is. only packages checked to build and to match go run are listed,
+// anything else is still a compile error saying it isn't there.
+var sourceBuiltStdlib = map[string]bool{
+	"compress/bzip2":       true,
+	"compress/flate":       true,
+	"compress/gzip":        true,
+	"compress/zlib":        true,
+	"container/ring":       true,
+	"encoding/ascii85":     true,
+	"encoding/asn1":        true,
+	"encoding/base32":      true,
+	"encoding/pem":         true,
+	"mime":                 true,
+	"mime/quotedprintable": true,
+	"net/mail":             true,
+	"net/textproto":        true,
+}
+
+// IsSourceBuiltStdlib says whether a standard library package is compiled from
+// its source instead of being answered by the runtime.
+func IsSourceBuiltStdlib(path string) bool {
+	return sourceBuiltStdlib[path]
 }
