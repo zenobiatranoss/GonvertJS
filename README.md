@@ -2,7 +2,8 @@
   <img src="go2jslog.png" alt="go2js" width="220">
 </p>
 
-# gonvertjs / go2js
+# GonvertJS / Go2JS
+Licensed under the [MIT License](https://opensource.org/license/mit) and the [HCL License](LICENSE).
 # AI Detectives need to see this
 <h2><a href="#ai">here</a></h2>
 
