@@ -158,7 +158,15 @@ function* go2jsInterfaceCall(value, method, ...args) {
 		// A method reached through the table takes its receiver as the first
 		// argument. A pointer method wants the pointer, while a value method
 		// reached through one reads the value it points at.
-		if (binding !== null) {
+		// types are named without their package here, so a shim object (a
+		// bufio.Writer) can share a name with a type a package compiled from
+		// source (a Writer of its own). what a shim object carries as its own
+		// method is the one that belongs to it.
+		const ownMethod = binding !== null && target !== null && typeof target === "object" &&
+			target.__go2js_pointer !== true && Object.prototype.hasOwnProperty.call(target, method) &&
+			typeof target[method] === "function";
+
+		if (binding !== null && !ownMethod) {
 			let receiver = target;
 
 			if (!binding.pointer && receiver.__go2js_pointer === true) {

@@ -33,6 +33,7 @@ type project struct {
 	packages       map[string]*projectPackage
 	active         map[string]bool
 	dependencyDirs map[string]string
+	overlayRoot    string
 	nativeDeps     map[string]string
 	importer       *projectImporter
 	needsRuntime   bool
@@ -776,7 +777,10 @@ func (p *project) dependencyDir(path string) (string, bool) {
 		return dir, dir != ""
 	}
 
-	dir := p.lookupDependencyDir(path)
+	dir, overlaid := p.overlayDir(path)
+	if !overlaid {
+		dir = p.lookupDependencyDir(path)
+	}
 	p.dependencyDirs[path] = dir
 
 	return dir, dir != ""

@@ -249,6 +249,186 @@ func main() {
 	fmt.Println(h.Get("x-multi"), h.Values("X-Multi"))
 }
 `},
+	{"compress/lzw", `package main
+
+import (
+	"bytes"
+	"compress/lzw"
+	"fmt"
+	"io"
+)
+
+func main() {
+	var b bytes.Buffer
+	w := lzw.NewWriter(&b, lzw.LSB, 8)
+	w.Write([]byte("TOBEORNOTTOBEORTOBEORNOT"))
+	w.Close()
+	fmt.Println(b.Bytes())
+	out, err := io.ReadAll(lzw.NewReader(&b, lzw.LSB, 8))
+	fmt.Println(string(out), err)
+}
+`},
+	{"encoding/xml", `package main
+
+import (
+	"encoding/xml"
+	"fmt"
+)
+
+type Addr struct {
+	City string ` + "`" + `xml:"city"` + "`" + `
+	Zip  string ` + "`" + `xml:"zip,attr"` + "`" + `
+}
+
+type Person struct {
+	XMLName xml.Name ` + "`" + `xml:"person"` + "`" + `
+	Name    string   ` + "`" + `xml:"name"` + "`" + `
+	Age     int      ` + "`" + `xml:"age,omitempty"` + "`" + `
+	Addr    Addr     ` + "`" + `xml:"addr"` + "`" + `
+	Tags    []string ` + "`" + `xml:"tags>tag"` + "`" + `
+}
+
+func main() {
+	p := Person{Name: "Ann <A&B>", Age: 30, Addr: Addr{"Paris", "75"}, Tags: []string{"a", "b"}}
+	out, err := xml.MarshalIndent(p, "", "  ")
+	fmt.Println(string(out), err)
+	var q Person
+	err = xml.Unmarshal(out, &q)
+	fmt.Println(q.Name, q.Age, q.Addr, q.Tags, err)
+	err = xml.Unmarshal([]byte("<person><name>x</nam"), &q)
+	fmt.Println(err)
+}
+`},
+	{"text/scanner", `package main
+
+import (
+	"fmt"
+	"strings"
+	"text/scanner"
+)
+
+func main() {
+	var s scanner.Scanner
+	s.Init(strings.NewReader("x := 3.14 + foo(\"bar\", 'c') // comment\nif a >= 10 { return }"))
+	s.Filename = "ex"
+	for tok := s.Scan(); tok != scanner.EOF; tok = s.Scan() {
+		fmt.Printf("%s: %s %q\n", s.Position, scanner.TokenString(tok), s.TokenText())
+	}
+}
+`},
+	{"go/token", `package main
+
+import (
+	"fmt"
+	"go/token"
+)
+
+func main() {
+	fs := token.NewFileSet()
+	f := fs.AddFile("a.go", -1, 100)
+	f.AddLine(10)
+	f.AddLine(30)
+	fmt.Println(fs.Position(f.Pos(35)), token.ADD, token.Lookup("func"), token.IsKeyword("go"), token.LAND.Precedence())
+}
+`},
+	{"go/scanner", `package main
+
+import (
+	"fmt"
+	"go/scanner"
+	"go/token"
+)
+
+func main() {
+	src := []byte("x := foo(1, \"a\") + 2.5 // hi\n")
+	var s scanner.Scanner
+	fs := token.NewFileSet()
+	f := fs.AddFile("", fs.Base(), len(src))
+	s.Init(f, src, nil, scanner.ScanComments)
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		fmt.Println(fs.Position(pos), tok, lit)
+	}
+}
+`},
+	{"archive/tar", `package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"fmt"
+	"io"
+)
+
+func main() {
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	for _, f := range []struct{ n, c string }{{"a.txt", "hello"}, {"dir/b.txt", "world!!"}} {
+		tw.WriteHeader(&tar.Header{Name: f.n, Mode: 0o600, Size: int64(len(f.c))})
+		tw.Write([]byte(f.c))
+	}
+	tw.Close()
+	fmt.Println(b.Len())
+	tr := tar.NewReader(&b)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		c, _ := io.ReadAll(tr)
+		fmt.Println(h.Name, h.Size, string(c))
+	}
+}
+`},
+	{"archive/zip", `package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"fmt"
+	"io"
+)
+
+func main() {
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	f, _ := zw.Create("a.txt")
+	f.Write([]byte("zip content zip content zip content"))
+	zw.Close()
+	zr, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	fmt.Println(err, len(zr.File))
+	rc, _ := zr.File[0].Open()
+	c, _ := io.ReadAll(rc)
+	fmt.Println(zr.File[0].Name, string(c))
+}
+`},
+	{"image/png", `package main
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+)
+
+func main() {
+	img := image.NewRGBA(image.Rect(0, 0, 4, 3))
+	for y := 0; y < 3; y++ {
+		for x := 0; x < 4; x++ {
+			img.Set(x, y, color.RGBA{uint8(x * 60), uint8(y * 90), 128, 255})
+		}
+	}
+	var b bytes.Buffer
+	fmt.Println(png.Encode(&b, img), b.Len())
+	got, err := png.Decode(&b)
+	fmt.Println(err, got.Bounds(), got.At(2, 1))
+	fmt.Println(color.GrayModel.Convert(color.RGBA{200, 100, 50, 255}))
+}
+`},
 }
 
 func TestSourceBuiltStdlibPackages(t *testing.T) {

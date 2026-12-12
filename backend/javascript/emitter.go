@@ -1672,7 +1672,29 @@ func (e *emitter) emitDeferredReturn(stmt *ast.ReturnStmt) error {
 	if len(stmt.Results) > 0 {
 		// All the values are worked out before any result is set, so that a
 		// return which swaps the results reads them as they were.
-		if len(stmt.Results) > 1 && len(stmt.Results) == len(names) {
+		if len(stmt.Results) == 1 && len(names) > 1 {
+			// return f() with f giving back every result at once: the call is
+			// a list of values and goes into all the named results together.
+			e.writeIndent()
+			e.write("[")
+
+			for i := range names {
+				if i > 0 {
+					e.write(", ")
+				}
+
+				e.write(e.resultJSName(i, names[i]))
+			}
+
+			e.write("] = ")
+
+			if err := e.emitExpr(stmt.Results[0]); err != nil {
+				return err
+			}
+
+			e.write(";")
+			e.newline()
+		} else if len(stmt.Results) > 1 && len(stmt.Results) == len(names) {
 			e.writeIndent()
 			e.write("[")
 
