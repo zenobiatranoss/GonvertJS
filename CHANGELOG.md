@@ -4,6 +4,12 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- more stdlib built from go's source (still needs a go.mod): `compress/lzw`, `encoding/xml`, `text/scanner`, `go/token`, `go/scanner`, `archive/tar`, `archive/zip`, `image`, `image/color`, `image/png`. `internal/godebug` is swapped for a tiny stand-in since the real one reads runtime state.
+- `bufio.Writer` kept binary bytes wrong (169 turned into two bytes), and `bufio.NewReader` turned any reader it didn't know into text. both fixed, and the reader pulls lazily now so a decoder isn't read past its chunk.
+- `return f()` into named results with a `defer` put the whole result list in the first result. fixed.
+- `sync.Map` couldn't find keys of a named type. fixed.
+- `1 << n` with n past the width gives 0 instead of a BigInt error.
+- `unicode.Is` takes tables a program built itself, `reflect.Value.Grow` exists, a shim object's own method wins over a compiled type with the same name.
 - stdlib packages with no shim are built from go's own source now, like a third-party module: `container/ring`, `encoding/base32`, `encoding/pem`, `encoding/ascii85`, `encoding/asn1`, `net/textproto`, `net/mail`, `mime`, `mime/quotedprintable`, `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/zlib`. they need a go.mod (compile the directory). a single file importing one says so instead of failing somewhere weird.
 - methods of named non-struct types (`type Level int`, named slices and maps) work across packages: they get exported and called with the package qualifier.
 - a local that shadows the function being called (`code := code(n)`) calls the function now.

@@ -1178,65 +1178,80 @@ function go2jsSyncMap() {
 	return { entries: new go2jsNativeMap() };
 }
 
+// keys are held by what go2jsMapKey makes of them, the way a go map holds its
+// keys, because a key that goes in as an interface value is a new object every
+// time it is written and would never be found again by its own identity.
 function go2jsSyncMapStore(store, key, value) {
-	store.entries.set(key, value);
+	store.entries.set(go2jsMapKey(key), [key, value]);
 }
 
 function go2jsSyncMapLoad(store, key) {
-	if (!store.entries.has(key)) {
+	const entry = store.entries.get(go2jsMapKey(key));
+
+	if (entry === undefined) {
 		return [null, false];
 	}
 
-	return [store.entries.get(key), true];
+	return [entry[1], true];
 }
 
 function go2jsSyncMapLoadOrStore(store, key, value) {
-	if (store.entries.has(key)) {
-		return [store.entries.get(key), true];
+	const entry = store.entries.get(go2jsMapKey(key));
+
+	if (entry !== undefined) {
+		return [entry[1], true];
 	}
 
-	store.entries.set(key, value);
+	store.entries.set(go2jsMapKey(key), [key, value]);
 	return [value, false];
 }
 
 function go2jsSyncMapLoadAndDelete(store, key) {
-	if (!store.entries.has(key)) {
+	const id = go2jsMapKey(key);
+	const entry = store.entries.get(id);
+
+	if (entry === undefined) {
 		return [null, false];
 	}
 
-	const value = store.entries.get(key);
-	store.entries.delete(key);
-	return [value, true];
+	store.entries.delete(id);
+	return [entry[1], true];
 }
 
 function go2jsSyncMapDelete(store, key) {
-	store.entries.delete(key);
+	store.entries.delete(go2jsMapKey(key));
 }
 
 function go2jsSyncMapSwap(store, key, value) {
-	const loaded = store.entries.has(key);
-	const previous = loaded ? store.entries.get(key) : null;
+	const id = go2jsMapKey(key);
+	const entry = store.entries.get(id);
 
-	store.entries.set(key, value);
+	store.entries.set(id, [key, value]);
 
-	return [previous, loaded];
+	return [entry === undefined ? null : entry[1], entry !== undefined];
 }
 
 function go2jsSyncMapCompareAndSwap(store, key, old, next) {
-	if (!store.entries.has(key) || !go2jsEqual(store.entries.get(key), old)) {
+	const id = go2jsMapKey(key);
+	const entry = store.entries.get(id);
+
+	if (entry === undefined || !go2jsEqual(entry[1], old)) {
 		return false;
 	}
 
-	store.entries.set(key, next);
+	store.entries.set(id, [entry[0], next]);
 	return true;
 }
 
 function go2jsSyncMapCompareAndDelete(store, key, old) {
-	if (!store.entries.has(key) || !go2jsEqual(store.entries.get(key), old)) {
+	const id = go2jsMapKey(key);
+	const entry = store.entries.get(id);
+
+	if (entry === undefined || !go2jsEqual(entry[1], old)) {
 		return false;
 	}
 
-	store.entries.delete(key);
+	store.entries.delete(id);
 	return true;
 }
 
@@ -1246,8 +1261,8 @@ function go2jsSyncMapClear(store) {
 
 // the walk stops when the callback answers false, which is what Range is for
 function go2jsSyncMapRange(store, fn) {
-	for (const [key, value] of Array.from(store.entries)) {
-		if (go2jsCallNow(fn, null, [key, value]) === false) {
+	for (const [, entry] of Array.from(store.entries)) {
+		if (go2jsCallNow(fn, null, [entry[0], entry[1]]) === false) {
 			break;
 		}
 	}
