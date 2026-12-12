@@ -9344,7 +9344,15 @@ function* go2jsInterfaceCall(value, method, ...args) {
 		// it works on as its first argument. A pointer method wants the pointer
 		// itself, while a value method reached through a pointer reads through
 		// it first.
-		if (binding !== null) {
+		// types are named without their package here, so a shim object (a
+		// bufio.Writer) can share a name with a type a package compiled from
+		// source (a Writer of its own). what a shim object carries as its own
+		// method is the one that belongs to it.
+		const ownMethod = binding !== null && target !== null && typeof target === "object" &&
+			target.__go2js_pointer !== true && Object.prototype.hasOwnProperty.call(target, method) &&
+			typeof target[method] === "function";
+
+		if (binding !== null && !ownMethod) {
 			let receiver = target;
 
 			if (!binding.pointer && receiver.__go2js_pointer === true) {
@@ -11809,6 +11817,22 @@ function go2jsShl(left, right, typeName) {
 		throw new go2jsNativeRangeError(go2jsRuntimeErrorPrefix + "negative shift amount");
 	}
 
+	// every bit of the operand is shifted out once the count reaches the width
+	// of its type, so the answer is zero however large the count is. text/scanner
+	// asks for 1<<ch with a rune that can be anything, and a count past what a
+	// BigInt can hold would otherwise be an error here and not a zero.
+	if (typeName !== undefined) {
+		const sized = /(\d+)$/.exec(String(typeName));
+		const width = sized ? Number(sized[1]) : (typeName === "byte" ? 8 : (typeName === "rune" ? 32 : 64));
+
+		if (count >= width) {
+			return go2jsShlWide(0, typeName);
+		}
+	} else if (count >= 64) {
+		// no integer of go is wider than 64 bits
+		return 0;
+	}
+
 	// a shift that lands outside the range a double holds exactly is worked out
 	// as digits, since a double is already carrying more of them than it can
 	// keep by the time a shift of so many bits has been asked for. A number
@@ -12738,7 +12762,7 @@ function go2jsWriteOut(stream, text) {
 
 	stream.write(text);
 }
-function go2jsWriteDestination(destination, text) {
+function go2jsWriteDestination(destination, text, rawBytes) {
 	const target = go2jsUnwrap(destination);
 
 	if (target === null || target === undefined) {
@@ -12751,7 +12775,7 @@ function go2jsWriteDestination(destination, text) {
 	}
 
 	if (typeof target.Write === "function") {
-		const written = go2jsCallNow(target.Write, target, [go2jsStringToBytes(text)]);
+		const written = go2jsCallNow(target.Write, target, [rawBytes !== undefined ? rawBytes : go2jsStringToBytes(text)]);
 		return Array.isArray(written) ? written : [written, null];
 	}
 

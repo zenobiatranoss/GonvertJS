@@ -2344,7 +2344,40 @@ function go2jsReflectValueSetLen(receiver, length) {
 	const target = go2jsReflectUnwrap(receiver);
 
 	if (Array.isArray(target)) {
-		target.length = Math.trunc(Number(length));
+		const wanted = Math.trunc(Number(length));
+		const before = target.length;
+
+		target.length = wanted;
+
+		// growing the list leaves holes, and an element read out of one has to
+		// be the zero value of the element type, as it is in go.
+		if (wanted > before && receiver !== null && typeof receiver === "object" && receiver.t) {
+			const element = go2jsReflectElem(receiver.t);
+
+			for (let i = before; i < wanted; i++) {
+				target[i] = go2jsReflectUnwrap(go2jsReflectZeroOf(go2jsReflectValue(null, element)));
+			}
+		}
+	}
+}
+
+// go2jsReflectValueGrow makes room for n more elements. a list here grows by
+// itself, so there is nothing to reserve, but go panics for a negative count
+// and a value that is not a slice, and so does this.
+function go2jsReflectValueGrow(receiver, n) {
+	if (go2jsReflectKind(receiver) !== "slice") {
+		go2jsPanic("reflect: call of reflect.Value.Grow on " + go2jsReflectKind(receiver) + " Value");
+	}
+
+	if (Number(n) < 0) {
+		go2jsPanic("reflect.Value.Grow: negative len");
+	}
+
+	// a nil slice has no list to add to yet, so it gets an empty one of its type.
+	const current = go2jsReflectRead(receiver);
+
+	if ((current === null || current === undefined) && receiver.t) {
+		go2jsReflectValueSet(receiver, go2jsReflectMakeSlice(receiver.t, 0, Math.trunc(Number(n))));
 	}
 }
 
@@ -3483,6 +3516,7 @@ const go2jsReflectValueMethods = {
 	Call: go2jsReflectValueCall,
 	Bytes: go2jsReflectValueBytes,
 	SetLen: go2jsReflectValueSetLen,
+	Grow: go2jsReflectValueGrow,
 	MapIndex: go2jsReflectValueMapIndex,
 	MapKeys: go2jsReflectValueMapKeys,
 	MapRange: go2jsReflectValueMapRange,

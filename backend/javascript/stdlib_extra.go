@@ -187,8 +187,72 @@ function go2jsBufioNewReaderSize(source, size) {
 	return go2jsBufioNewReader(source, wanted > 0 ? wanted : 4096);
 }
 
+// go2jsBufioRawPuller gives back a function that reads one more chunk from a
+// reader that only knows how to Read (a section of a file, a reader the program
+// wrote) and appends it, as the bytes it came as, to the list it is given. it
+// answers false once there is nothing more. reading in chunks, when the reader
+// is asked for something, matters: a decoder that reads a stream of chunks
+// through a buffer must not have the rest of the stream pulled out from under it.
+// null says this is not such a reader.
+function go2jsBufioRawPuller(source, size) {
+	const inner = go2jsUnwrap(source);
+
+	if (inner === null || inner === undefined || typeof inner !== "object") {
+		return null;
+	}
+
+	if (typeof inner.__go2js_text === "string" || inner.__go2js_bytes || typeof inner.__go2js_readAll === "function") {
+		return null;
+	}
+
+	if (typeof inner.String === "function" && inner.data !== undefined) {
+		return null;
+	}
+
+	if (typeof inner.Read !== "function") {
+		return null;
+	}
+
+	let done = false;
+
+	return function (into) {
+		while (!done) {
+			const chunk = new Array(size).fill(0);
+			const result = go2jsCallMethod(inner, "Read", chunk);
+			const read = Array.isArray(result) ? Number(result[0]) : Number(result);
+			const failure = Array.isArray(result) ? result[1] : null;
+
+			for (let i = 0; i < read; i++) {
+				into.push(chunk[i]);
+			}
+
+			if ((failure !== null && failure !== undefined) || (read <= 0 && !(failure === null || failure === undefined))) {
+				done = true;
+			}
+
+			if (read > 0) {
+				return true;
+			}
+
+			if (failure === null || failure === undefined) {
+				// a read of nothing and no error: ask again would never end for a
+				// reader that is broken, so it is taken as the end.
+				done = true;
+			}
+		}
+
+		return false;
+	};
+}
+
 function go2jsBufioNewReader(source, size) {
-	let bytes = go2jsStringToBytes(go2jsBufioText(source));
+	let bytes = [];
+	let pull = go2jsBufioRawPuller(source, Math.max(16, Math.trunc(Number(size)) || 4096));
+
+	if (pull === null) {
+		bytes = go2jsStringToBytes(go2jsBufioText(source));
+	}
+
 	let bufferSize = Math.trunc(Number(size));
 
 	if (!(bufferSize > 0)) {
@@ -204,7 +268,15 @@ function go2jsBufioNewReader(source, size) {
 	let lastRuneSize = 0;
 
 	function fillBuffer() {
-		if (buffered > 0 || position >= bytes.length) {
+		if (buffered > 0) {
+			return;
+		}
+
+		if (position >= bytes.length && pull !== null && !pull(bytes)) {
+			pull = null;
+		}
+
+		if (position >= bytes.length) {
 			return;
 		}
 
@@ -212,6 +284,12 @@ function go2jsBufioNewReader(source, size) {
 	}
 
 	function loadAll() {
+		while (pull !== null) {
+			if (!pull(bytes)) {
+				pull = null;
+			}
+		}
+
 		buffered = bytes.length - position;
 	}
 
@@ -277,7 +355,8 @@ function go2jsBufioNewReader(source, size) {
 			return bufferSize;
 		},
 		Reset(target) {
-			bytes = go2jsStringToBytes(go2jsBufioText(target));
+			pull = go2jsBufioRawPuller(target, bufferSize);
+			bytes = pull === null ? go2jsStringToBytes(go2jsBufioText(target)) : [];
 			position = 0;
 			buffered = 0;
 			unreadByteAllowed = false;
@@ -467,33 +546,43 @@ function go2jsBufioNewWriter(destination) {
 
 function go2jsBufioNewWriterWithSize(destination, size) {
 	let target = go2jsUnwrap(destination);
-	let pending = "";
+	// what is held is a list of bytes. holding it as a string turned a byte
+	// like 169 into the two bytes of the rune it would be, which ruined
+	// anything binary (compress/lzw, archive writers) written through here.
+	let pending = [];
+
+	function hold(list) {
+		for (let i = 0; i < list.length; i++) {
+			pending.push(Number(list[i]) & 255);
+		}
+	}
 
 	function held() {
-		return go2jsStringToBytes(pending).length;
+		return pending.length;
 	}
 
 	return {
 		Write: function (chunk) {
-			pending += go2jsBytesToString(chunk);
-			return [go2jsToArray(chunk).length, null];
+			const list = go2jsToArray(chunk);
+			hold(list);
+			return [list.length, null];
 		},
 		WriteString: function (chunk) {
-			const text = go2jsStringify(chunk);
-			pending += text;
-			return [go2jsStringToBytes(text).length, null];
+			const list = go2jsStringToBytes(go2jsStringify(chunk));
+			hold(list);
+			return [list.length, null];
 		},
 		WriteRune: function (value) {
 			return this.WriteString(String.fromCodePoint(Number(value)));
 		},
 		WriteByte: function (value) {
-			pending += String.fromCharCode(Number(value) & 255);
+			pending.push(Number(value) & 255);
 
 			return null;
 		},
 		Reset: function (target) {
 			destination = go2jsUnwrap(target);
-			pending = "";
+			pending = [];
 
 			return null;
 		},
@@ -507,12 +596,19 @@ function go2jsBufioNewWriterWithSize(destination, size) {
 		// Flushing says whether what was held got out, which is the one thing
 		// about the writing that can go wrong.
 		Flush: function () {
-			if (pending === "") {
+			if (pending.length === 0) {
 				return null;
 			}
 
-			const written = go2jsWriteDestination(target, pending);
-			pending = "";
+			const bytes = pending;
+			pending = [];
+
+			let written;
+			if (target !== null && target !== undefined && typeof target.write === "function") {
+				written = go2jsWriteDestination(target, go2jsBytesToString(bytes));
+			} else {
+				written = go2jsWriteDestination(target, null, bytes);
+			}
 
 			return Array.isArray(written) ? written[1] : null;
 		},

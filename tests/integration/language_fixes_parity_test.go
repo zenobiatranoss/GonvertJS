@@ -143,3 +143,97 @@ func main() {
 }
 `)
 }
+
+func TestReturnCallIntoNamedResultsWithDefer(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type inner struct{}
+
+func (inner) Write(p []byte) (int, error) { return len(p), nil }
+
+type outer struct{ fw *inner }
+
+func (o *outer) Write(p []byte) (n int, err error) {
+	defer func() {}()
+	if o.fw == nil {
+		return 0, fmt.Errorf("none")
+	}
+	return o.fw.Write(p)
+}
+
+func main() {
+	o := &outer{fw: &inner{}}
+	fmt.Println(o.Write([]byte("abc")))
+	fmt.Println((&outer{}).Write(nil))
+}
+`)
+}
+
+func TestSyncMapNamedKeys(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+type Code uint16
+
+func main() {
+	var m sync.Map
+	m.Store(Code(8), "eight")
+	var k Code = 8
+	v, ok := m.Load(k)
+	fmt.Println(v, ok)
+	_, ok = m.Load(Code(9))
+	fmt.Println(ok)
+	m.Delete(k)
+	_, ok = m.Load(k)
+	fmt.Println(ok)
+}
+`)
+}
+
+func TestShiftByMoreThanTheWidth(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func main() {
+	var ch rune = -1
+	fmt.Println(uint64(1)<<uint(ch) == 0, uint32(1)<<uint(ch))
+	var n uint = 70
+	fmt.Println(uint64(1)<<n, int8(1)<<n)
+}
+`)
+}
+
+func TestBufioWritesBytesAndReadsReaders(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"io"
+)
+
+func main() {
+	var b bytes.Buffer
+	w := bufio.NewWriter(&b)
+	w.WriteByte(169)
+	w.Write([]byte{200, 1})
+	w.Flush()
+	fmt.Println(b.Bytes())
+
+	data := []byte("0123456789abcdefghij")
+	rs := io.NewSectionReader(bytes.NewReader(data), 4, 12)
+	r := bufio.NewReader(rs)
+	p := make([]byte, 5)
+	n, err := io.ReadFull(r, p)
+	fmt.Println(n, err, string(p))
+}
+`)
+}
