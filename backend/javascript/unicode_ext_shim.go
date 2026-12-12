@@ -316,7 +316,28 @@ function go2jsUnicodeIs(table, value) {
 	const ch = go2jsUnicodeRune(value);
 	const inner = go2jsUnwrap(table);
 
-	if (ch === "" || inner === null || inner === undefined || inner.expression === null || inner.expression === undefined) {
+	if (ch === "" || inner === null || inner === undefined) {
+		return false;
+	}
+
+	// a table the program built itself (encoding/xml and go/scanner do) is a
+	// list of ranges, not one of the tables the runtime knows by name.
+	if (inner.expression === undefined && (inner.R16 !== undefined || inner.R32 !== undefined)) {
+		const code = ch.codePointAt(0);
+		for (const list of [inner.R16, inner.R32]) {
+			for (const range of go2jsToArray(list === undefined || list === null ? [] : list)) {
+				const lo = Number(range.Lo);
+				const hi = Number(range.Hi);
+				const stride = Number(range.Stride) || 1;
+				if (code >= lo && code <= hi && (code - lo) % stride === 0) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	if (inner.expression === null || inner.expression === undefined) {
 		return false;
 	}
 
