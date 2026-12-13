@@ -2698,7 +2698,7 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 	alias, isAlias := declaredType.(*gotypes.Alias)
 	literalType := gotypes.Unalias(declaredType)
 
-	if pointer, isPointer := literalType.(*gotypes.Pointer); isPointer {
+	if pointer, isPointer := pointerCoreType(literalType); isPointer {
 		if _, isStruct := pointer.Elem().Underlying().(*gotypes.Struct); isStruct {
 			e.needsRuntime = true
 			e.write("go2jsNew(")
@@ -3668,4 +3668,31 @@ func (e *emitter) namesPackageLevelFunc(ident *ast.Ident) bool {
 	signature, ok := function.Type().(*gotypes.Signature)
 
 	return ok && signature.Recv() == nil && function.Parent() == function.Pkg().Scope()
+}
+
+// pointerCoreType finds the pointer behind a pointer type, a named pointer type
+// or a type parameter whose only choice is a pointer.
+func pointerCoreType(t gotypes.Type) (*gotypes.Pointer, bool) {
+	t = gotypes.Unalias(t)
+	if param, ok := t.(*gotypes.TypeParam); ok {
+		set := param.Underlying().(*gotypes.Interface)
+		var found *gotypes.Pointer
+		for i := 0; i < set.NumEmbeddeds(); i++ {
+			term := set.EmbeddedType(i)
+			if union, ok := term.(*gotypes.Union); ok {
+				if union.Len() != 1 {
+					return nil, false
+				}
+				term = union.Term(0).Type()
+			}
+			inner, ok := term.Underlying().(*gotypes.Pointer)
+			if !ok {
+				return nil, false
+			}
+			found = inner
+		}
+		return found, found != nil
+	}
+	pointer, ok := t.Underlying().(*gotypes.Pointer)
+	return pointer, ok
 }

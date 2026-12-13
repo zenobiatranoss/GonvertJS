@@ -4,6 +4,13 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- `go f(x)` and `go obj.m()` read their arguments and receiver when the statement runs, not when the goroutine gets scheduled.
+- `time.Tick` keeps ticking instead of firing once.
+- a user func named `copy` (or any builtin name) isn't taken for the builtin, `(<-ch)` works in a select case, a receiver can be called `this`, and `_ = func(){}` / `_ = i.m` are valid statements.
+- `ia[i] = int8(29)` into a `[]any` or `[N]any` keeps the int8.
+- `x.(T)`, `case T:` and boxing a value of type `T` work when `T` is a type parameter. blank `type _` declarations are skipped.
+- `[]PS{{f: 1}}` where `PS` is a named pointer type (or a type parameter with a pointer constraint) builds the struct.
+- a single file importing a source-built stdlib package compiles in a temp module instead of erroring.
 - more stdlib built from go's source (still needs a go.mod): `compress/lzw`, `encoding/xml`, `text/scanner`, `go/token`, `go/scanner`, `archive/tar`, `archive/zip`, `image`, `image/color`, `image/png`. `internal/godebug` is swapped for a tiny stand-in since the real one reads runtime state.
 - `bufio.Writer` kept binary bytes wrong (169 turned into two bytes), and `bufio.NewReader` turned any reader it didn't know into text. both fixed, and the reader pulls lazily now so a decoder isn't read past its chunk.
 - `return f()` into named results with a `defer` put the whole result list in the first result. fixed.

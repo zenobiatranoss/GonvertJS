@@ -111,6 +111,99 @@ function go2jsSliceArgs(value) {
 	return Array.from(value);
 }
 
+// go2jsTypeDesc is what a type argument that is not a plain basic type is
+// known by: the kind its zero value and conversion come from, the name an
+// assertion or a type switch compares against, the name %T prints, and the
+// methods it has to carry when it is an interface.
+function go2jsTypeDesc(kind, concrete, display, methods) {
+	return {
+		kind: kind,
+		concrete: concrete,
+		name: display,
+		methods: methods,
+		zero: () => go2jsZero(kind),
+		convert: (value) => go2jsConvert(kind, value)
+	};
+}
+
+// go2jsDescConcrete names a type argument the way a value of it is named when
+// it sits in an interface.
+function go2jsDescConcrete(desc) {
+	if (typeof desc === "string") {
+		return desc;
+	}
+
+	if (desc !== null && desc !== undefined) {
+		if (typeof desc.concrete === "string") {
+			return desc.concrete;
+		}
+
+		if (typeof desc.name === "string") {
+			return desc.name;
+		}
+	}
+
+	return "interface {}";
+}
+
+// go2jsBoxTyped puts a value whose type was a type parameter into an interface
+// the way a value of the real type would go in: a number of a sized or a named
+// type with its name, and everything that already carries its own type as it is.
+function go2jsBoxTyped(value, desc) {
+	if (value !== null && value !== undefined && value.__go2js_interface === true) {
+		return value;
+	}
+
+	if (typeof desc === "string") {
+		switch (desc) {
+		case "int":
+		case "uintptr":
+		case "bool":
+		case "string":
+		case "pointer":
+		case "interface":
+		case "slice":
+		case "map":
+		case "chan":
+		case "function":
+		case "array":
+		case "struct":
+			return value;
+		default:
+			return go2jsInterface(value, desc, desc);
+		}
+	}
+
+	if (desc !== null && typeof desc === "object" && typeof desc.kind === "string") {
+		switch (desc.kind) {
+		case "pointer":
+		case "interface":
+		case "slice":
+		case "map":
+		case "chan":
+		case "function":
+		case "array":
+		case "struct":
+			return value;
+		case "bool":
+		case "string":
+		case "int":
+		default:
+			if (desc.concrete === desc.kind && (desc.kind === "int" || desc.kind === "bool" || desc.kind === "string")) {
+				return value;
+			}
+
+			return go2jsInterface(value, desc.concrete, desc.name);
+		}
+	}
+
+	return value;
+}
+
+function go2jsDescMethods(desc) {
+	return desc !== null && typeof desc === "object" && Array.isArray(desc.methods) ? desc.methods : null;
+}
+
 function go2jsZero(type) {
 	if (type !== null && typeof type === "object" && typeof type.zero === "function") {
 		return type.zero()
