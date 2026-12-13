@@ -175,7 +175,7 @@ func (e *emitter) emitTypeSwitch(stmt *ast.TypeSwitchStmt) error {
 	first := 0
 
 	for _, clause := range clauses {
-		if err := e.emitTypeSwitchClause(clause, first); err != nil {
+		if err := e.emitTypeSwitchClause(clause, first, subject); err != nil {
 			return err
 		}
 
@@ -199,7 +199,7 @@ func (e *emitter) emitTypeSwitch(stmt *ast.TypeSwitchStmt) error {
 	return nil
 }
 
-func (e *emitter) emitTypeSwitchClause(clause *ast.CaseClause, first int) error {
+func (e *emitter) emitTypeSwitchClause(clause *ast.CaseClause, first int, subject string) error {
 	if clause == nil {
 		return fmt.Errorf("invalid type switch clause")
 	}
@@ -230,6 +230,16 @@ func (e *emitter) emitTypeSwitchClause(clause *ast.CaseClause, first int) error 
 	e.write("{")
 	e.newline()
 	e.indent++
+
+	// a clause whose variable is still an interface (default, or more than
+	// one type) sees the boxed value, not the bare one the switch unwrapped.
+	if e.analysis != nil {
+		if obj, ok := e.analysis.Implicits[clause]; ok && obj != nil && isInterfaceGoType(obj.Type()) {
+			e.writeIndent()
+			e.write(e.resolveName(obj.Name()) + " = " + subject + ";")
+			e.newline()
+		}
+	}
 
 	for _, stmt := range clause.Body {
 		if err := e.emitStmt(stmt); err != nil {
