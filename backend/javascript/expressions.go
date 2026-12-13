@@ -1736,7 +1736,8 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		}
 
 		if e.needsEmptyVariadicArgument(x) {
-			if len(x.Args) > 0 {
+			_, instance := e.genericInstance(x.Fun)
+			if len(x.Args) > 0 || instance {
 				e.write(", ")
 			}
 
@@ -1783,8 +1784,22 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			case gotypes.MethodVal:
 				e.write("go2jsMethodValue(")
 
-				if err := e.emitMethodValueOperand(x, signature); err != nil {
-					return err
+				boxedParam := false
+				if param, isParam := e.analyzedType(x.X).(*gotypes.TypeParam); isParam {
+					if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+						e.write("go2jsBoxTyped(")
+						if err := e.emitExpr(x.X); err != nil {
+							return err
+						}
+						e.write(", " + descriptor + ")")
+						boxedParam = true
+					}
+				}
+
+				if !boxedParam {
+					if err := e.emitMethodValueOperand(x, signature); err != nil {
+						return err
+					}
 				}
 				e.write(", ")
 				e.write(strconv.Quote(method.Name()))
