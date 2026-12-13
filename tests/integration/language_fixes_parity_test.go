@@ -342,3 +342,69 @@ func main() {
 }
 `)
 }
+
+func TestGenericInstanceAssertionsAndMethodCallsOnTypeParams(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type List[a any] interface{ Len() int }
+type Nil[a any] struct{}
+type Cons[a any] struct {
+	Head a
+	Tail List[a]
+}
+
+func (Nil[a]) Len() int    { return 0 }
+func (c Cons[a]) Len() int { return 1 + c.Tail.Len() }
+
+type Stringer interface{ String() string }
+type myint int
+
+func (i myint) String() string { return fmt.Sprint("n", int(i)) }
+
+func all[T Stringer](s []T) []string {
+	var out []string
+	for _, v := range s {
+		f := v.String
+		out = append(out, v.String(), f())
+	}
+	return out
+}
+
+type I interface{ foo() int }
+
+func (i myint) foo() int { return int(i) }
+
+func sw[T I](i I) {
+	switch x := i.(type) {
+	case T:
+		fmt.Println("T", x.foo())
+	default:
+		fmt.Println("other", x.foo())
+	}
+}
+
+type Number interface{ ~uint8 | ~int }
+
+func largest[T Number](xs []T) T {
+	var m T
+	for _, x := range xs {
+		if x > m {
+			m = x
+		}
+	}
+	return m
+}
+
+func main() {
+	var l List[bool] = Cons[bool]{true, Cons[bool]{false, Nil[bool]{}}}
+	c := l.(Cons[bool])
+	_, ok := c.Tail.(Nil[bool])
+	fmt.Println(c.Len(), ok)
+	fmt.Println(all([]myint{1, 2}))
+	sw[myint](myint(3))
+	fmt.Println(largest([]byte{1, 3, 2}))
+}
+`)
+}

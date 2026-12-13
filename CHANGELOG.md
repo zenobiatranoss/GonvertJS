@@ -4,6 +4,11 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- `x.(Cons[bool])` and `case Cons[int]:` match generic instances (they were compared by a name with the type arguments, which no value carries).
+- calling a method, or taking a method value, on a value of a type parameter (`v.String()` with `T Stringer` and `T = myint`) works for named numbers and strings.
+- the variable of a type switch clause that stays an interface (default, or several types) keeps the boxed value.
+- `f[myint](myint(6))` boxes the argument when the parameter is an interface.
+- `var m T` is 0 for `byte` and `rune` type arguments.
 - `go f(x)` and `go obj.m()` read their arguments and receiver when the statement runs, not when the goroutine gets scheduled.
 - `time.Tick` keeps ticking instead of firing once.
 - a user func named `copy` (or any builtin name) isn't taken for the builtin, `(<-ch)` works in a select case, a receiver can be called `this`, and `_ = func(){}` / `_ = i.m` are valid statements.
