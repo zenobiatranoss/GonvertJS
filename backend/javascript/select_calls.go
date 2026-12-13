@@ -378,7 +378,7 @@ func selectCommChannel(comm ast.Stmt) (ast.Expr, error) {
 }
 
 func selectRecvChannel(expr ast.Expr) (ast.Expr, error) {
-	unary, ok := expr.(*ast.UnaryExpr)
+	unary, ok := ast.Unparen(expr).(*ast.UnaryExpr)
 	if !ok || unary.Op != token.ARROW {
 		return nil, fmt.Errorf("select case is not a channel operation")
 	}

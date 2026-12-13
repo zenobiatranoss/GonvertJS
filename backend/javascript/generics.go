@@ -259,8 +259,38 @@ func (e *emitter) genericCompositeDescriptor(t gotypes.Type, kind string) string
 		return p.Name()
 	})
 
-	return `{"kind":` + strconv.Quote(kind) + `,"name":` + strconv.Quote(name) +
+	return `{"kind":` + strconv.Quote(kind) + `,"name":` + strconv.Quote(name) + `,"concrete":` + strconv.Quote(concreteTypeName(t)) +
 		`,"zero":() => (` + zero + `),"convert":(value) => value}`
+}
+
+// genericTypeDescriptor writes what a type argument is known by at run time. a
+// basic type is its own name, as it always was. every other type carries its
+// kind (how a zero value and a conversion are made) together with the names a
+// type assertion and a type switch ask about, so x.(T) can tell a myint from
+// an int and a *S from an S.
+func (e *emitter) genericTypeDescriptor(t gotypes.Type, kind string) string {
+	e.needsRuntime = true
+
+	methods := "null"
+
+	if iface, ok := gotypes.Unalias(t).Underlying().(*gotypes.Interface); ok {
+		iface.Complete()
+
+		parts := make([]string, 0, iface.NumMethods())
+
+		for i := 0; i < iface.NumMethods(); i++ {
+			method := iface.Method(i)
+
+			if signature, ok := method.Type().(*gotypes.Signature); ok {
+				parts = append(parts, "["+strconv.Quote(method.Name())+", "+strconv.Quote(goTypeName(signature))+"]")
+			}
+		}
+
+		methods = "[" + strings.Join(parts, ", ") + "]"
+	}
+
+	return "go2jsTypeDesc(" + strconv.Quote(kind) + ", " + strconv.Quote(concreteTypeName(t)) + ", " +
+		strconv.Quote(goTypeName(t)) + ", " + methods + ")"
 }
 
 func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
@@ -273,49 +303,35 @@ func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
 	}
 
 	switch x := t.(type) {
-	case *gotypes.Named:
-		switch x.Underlying().(type) {
+	case *gotypes.Named, *gotypes.Alias:
+		switch u := x.Underlying().(type) {
 		case *gotypes.Array:
 			return e.genericCompositeDescriptor(t, "array")
 		case *gotypes.Struct:
 			return e.genericCompositeDescriptor(t, "struct")
+		case *gotypes.Basic:
+			if _, isBasic := t.(*gotypes.Basic); !isBasic {
+				kind := u.Name()
+				if kind == "byte" {
+					kind = "uint8"
+				} else if kind == "rune" {
+					kind = "int32"
+				}
+
+				return e.genericTypeDescriptor(t, kind)
+			}
 		}
 
-		return e.genericDescriptorForType(x.Underlying())
-
-	case *gotypes.Alias:
-		switch x.Underlying().(type) {
-		case *gotypes.Array:
-			return e.genericCompositeDescriptor(t, "array")
-		case *gotypes.Struct:
-			return e.genericCompositeDescriptor(t, "struct")
-		}
-
-		return e.genericDescriptorForType(x.Underlying())
+		return e.genericTypeDescriptor(t, genericKindOf(x.Underlying()))
 
 	case *gotypes.Basic:
 		return strconv.Quote(x.Name())
 
-	case *gotypes.Pointer:
-		return `"pointer"`
-
-	case *gotypes.Interface:
-		return `"interface"`
-
-	case *gotypes.Slice:
-		return `"slice"`
+	case *gotypes.Pointer, *gotypes.Slice, *gotypes.Map, *gotypes.Chan, *gotypes.Signature, *gotypes.Interface:
+		return e.genericTypeDescriptor(t, genericKindOf(t))
 
 	case *gotypes.Array:
 		return e.genericCompositeDescriptor(t, "array")
-
-	case *gotypes.Map:
-		return `"map"`
-
-	case *gotypes.Chan:
-		return `"chan"`
-
-	case *gotypes.Signature:
-		return `"function"`
 
 	case *gotypes.Struct:
 		return e.genericCompositeDescriptor(t, "struct")
@@ -328,6 +344,33 @@ func (e *emitter) genericDescriptorForType(t gotypes.Type) string {
 			return p.Name()
 		}))
 	}
+}
+
+// genericKindOf is the word the zero value and the conversion of a type
+// argument are made from.
+func genericKindOf(t gotypes.Type) string {
+	switch x := t.Underlying().(type) {
+	case *gotypes.Pointer:
+		return "pointer"
+	case *gotypes.Slice:
+		return "slice"
+	case *gotypes.Map:
+		return "map"
+	case *gotypes.Chan:
+		return "chan"
+	case *gotypes.Signature:
+		return "function"
+	case *gotypes.Interface:
+		return "interface"
+	case *gotypes.Array:
+		return "array"
+	case *gotypes.Struct:
+		return "struct"
+	case *gotypes.Basic:
+		return x.Name()
+	}
+
+	return "interface"
 }
 
 func (e *emitter) genericInstance(expr ast.Expr) (gotypes.Instance, bool) {

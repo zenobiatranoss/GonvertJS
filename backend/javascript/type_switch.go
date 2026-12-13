@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	gotypesstd "go/types"
 	"strconv"
 	"strings"
 )
@@ -144,7 +145,15 @@ func (e *emitter) emitTypeSwitch(stmt *ast.TypeSwitchStmt) error {
 				return err
 			}
 
-			labels = append(labels, typeName)
+			if param, ok := e.analyzedType(expr).(*gotypesstd.TypeParam); ok {
+				if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+					e.needsRuntime = true
+					labels = append(labels, "go2jsDescConcrete("+descriptor+")")
+					continue
+				}
+			}
+
+			labels = append(labels, strconv.Quote(typeName))
 		}
 	}
 
@@ -156,7 +165,7 @@ func (e *emitter) emitTypeSwitch(stmt *ast.TypeSwitchStmt) error {
 			e.write(", ")
 		}
 
-		e.write(strconv.Quote(label))
+		e.write(label)
 	}
 
 	e.write("])) {")

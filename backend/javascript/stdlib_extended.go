@@ -6966,8 +6966,14 @@ function go2jsTimeAfter(d) {
 	return channel;
 }
 
+// Tick is a ticker nobody can stop, so it hands back only the channel. a
+// period that is not positive gives nothing to wait on, as it does in go.
 function go2jsTimeTick(d) {
-	return go2jsTimeAfter(d);
+	if (go2jsDurationNanos(d) <= 0) {
+		return null;
+	}
+
+	return go2jsTimeNewTicker(d).C;
 }
 
 // go2jsRegexpClassCategories lists the one and two letter general category
