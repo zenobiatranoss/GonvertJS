@@ -345,6 +345,15 @@ func (e *emitter) emitCollectionBuiltinCall(call *ast.CallExpr) (bool, error) {
 		return false, nil
 	}
 
+	// a function of the program called copy, or append, is not the builtin
+	if e.analysis != nil {
+		if object := e.analysis.Uses[ident]; object != nil {
+			if _, builtin := object.(*gotypes.Builtin); !builtin {
+				return false, nil
+			}
+		}
+	}
+
 	switch ident.Name {
 	case "make":
 		if len(call.Args) == 0 {

@@ -370,6 +370,16 @@ func (e *emitter) emitFuncBody(body *ast.BlockStmt) error {
 }
 
 func (e *emitter) emitDeferStmt(stmt *ast.DeferStmt) error {
+	return e.emitDeferredCall(stmt.Call, "go2jsDefers.push(function* () { ")
+}
+
+// emitDeferredCall writes a call that runs later with its receiver and its
+// arguments taken now, which is what both defer and go ask for: the values are
+// read where the statement is met and handed to a closure that makes the call.
+// opener is what the closure is passed to.
+func (e *emitter) emitDeferredCall(call *ast.CallExpr, opener string) error {
+	stmt := struct{ Call *ast.CallExpr }{Call: call}
+
 	if name, ok := e.builtinName(stmt.Call); ok && (name == "go2jsBuiltinPrintln" || name == "go2jsBuiltinPrint") {
 		wrapped, err := e.wrapBuiltinPrintOperands(stmt.Call)
 
@@ -418,7 +428,7 @@ func (e *emitter) emitDeferStmt(stmt *ast.DeferStmt) error {
 		e.write("go2jsDeferArg" + strconv.Itoa(i))
 	}
 
-	e.write(") => go2jsDefers.push(function* () { ")
+	e.write(") => " + opener)
 
 	deferredCall := &ast.CallExpr{
 		Fun:  stmt.Call.Fun,

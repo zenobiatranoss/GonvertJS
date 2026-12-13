@@ -14,7 +14,7 @@ what still fails: unsafe/raw memory pointer identity (`cmp`, `slicecap`), syscal
 - **goroutines and channels are cooperative.** a program waiting on one just runs it instead of leaving it to another thread. concurrency is correct but the *timing* isnt the timing of the go program. dont rely on interleavings.
 - **exported calls run on the calling thread.** a function handed to js runs with the scheduler handling whatever it waits on. its not on its own goroutine, and a fault in it leaves the programs goroutines where they were.
 
-- **some stdlib packages are built from go's source and need a go.mod.** the ones listed in the changelog (`compress/*`, `mime`, `encoding/asn1` and friends) are compiled like a dependency, so a single file importing them is refused with a message saying so.
+- **some stdlib packages are built from go's source.** the ones listed in the changelog (`compress/*`, `mime`, `encoding/asn1` and friends) are compiled like a dependency. a single file importing one is compiled in a temporary module made for it (which needs a writable temp folder, so the browser playground can't).
 
 ## where the tooling bends
 

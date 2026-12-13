@@ -15,6 +15,7 @@ GO2JS = os.environ.get("GO2JS") or os.environ.get("G2J") or "bin/go2js"
 ROOT = subprocess.check_output(["go", "env", "GOROOT"], text=True).strip()
 VERSION = subprocess.check_output(["go", "env", "GOVERSION"], text=True).strip()
 TESTS = ROOT + "/test"
+SUBDIRS = [a for a in sys.argv[1:] if not a.startswith("-") and not a.endswith(".md")] or [""]
 WORK = tempfile.mkdtemp(prefix="go2js-corpus-")
 
 CATEGORIES = [
@@ -51,7 +52,7 @@ def category(status, reason, name):
 
 
 def run_one(path):
-    name = os.path.basename(path)[:-3]
+    name = os.path.basename(os.path.dirname(path)) + "_" + os.path.basename(path)[:-3] if os.path.dirname(path) != TESTS else os.path.basename(path)[:-3]
     out_dir = f"{WORK}/{name}"
     os.makedirs(out_dir, exist_ok=True)
     expected = path[:-3] + ".out"
@@ -114,7 +115,7 @@ def is_run_test(path):
 
 
 def main():
-    files = [f for f in sorted(glob.glob(TESTS + "/*.go")) if is_run_test(f) and build_ok(f)]
+    files = [f for d in SUBDIRS for f in sorted(glob.glob(TESTS + "/" + d + "/*.go" if d else TESTS + "/*.go")) if is_run_test(f) and build_ok(f)]
     with cf.ThreadPoolExecutor(2) as pool:
         results = list(pool.map(run_one, files))
     passed = sum(1 for r in results if r[1] == "PASS")

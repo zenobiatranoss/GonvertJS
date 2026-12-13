@@ -1927,6 +1927,51 @@ func (e *emitter) emitTypeAssertAssignment(stmt *ast.AssignStmt) (bool, error) {
 }
 
 func (e *emitter) emitStmt(stmt ast.Stmt) error {
+	// a statement that is only a function literal (a value thrown away with _)
+	// would be read as a declaration with no name, so it is put in parentheses.
+	if e.startsWithBareFunction(stmt) {
+		before := e.buf.Len()
+		err := e.emitStmtChecked(stmt)
+
+		if err == nil {
+			written := e.buf.String()[before:]
+			trimmed := strings.TrimLeft(written, " \t")
+
+			if strings.HasPrefix(trimmed, "function") {
+				indent := written[:len(written)-len(trimmed)]
+				body := strings.TrimRight(trimmed, ";\n")
+
+				e.buf.Truncate(before)
+				e.buf.WriteString(indent + "(" + body + ");\n")
+			}
+		}
+
+		return err
+	}
+
+	return e.emitStmtChecked(stmt)
+}
+
+// startsWithBareFunction says whether a statement could come out as nothing but
+// a function expression: a value assigned to _ , or an expression on its own.
+func (e *emitter) startsWithBareFunction(stmt ast.Stmt) bool {
+	switch s := stmt.(type) {
+	case *ast.AssignStmt:
+		if len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+			return false
+		}
+
+		ident, ok := s.Lhs[0].(*ast.Ident)
+
+		return ok && ident.Name == "_"
+	case *ast.ExprStmt:
+		return true
+	}
+
+	return false
+}
+
+func (e *emitter) emitStmtChecked(stmt ast.Stmt) error {
 	defer e.holdOuterNames(stmt)()
 
 	e.markSourceLine(stmt)
@@ -3716,6 +3761,10 @@ func isTypeSetInterface(t *ast.InterfaceType) bool {
 }
 
 func (e *emitter) emitType(spec *ast.TypeSpec) error {
+	// a blank type can never be named, so there is nothing to emit.
+	if spec.Name.Name == "_" {
+		return nil
+	}
 	// A type alias is the type it names and not a type of its own, so it is
 	// written as the name it stands for rather than as a class. A value of the
 	// alias is a value of that type, and building one from a second class would
@@ -5364,6 +5413,16 @@ func (e *emitter) assignmentStoreTarget(target, value ast.Expr) gotypesstd.Type 
 		}
 
 		if t != nil && v != nil {
+			// an int8, a float32, a uint16 stored in an interface has to be boxed
+			// with its type, or it comes back out as a plain int.
+			if _, ok := t.Underlying().(*gotypesstd.Interface); ok {
+				if _, sized := gotypesstd.Unalias(v).(*gotypesstd.Basic); sized {
+					if _, boxed := interfaceDynamicTypeName(v); boxed && e.isElementStore(target) {
+						return t
+					}
+				}
+			}
+
 			if iface, ok := t.Underlying().(*gotypesstd.Interface); ok && iface.NumMethods() > 0 {
 				if named, ok := gotypesstd.Unalias(v).(*gotypesstd.Named); ok {
 					switch named.Underlying().(type) {
@@ -5425,6 +5484,32 @@ func (e *emitter) isParameterName(name string) bool {
 				}
 			}
 		}
+	}
+
+	return false
+}
+
+// isElementStore says whether the target of an assignment is an element of a
+// slice or an array, which is a place that holds an interface the same way a
+// map value does.
+func (e *emitter) isElementStore(target ast.Expr) bool {
+	index, ok := ast.Unparen(target).(*ast.IndexExpr)
+	if !ok {
+		return false
+	}
+
+	t := e.analyzedType(index.X)
+	if t == nil {
+		return false
+	}
+
+	if pointer, ok := t.Underlying().(*gotypesstd.Pointer); ok {
+		t = pointer.Elem()
+	}
+
+	switch t.Underlying().(type) {
+	case *gotypesstd.Slice, *gotypesstd.Array:
+		return true
 	}
 
 	return false
