@@ -218,9 +218,11 @@ function go2jsZero(type) {
 	case "int8":
 	case "int16":
 	case "int32":
+	case "rune":
 	case "int64":
 	case "uint":
 	case "uint8":
+	case "byte":
 	case "uint16":
 	case "uint32":
 	case "uint64":
@@ -260,9 +262,11 @@ function go2jsConvert(type, value) {
 	case "int8":
 	case "int16":
 	case "int32":
+	case "rune":
 	case "int64":
 	case "uint":
 	case "uint8":
+	case "byte":
 	case "uint16":
 	case "uint32":
 	case "uint64":

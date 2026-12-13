@@ -536,6 +536,11 @@ func (e *emitter) callSignature(call *ast.CallExpr) *gotypes.Signature {
 	var object gotypes.Object
 
 	switch fn := call.Fun.(type) {
+	case *ast.IndexExpr, *ast.IndexListExpr:
+		// f[T](args) with the type arguments written out
+		if signature, ok := e.analysis.TypeOf(fn).(*gotypes.Signature); ok {
+			return signature
+		}
 	case *ast.FuncLit:
 		if signature, ok := e.analysis.TypeOf(fn).(*gotypes.Signature); ok {
 			return signature
@@ -843,9 +848,24 @@ func (e *emitter) emitInterfaceCall(call *ast.CallExpr, sel *ast.SelectorExpr) e
 	e.needsRuntime = true
 	e.write("(yield* go2jsInterfaceCall(")
 
+	// a value whose type is a type parameter can be a bare number or string,
+	// so it is boxed under its real type before the method is looked up.
+	if param, ok := e.analyzedType(sel.X).(*gotypes.TypeParam); ok {
+		if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+			e.write("go2jsBoxTyped(")
+			if err := e.emitExpr(sel.X); err != nil {
+				return err
+			}
+			e.write(", " + descriptor + ")")
+			goto boxed
+		}
+	}
+
 	if err := e.emitExpr(sel.X); err != nil {
 		return err
 	}
+
+boxed:
 
 	e.write(`, "`)
 	e.write(sel.Sel.Name)
@@ -914,6 +934,12 @@ func (e *emitter) emitInterfaceCall(call *ast.CallExpr, sel *ast.SelectorExpr) e
 }
 
 func (e *emitter) typeAssertName(expr ast.Expr) string {
+	// a generic instance is boxed under the name of its type without the
+	// arguments, so it is asked for the same way.
+	if name, ok := genericInstanceAssertName(e.analyzedType(expr)); ok {
+		return name
+	}
+
 	if name := goTypeNameFromExpr(expr); name != "" {
 		return e.resolvedTypeNameFromExpr(expr, name)
 	}
@@ -1234,4 +1260,18 @@ func (e *emitter) assertTargetParts(expr ast.Expr) (string, string) {
 func (e *emitter) writeAssertTarget(expr ast.Expr) {
 	name, methods := e.assertTargetParts(expr)
 	e.write(name + ", " + methods)
+}
+
+func genericInstanceAssertName(t gotypes.Type) (string, bool) {
+	switch value := gotypes.Unalias(t).(type) {
+	case *gotypes.Named:
+		if value.TypeArgs().Len() > 0 {
+			return value.Obj().Name(), true
+		}
+	case *gotypes.Pointer:
+		if name, ok := genericInstanceAssertName(value.Elem()); ok {
+			return "*" + name, true
+		}
+	}
+	return "", false
 }
