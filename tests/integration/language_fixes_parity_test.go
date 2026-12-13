@@ -237,3 +237,108 @@ func main() {
 }
 `)
 }
+
+func TestGoStatementEvaluatesArgumentsEagerly(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+type box struct{ n int }
+
+func (b box) show(wg *sync.WaitGroup) {
+	defer wg.Done()
+	fmt.Println("box", b.n)
+}
+
+func main() {
+	var wg sync.WaitGroup
+	x := 1
+	wg.Add(1)
+	go func(v int) {
+		defer wg.Done()
+		fmt.Println("v", v)
+	}(x)
+	x = 2
+	wg.Wait()
+	b := box{5}
+	wg.Add(1)
+	go b.show(&wg)
+	b.n = 9
+	wg.Wait()
+}
+`)
+}
+
+func TestUserFunctionNamedCopyAndBlankTypes(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type _ struct{}
+type _ int
+
+func copy(a, b int) int { return a + b }
+
+type I interface{ M() }
+type T struct{}
+
+func (T) M() { fmt.Println("m") }
+
+func main() {
+	fmt.Println(copy(1, 2))
+	_ = func() {}
+	var i I = T{}
+	_ = i.M
+	ia := make([]any, 2)
+	ia[1] = int8(29)
+	fmt.Printf("%T\n", ia[1])
+}
+`)
+}
+
+func TestElidedPointerLiteralThroughNamedPointerAndTypeParam(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type S struct{ f int }
+type PS *S
+
+func b() []PS { return []PS{{f: 1}} }
+func c[P *S]() []P { return []P{{f: 2}} }
+
+func main() {
+	fmt.Println(b()[0].f, c[*S]()[0].f)
+}
+`)
+}
+
+func TestTypeAssertOnTypeParameter(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func is[T any](v any) bool {
+	_, ok := v.(T)
+	return ok
+}
+
+func kind[T any](v any) string {
+	switch v.(type) {
+	case T:
+		return "T"
+	case string:
+		return "string"
+	}
+	return "other"
+}
+
+func main() {
+	fmt.Println(is[int](1), is[int]("a"), is[string]("a"))
+	fmt.Println(kind[int](1), kind[int]("s"), kind[int](2.5))
+}
+`)
+}

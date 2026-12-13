@@ -262,6 +262,29 @@ func (e *emitter) emitInterfaceValue(expr ast.Expr, target gotypes.Type) error {
 		}
 	}
 
+	// a value whose type is a type parameter is boxed under the type its call
+	// gave the parameter, not under the name T.
+	if target != nil && e.analysis != nil {
+		if _, targetParam := target.(*gotypes.TypeParam); !targetParam && isInterfaceLikeType(target) && !e.isInterfaceExpr(expr) {
+			if info, ok := e.analysis.Types[expr]; ok && info.Type != nil {
+				if param, ok := info.Type.(*gotypes.TypeParam); ok {
+					if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+						e.needsRuntime = true
+						e.write("go2jsBoxTyped(")
+
+						if err := e.emitExpr(expr); err != nil {
+							return err
+						}
+
+						e.write(", " + descriptor + ")")
+
+						return nil
+					}
+				}
+			}
+		}
+	}
+
 	if isInterfaceGoType(target) {
 		if e.isInterfaceExpr(expr) {
 			return e.emitExpr(expr)
@@ -919,12 +942,14 @@ func (e *emitter) emitAssertOKArguments(assert *ast.TypeAssertExpr) error {
 		return err
 	}
 
-	e.write(`, "`)
-	e.write(e.typeAssertName(assert.Type))
-	e.write(`", `)
-	e.writeInterfaceMethodSignatures(assert.Type)
 	e.write(", ")
-	e.write(e.zeroValue(e.analyzedType(assert.Type)))
+	e.writeAssertTarget(assert.Type)
+	e.write(", ")
+	if param, ok := e.analyzedType(assert.Type).(*gotypes.TypeParam); ok {
+		e.write(e.genericZeroExpression(param))
+	} else {
+		e.write(e.zeroValue(e.analyzedType(assert.Type)))
+	}
 
 	return nil
 }
@@ -941,12 +966,13 @@ func (e *emitter) emitTypeAssert(x *ast.TypeAssertExpr) error {
 		return err
 	}
 
+	e.write(", ")
+	name, methods := e.assertTargetParts(x.Type)
+	e.write(name)
 	e.write(`, "`)
-	e.write(e.typeAssertName(x.Type))
-	e.write(`", "`)
 	e.write(normalizeGoTypeName(e.analyzedType(x.X)))
 	e.write(`", `)
-	e.writeInterfaceMethodSignatures(x.Type)
+	e.write(methods)
 	e.write(")")
 
 	return nil
@@ -1182,4 +1208,30 @@ func isEmptyInterfaceType(t gotypes.Type) bool {
 	iface, ok := gotypes.Unalias(t).Underlying().(*gotypes.Interface)
 
 	return ok && iface.NumMethods() == 0 && iface.NumEmbeddeds() == 0
+}
+
+// assertTargetParts gives the name an assertion is checked against and the
+// methods it needs, as code. a type parameter has no name until the call that
+// instantiated it, so its name is read off the type argument that call passed.
+func (e *emitter) assertTargetParts(expr ast.Expr) (string, string) {
+	if param, ok := e.analyzedType(expr).(*gotypes.TypeParam); ok {
+		if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+			e.needsRuntime = true
+			return "go2jsDescConcrete(" + descriptor + ")", "go2jsDescMethods(" + descriptor + ")"
+		}
+	}
+
+	before := e.buf.Len()
+	e.writeInterfaceMethodSignatures(expr)
+	written := e.buf.String()[before:]
+	e.buf.Truncate(before)
+
+	return strconv.Quote(e.typeAssertName(expr)), written
+}
+
+// writeAssertTarget writes the name and the methods an assertion needs, one
+// after the other, the way the comma-ok form takes them.
+func (e *emitter) writeAssertTarget(expr ast.Expr) {
+	name, methods := e.assertTargetParts(expr)
+	e.write(name + ", " + methods)
 }

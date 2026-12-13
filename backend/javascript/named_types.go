@@ -837,7 +837,7 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 	e.write("function* ")
 	e.write(scalarNamedMethodName(typeName, fn.Name.Name))
 	e.write("(")
-	e.write(receiver.Names[0].Name)
+	e.write(javaScriptIdentifier(receiver.Names[0].Name))
 
 	if receiverArgCount > 0 {
 		e.write(", __go2js_receiver_type_args")
@@ -853,7 +853,7 @@ func (e *emitter) emitScalarNamedFuncDecl(fn *ast.FuncDecl) (bool, error) {
 	if receiverArgCount > 0 {
 		e.functionPrologue = e.genericReceiverPrologueArgs("__go2js_receiver_type_args", receiverArgCount)
 	} else {
-		e.functionPrologue = e.genericReceiverPrologue(receiver.Names[0].Name)
+		e.functionPrologue = e.genericReceiverPrologue(javaScriptIdentifier(receiver.Names[0].Name))
 	}
 
 	if err := e.emitFuncBody(fn.Body); err != nil {

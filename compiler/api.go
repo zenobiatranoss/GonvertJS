@@ -3,8 +3,11 @@ package compiler
 import (
 	"fmt"
 	"go/ast"
+	goparser "go/parser"
+	gotoken "go/token"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/zenobiatranoss/GonvertJS/backend/javascript"
@@ -33,6 +36,14 @@ func (c *Compiler) CompileFile(path string) (string, error) {
 	}
 	if strings.TrimSpace(path) == "" {
 		return "", fmt.Errorf("empty source path")
+	}
+
+	// a file that imports a package built from go's source is compiled in a
+	// module made for it, the same as the source form does.
+	if data, readErr := os.ReadFile(path); readErr == nil && importsSourceBuiltStdlib(string(data)) {
+		if code, ok, err := c.compileInTemporaryModule(filepath.Base(path), string(data)); ok {
+			return code, err
+		}
 	}
 
 	// The comments of a file are read as well as its declarations, since what a
@@ -245,6 +256,16 @@ func (c *Compiler) CompileSourceFile(filename, source string) (string, error) {
 		return "", fmt.Errorf("source filename must have .go extension")
 	}
 
+	// A program that imports a package go's own source builds needs the module
+	// that build runs in, so it is given one for the length of the compile. Where
+	// there is no filesystem to make it in, the program is compiled as it is and
+	// the import says why it cannot be.
+	if importsSourceBuiltStdlib(source) {
+		if code, ok, err := c.compileInTemporaryModule(filename, source); ok {
+			return code, err
+		}
+	}
+
 	// The source is read from the string rather than written to a file and read
 	// back, so a program is compiled the same way wherever the compiler runs,
 	// including where there is no filesystem to write a file to.
@@ -367,4 +388,45 @@ func packagePathOf(analysis *types.Result) string {
 	}
 
 	return path
+}
+
+// importsSourceBuiltStdlib says whether a program imports a package of go's
+// standard library that is built from go's source.
+func importsSourceBuiltStdlib(source string) bool {
+	file, err := goparser.ParseFile(gotoken.NewFileSet(), "main.go", source, goparser.ImportsOnly)
+	if err != nil || file == nil {
+		return false
+	}
+
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err == nil && javascript.IsSourceBuiltStdlib(path) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// compileInTemporaryModule writes the program out as a module of its own and
+// compiles that. ok says whether a module could be made at all.
+func (c *Compiler) compileInTemporaryModule(filename, source string) (string, bool, error) {
+	dir, err := os.MkdirTemp("", "go2js-module-")
+	if err != nil {
+		return "", false, nil
+	}
+
+	defer os.RemoveAll(dir)
+
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module program\n\ngo 1.24\n"), 0o644); err != nil {
+		return "", false, nil
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, filename), []byte(source), 0o644); err != nil {
+		return "", false, nil
+	}
+
+	code, err := compileProjectWithOptions(dir, c.Options)
+
+	return code, true, err
 }

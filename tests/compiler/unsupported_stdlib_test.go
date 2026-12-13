@@ -28,10 +28,10 @@ func main() {
 func TestUnsupportedStdlibPackageFailsClearly(t *testing.T) {
 	source := `package main
 
-import "compress/gzip"
+import "crypto/aes"
 
 func main() {
-	println(gzip.BestCompression)
+	println(aes.BlockSize)
 }`
 
 	_, err := compiler.CompileFile(writeSource(t, source))
@@ -39,7 +39,7 @@ func main() {
 		t.Fatal("compiling an unsupported package succeeded; it should fail loudly")
 	}
 
-	if !strings.Contains(err.Error(), "gzip") || !strings.Contains(err.Error(), "not available") {
+	if !strings.Contains(err.Error(), "aes") || !strings.Contains(err.Error(), "not available") {
 		t.Fatalf("error does not name the missing package plainly: %v", err)
 	}
 }
