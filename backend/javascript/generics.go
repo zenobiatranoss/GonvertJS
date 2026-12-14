@@ -556,3 +556,38 @@ func (e *emitter) emitInferredGenericFunctionValue(expr ast.Expr) (bool, error) 
 	e.write(")")
 	return true, nil
 }
+
+// runtimeTypeNameExpression is the name of a type written as a js expression.
+// A type that mentions a type parameter takes the name of the argument it was
+// given, which is only known when the code runs.
+func (e *emitter) runtimeTypeNameExpression(t gotypes.Type, plain string) string {
+	if expr, ok := e.runtimeTypeNameParts(t); ok {
+		e.needsRuntime = true
+		return expr
+	}
+
+	return strconv.Quote(plain)
+}
+
+func (e *emitter) runtimeTypeNameParts(t gotypes.Type) (string, bool) {
+	switch value := gotypes.Unalias(t).(type) {
+	case *gotypes.TypeParam:
+		if descriptor, found := e.currentGenericTypeDescriptor(value); found {
+			return "go2jsDescName(" + descriptor + ")", true
+		}
+	case *gotypes.Slice:
+		if inner, ok := e.runtimeTypeNameParts(value.Elem()); ok {
+			return `"[]" + ` + inner, true
+		}
+	case *gotypes.Pointer:
+		if inner, ok := e.runtimeTypeNameParts(value.Elem()); ok {
+			return `"*" + ` + inner, true
+		}
+	case *gotypes.Array:
+		if inner, ok := e.runtimeTypeNameParts(value.Elem()); ok {
+			return strconv.Quote("["+strconv.FormatInt(value.Len(), 10)+"]") + " + " + inner, true
+		}
+	}
+
+	return "", false
+}

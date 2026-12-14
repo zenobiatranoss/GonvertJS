@@ -146,9 +146,47 @@ function go2jsDescConcrete(desc) {
 	return "interface {}";
 }
 
+// go2jsDescName is the name a type argument has in %T and in the name of a
+// slice or a pointer of it.
+function go2jsDescName(desc) {
+	if (typeof desc === "string") {
+		return desc;
+	}
+
+	if (desc !== null && desc !== undefined && typeof desc.name === "string") {
+		return desc.name;
+	}
+
+	return "interface {}";
+}
+
 // go2jsBoxTyped puts a value whose type was a type parameter into an interface
 // the way a value of the real type would go in: a number of a sized or a named
 // type with its name, and everything that already carries its own type as it is.
+function go2jsGenericArith(op, a, b) {
+	const complex = (v) => v !== null && typeof v === "object" && "re" in v && "im" in v;
+	if (complex(a) || complex(b)) {
+		switch (op) {
+		case "+": return go2jsComplexAdd(a, b);
+		case "-": return go2jsComplexSub(a, b);
+		case "*": return go2jsComplexMul(a, b);
+		case "/": return go2jsComplexDiv(a, b);
+		case "==": return go2jsComplexEqual(a, b);
+		case "!=": return !go2jsComplexEqual(a, b);
+		case "neg": return go2jsComplexNeg(a);
+		}
+	}
+	switch (op) {
+	case "+": return a + b;
+	case "-": return a - b;
+	case "*": return a * b;
+	case "/": return a / b;
+	case "==": return a === b;
+	case "!=": return a !== b;
+	case "neg": return -a;
+	}
+}
+
 function go2jsBoxTyped(value, desc) {
 	if (value !== null && value !== undefined && value.__go2js_interface === true) {
 		return value;
