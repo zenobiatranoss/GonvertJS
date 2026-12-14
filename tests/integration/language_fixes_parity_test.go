@@ -408,3 +408,85 @@ func main() {
 }
 `)
 }
+
+func TestComplexNumbersInGenerics(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Number interface{ ~int | ~float64 | ~complex128 }
+
+func add[T Number](a, b T) T { return a + b }
+func mul[T Number](a, b T) T { return a * b }
+func neg[T Number](a T) T    { return -a }
+
+func sum[T Number](xs ...T) T {
+	var total T
+	for _, x := range xs {
+		total += x
+	}
+	total++
+	return total
+}
+
+func main() {
+	fmt.Println(add(1, 2), add(1.5, 2.5), add(1+2i, 3+4i))
+	fmt.Println(mul(1+2i, 3+4i), neg(2+1i), neg(3))
+	fmt.Println(sum(1+1i, 2+2i), sum(1, 2, 3))
+}
+`)
+}
+
+func TestSliceOfTypeParameterKeepsItsName(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func wrap[T any](v T) any { return []T{v} }
+
+func is[T any](v any) bool {
+	_, ok := v.([]T)
+	return ok
+}
+
+func main() {
+	a := wrap(1)
+	fmt.Printf("%T %v\n", a, a)
+	fmt.Println(is[int](a), is[string](a))
+}
+`)
+}
+
+func TestValueHoldsOnlyItsValueMethods(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type T int
+
+func (t T) V()  {}
+func (t *T) P() {}
+
+type P interface{ P() }
+type V interface{ V() }
+
+type S struct{ T }
+
+func main() {
+	t := T(42)
+	var i any = t
+	_, isP := i.(P)
+	_, isV := i.(V)
+	var j any = &t
+	_, ptrP := j.(P)
+	fmt.Println(isP, isV, ptrP)
+
+	var s S
+	s.T = 7
+	s.P()
+	var p P = &s
+	p.P()
+	fmt.Println(s.T)
+}
+`)
+}

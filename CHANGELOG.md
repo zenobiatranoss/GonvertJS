@@ -4,6 +4,10 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- complex numbers work in generic code: `a + b`, `a * b`, `-a`, `x++` and `x += y` on a `T` whose constraint allows `complex128`.
+- `[]T` and `*T` keep the real name of the type argument in `%T`, assertions and slice literals.
+- a struct or number held by value in an interface no longer answers `.(P)` for an interface that needs a pointer method.
+- a pointer method promoted from an embedded number (`type S struct{ T }`, `s.P()`) gets the address of the field.
 - `x.(Cons[bool])` and `case Cons[int]:` match generic instances (they were compared by a name with the type arguments, which no value carries).
 - calling a method, or taking a method value, on a value of a type parameter (`v.String()` with `T Stringer` and `T = myint`) works for named numbers and strings.
 - the variable of a type switch clause that stays an interface (default, or several types) keeps the boxed value.

@@ -661,6 +661,22 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 			return e.emitComplexBinary(x)
 		}
 
+		// a type parameter that may be a complex number holds either a number
+		// or a complex value, so the runtime picks the arithmetic
+		if op, ok := genericComplexOp(x.Op); ok && typeParamMayBeComplex(e.analyzedType(x)) {
+			e.needsRuntime = true
+			e.write("go2jsGenericArith(" + strconv.Quote(op) + ", ")
+			if err := e.emitExpr(x.X); err != nil {
+				return err
+			}
+			e.write(", ")
+			if err := e.emitExpr(x.Y); err != nil {
+				return err
+			}
+			e.write(")")
+			return nil
+		}
+
 		// go orders strings by bytes, js orders utf-16 units. they disagree for
 		// characters outside the basic plane, so ask about the bytes the runtime reads
 		// back out of both
@@ -940,6 +956,16 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		if x.Op == token.MUL && e.isScalarReceiverIdent(x.X) {
 			e.needsRuntime = true
 			e.write(e.scalarReceiver)
+			return nil
+		}
+
+		if x.Op == token.SUB && typeParamMayBeComplex(e.analyzedType(x)) {
+			e.needsRuntime = true
+			e.write("go2jsGenericArith(\"neg\", ")
+			if err := e.emitExpr(x.X); err != nil {
+				return err
+			}
+			e.write(")")
 			return nil
 		}
 
@@ -2226,7 +2252,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		if sliceTypeName != "" {
 			e.needsRuntime = true
 			e.write("go2jsSliceTyped(")
-			e.write(strconv.Quote(sliceTypeName))
+			e.write(e.runtimeTypeNameExpression(e.analyzedType(x), sliceTypeName))
 			e.write(", [")
 		} else if fixedArray {
 			e.write("go2jsMarkArray([")
@@ -3710,4 +3736,45 @@ func pointerCoreType(t gotypes.Type) (*gotypes.Pointer, bool) {
 	}
 	pointer, ok := t.Underlying().(*gotypes.Pointer)
 	return pointer, ok
+}
+
+func genericComplexOp(op token.Token) (string, bool) {
+	switch op {
+	case token.ADD, token.SUB, token.MUL, token.QUO, token.EQL, token.NEQ:
+		return op.String(), true
+	}
+	return "", false
+}
+
+// typeParamMayBeComplex tells whether t is a type parameter whose type set
+// has a complex number in it.
+func typeParamMayBeComplex(t gotypes.Type) bool {
+	param, ok := gotypes.Unalias(t).(*gotypes.TypeParam)
+	if !ok {
+		return false
+	}
+	return interfaceHasComplex(param.Constraint().Underlying(), 0)
+}
+
+func interfaceHasComplex(t gotypes.Type, depth int) bool {
+	iface, ok := t.(*gotypes.Interface)
+	if !ok || depth > 8 {
+		return false
+	}
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		embedded := iface.EmbeddedType(i)
+		if union, ok := embedded.(*gotypes.Union); ok {
+			for j := 0; j < union.Len(); j++ {
+				term := union.Term(j).Type()
+				if isComplexType(term) || interfaceHasComplex(term.Underlying(), depth+1) {
+					return true
+				}
+			}
+			continue
+		}
+		if isComplexType(embedded) || interfaceHasComplex(embedded.Underlying(), depth+1) {
+			return true
+		}
+	}
+	return false
 }
