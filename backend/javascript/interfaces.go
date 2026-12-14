@@ -155,7 +155,7 @@ func (e *emitter) emitInterfaceValue(expr ast.Expr, target gotypes.Type) error {
 					}
 
 					e.write(", ")
-					e.write(strconv.Quote(name))
+					e.write(e.runtimeTypeNameExpression(info.Type, name))
 					e.write(", ")
 					e.write(strconv.Quote(shape))
 					e.write(`, true)`)
@@ -1251,6 +1251,13 @@ func (e *emitter) assertTargetParts(expr ast.Expr) (string, string) {
 	e.writeInterfaceMethodSignatures(expr)
 	written := e.buf.String()[before:]
 	e.buf.Truncate(before)
+
+	if expr != nil {
+		if parts, ok := e.runtimeTypeNameParts(e.analyzedType(expr)); ok {
+			e.needsRuntime = true
+			return parts, written
+		}
+	}
 
 	return strconv.Quote(e.typeAssertName(expr)), written
 }

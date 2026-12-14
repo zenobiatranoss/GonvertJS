@@ -1983,6 +1983,10 @@ func (e *emitter) emitStmtChecked(stmt ast.Stmt) error {
 		return e.emitTypeSwitch(typeSwitch)
 	}
 
+	if rewritten := e.genericComplexAssign(stmt); rewritten != nil {
+		return e.emitStmtChecked(rewritten)
+	}
+
 	if send, ok := stmt.(*ast.SendStmt); ok {
 		return e.emitChannelSend(send)
 	}
@@ -5513,4 +5517,48 @@ func (e *emitter) isElementStore(target ast.Expr) bool {
 	}
 
 	return false
+}
+
+// genericComplexAssign turns x++ and x += y into the plain assignment of the
+// sum when x is a type parameter that may be complex, because the number
+// operators of js do not work on a complex value.
+func (e *emitter) genericComplexAssign(stmt ast.Stmt) ast.Stmt {
+	if e.analysis == nil {
+		return nil
+	}
+
+	var target, operand ast.Expr
+	var op token.Token
+
+	switch s := stmt.(type) {
+	case *ast.IncDecStmt:
+		target = s.X
+		operand = &ast.BasicLit{ValuePos: s.TokPos, Kind: token.INT, Value: "1"}
+		op = token.ADD
+		if s.Tok == token.DEC {
+			op = token.SUB
+		}
+	case *ast.AssignStmt:
+		binary, ok := compoundAssignBinaryOp(s.Tok)
+		if !ok || len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+			return nil
+		}
+		target, operand, op = s.Lhs[0], s.Rhs[0], binary
+	default:
+		return nil
+	}
+
+	t := e.analyzedType(target)
+	if !typeParamMayBeComplex(t) {
+		return nil
+	}
+
+	if _, ok := genericComplexOp(op); !ok {
+		return nil
+	}
+
+	sum := &ast.BinaryExpr{X: target, OpPos: target.End(), Op: op, Y: operand}
+	e.analysis.Types[sum] = gotypesstd.TypeAndValue{Type: t}
+
+	return &ast.AssignStmt{Lhs: []ast.Expr{target}, TokPos: target.End(), Tok: token.ASSIGN, Rhs: []ast.Expr{sum}}
 }

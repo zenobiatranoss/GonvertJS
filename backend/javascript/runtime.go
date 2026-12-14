@@ -7582,6 +7582,12 @@ function go2jsPromotedMethod(target, field, method) {
 		receiver = go2jsDeref(receiver);
 	}
 
+	// A pointer method promoted from an embedded number or string gets the
+	// address of the field, because the field itself is only a value.
+	if (binding.pointer && receiver !== null && receiver !== undefined && typeof receiver !== "object" && typeof receiver !== "function") {
+		receiver = go2jsPtr(() => target[field], (value) => { target[field] = value; }, descriptor.Type);
+	}
+
 	// A value receiver has to be copied out of the embedded field when the
 	// method is taken, so a nil embedded pointer cannot supply one. A pointer
 	// receiver is allowed to keep the nil pointer as its receiver.
@@ -9912,8 +9918,36 @@ function go2jsSatisfiesInterface(value, name, required) {
 		return false;
 	}
 
+	// A struct held by value has only the methods declared with a value
+	// receiver, while a pointer to it has them all.
+	let valueOnly = null;
+	{
+		const held = value.__go2js_interface === true ? value.value : value;
+
+		if (held !== null && typeof held === "object" && held.__go2js_pointer !== true && typeof held.constructor === "function") {
+			const registered = go2jsTypeNamesByConstructor.get(held.constructor);
+
+			if (registered !== undefined && go2jsValueMethodSets[registered] !== undefined && go2jsMethodSets[registered] !== undefined) {
+				valueOnly = { all: go2jsMethodSets[registered], value: go2jsValueMethodSets[registered] };
+			}
+		}
+
+		if (valueOnly === null && value.__go2js_interface === true && typeof value.type === "string" && value.type.charAt(0) !== "*") {
+			for (const candidate of [value.type, "main." + value.type]) {
+				if (go2jsValueMethodSets[candidate] !== undefined && go2jsMethodSets[candidate] !== undefined) {
+					valueOnly = { all: go2jsMethodSets[candidate], value: go2jsValueMethodSets[candidate] };
+					break;
+				}
+			}
+		}
+	}
+
 	for (const method of methods) {
 		const methodName = go2jsInterfaceMethodName(method);
+
+		if (valueOnly !== null && valueOnly.all.includes(methodName) && !valueOnly.value.includes(methodName)) {
+			return false;
+		}
 
 		if (go2jsLookupMember(value, methodName) === undefined) {
 			return false;
