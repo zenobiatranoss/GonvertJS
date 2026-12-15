@@ -187,6 +187,27 @@ function go2jsGenericArith(op, a, b) {
 	}
 }
 
+// go2jsMakeStruct builds the struct a type argument stands for from the
+// fields of a literal. Without a class to find the literal stays a bare object.
+function go2jsMakeStruct(desc, fields) {
+	const name = typeof desc === "string" ? desc : (desc !== null && desc !== undefined ? desc.name : undefined);
+	const concrete = go2jsDescConcrete(desc);
+	let constructor;
+
+	for (const candidate of [name, concrete, "main." + concrete]) {
+		if (typeof candidate === "string" && go2jsTypeNames[candidate] !== undefined) {
+			constructor = go2jsTypeNames[candidate];
+			break;
+		}
+	}
+
+	if (typeof constructor !== "function") {
+		return fields;
+	}
+
+	return Object.assign(new constructor(), fields);
+}
+
 function go2jsBoxTyped(value, desc) {
 	if (value !== null && value !== undefined && value.__go2js_interface === true) {
 		return value;
