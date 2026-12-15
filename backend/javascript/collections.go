@@ -22,7 +22,7 @@ func isSliceType(t gotypes.Type) bool {
 		return false
 	}
 
-	_, ok := t.Underlying().(*gotypes.Slice)
+	_, ok := coreUnderlying(t).(*gotypes.Slice)
 	return ok
 }
 
@@ -112,7 +112,7 @@ func (e *emitter) isMakeSliceType(expr ast.Expr) bool {
 		return false
 	}
 
-	_, ok := t.Underlying().(*gotypes.Slice)
+	_, ok := coreUnderlying(t).(*gotypes.Slice)
 
 	return ok
 }
@@ -122,7 +122,7 @@ func collectionElementType(t gotypes.Type) gotypes.Type {
 		return nil
 	}
 
-	switch t := t.Underlying().(type) {
+	switch t := coreUnderlying(t).(type) {
 	case *gotypes.Array:
 		return t.Elem()
 	case *gotypes.Slice:
@@ -130,6 +130,44 @@ func collectionElementType(t gotypes.Type) gotypes.Type {
 	default:
 		return nil
 	}
+}
+
+// coreUnderlying is the underlying type, except that a type parameter limited
+// to one shape (S ~[]E) gives that shape rather than its constraint.
+func coreUnderlying(t gotypes.Type) gotypes.Type {
+	param, ok := gotypes.Unalias(t).(*gotypes.TypeParam)
+	if !ok {
+		return t.Underlying()
+	}
+
+	set, ok := param.Constraint().Underlying().(*gotypes.Interface)
+	if !ok {
+		return t.Underlying()
+	}
+
+	var core gotypes.Type
+	for i := 0; i < set.NumEmbeddeds(); i++ {
+		term := set.EmbeddedType(i)
+		if union, isUnion := term.(*gotypes.Union); isUnion {
+			if union.Len() != 1 {
+				return t.Underlying()
+			}
+			term = union.Term(0).Type()
+		}
+		if _, isIface := term.Underlying().(*gotypes.Interface); isIface {
+			continue
+		}
+		if core != nil {
+			return t.Underlying()
+		}
+		core = term.Underlying()
+	}
+
+	if core == nil {
+		return t.Underlying()
+	}
+
+	return core
 }
 
 // collectionZeroIsShared reports whether a zero value written as the string
@@ -1272,6 +1310,10 @@ func (e *emitter) mapValueType(index *ast.IndexExpr) gotypes.Type {
 	switch value := gotypes.Unalias(info.Type).(type) {
 	case *gotypes.Map:
 		return value.Elem()
+	case *gotypes.TypeParam:
+		if core, ok := coreUnderlying(value).(*gotypes.Map); ok {
+			return core.Elem()
+		}
 	case *gotypes.Named:
 		if underlying, ok := value.Underlying().(*gotypes.Map); ok {
 			return underlying.Elem()
