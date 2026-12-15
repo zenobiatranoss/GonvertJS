@@ -1,6 +1,7 @@
 package javascript
 
 import (
+	"bytes"
 	"fmt"
 	go2jstypes "github.com/zenobiatranoss/GonvertJS/types"
 	"go/ast"
@@ -1082,25 +1083,37 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 					e.write(" = ")
 				}
 
-				e.write("go2jsFieldPtr(")
-
-				if err := e.emitExpr(x.X.(*ast.SelectorExpr).X); err != nil {
-					return err
+				// The owner is worked out once. Reading the selector again when
+				// the pointer is used would follow a variable that has been moved
+				// on since, which is how p = &p.next ends up reading its own new value.
+				ownerText, memberText, captured, captureErr := e.captureFieldPointerParts(x.X.(*ast.SelectorExpr))
+				if captureErr != nil {
+					return captureErr
 				}
 
-				e.write(", () => ")
+				if captured {
+					e.write("((go2jsOwner) => go2jsFieldPtr(go2jsOwner, () => " + memberText + ", value => " + memberText + " = value")
+				} else {
+					e.write("go2jsFieldPtr(")
 
-				if err := e.emitExpr(x.X); err != nil {
-					return err
+					if err := e.emitExpr(x.X.(*ast.SelectorExpr).X); err != nil {
+						return err
+					}
+
+					e.write(", () => ")
+
+					if err := e.emitExpr(x.X); err != nil {
+						return err
+					}
+
+					e.write(", value => ")
+
+					if err := e.emitExpr(x.X); err != nil {
+						return err
+					}
+
+					e.write(" = value")
 				}
-
-				e.write(", value => ")
-
-				if err := e.emitExpr(x.X); err != nil {
-					return err
-				}
-
-				e.write(" = value")
 				typeName := e.pointeeTypeNameArgument(x.X)
 
 				if typeName == "" {
@@ -1118,6 +1131,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				}
 
 				e.write(")")
+
+				if captured {
+					e.write(")(" + ownerText + ")")
+				}
 
 				if binding != "" {
 					e.write(")")
@@ -1338,6 +1355,12 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 			e.write("go2jsNew(")
 			e.write(e.collectionZeroValue(t))
+			if param, isParam := gotypes.Unalias(t).(*gotypes.TypeParam); isParam {
+				if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+					e.write(", go2jsDescConcrete(" + descriptor + "))")
+					return nil
+				}
+			}
 			e.write("," + strconv.Quote(concreteTypeName(t)) + ")")
 			return nil
 		}
@@ -2765,6 +2788,22 @@ func (e *emitter) emitStructCompositeLit(x *ast.CompositeLit) (bool, error) {
 		}
 	}
 
+	// T{...} where T is a type parameter of a struct: the literal has to
+	// become the struct T stands for, so it is built by that type's class
+	if param, isParam := literalType.(*gotypes.TypeParam); isParam {
+		if core := typeParamCoreStruct(param); core != nil {
+			if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+				e.needsRuntime = true
+				e.write("go2jsMakeStruct(" + descriptor + ", ")
+				if _, err := e.emitAnonymousStructLiteral(x, core); err != nil {
+					return true, err
+				}
+				e.write(")")
+				return true, nil
+			}
+		}
+	}
+
 	structType, ok := literalType.Underlying().(*gotypes.Struct)
 	if !ok {
 		return false, nil
@@ -3008,6 +3047,14 @@ func (e *emitter) isMultiReturnCall(expr ast.Expr) bool {
 	// its own result list says whether it answers with several values.
 	if literal, ok := unparen(call.Fun).(*ast.FuncLit); ok {
 		return funcTypeResultCount(literal.Type) > 1
+	}
+
+	// f[int]() names the same function as f(), the brackets only pick the types
+	switch instance := call.Fun.(type) {
+	case *ast.IndexExpr:
+		call = &ast.CallExpr{Fun: instance.X, Args: call.Args}
+	case *ast.IndexListExpr:
+		call = &ast.CallExpr{Fun: instance.X, Args: call.Args}
 	}
 
 	if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
@@ -3437,7 +3484,7 @@ func (e *emitter) pointeeTypeNameArgument(expr ast.Expr) string {
 		return ""
 	}
 
-	return ", " + strconv.Quote(name)
+	return ", " + e.runtimeTypeNameExpression(info.Type, name)
 }
 
 // goOperatorPrecedence is where Go binds an operator, and jsOperatorPrecedence
@@ -3777,4 +3824,58 @@ func interfaceHasComplex(t gotypes.Type, depth int) bool {
 		}
 	}
 	return false
+}
+
+// typeParamCoreStruct is the struct a type parameter is limited to, if there is one.
+func typeParamCoreStruct(param *gotypes.TypeParam) *gotypes.Struct {
+	set, ok := param.Constraint().Underlying().(*gotypes.Interface)
+	if !ok {
+		return nil
+	}
+
+	for i := 0; i < set.NumEmbeddeds(); i++ {
+		term := set.EmbeddedType(i)
+		if union, isUnion := term.(*gotypes.Union); isUnion {
+			if union.Len() != 1 {
+				continue
+			}
+			term = union.Term(0).Type()
+		}
+		if structType, isStruct := term.Underlying().(*gotypes.Struct); isStruct {
+			return structType
+		}
+	}
+
+	return nil
+}
+
+// captureFieldPointerParts writes the owner of a field and the field read off
+// it as text. The member comes back written against go2jsOwner, so the owner
+// can be worked out once and held, when the selector is plain enough to tell.
+func (e *emitter) captureFieldPointerParts(selector *ast.SelectorExpr) (owner, member string, ok bool, err error) {
+	saved := e.buf
+
+	e.buf = bytes.Buffer{}
+	err = e.emitExpr(selector.X)
+	owner = e.buf.String()
+
+	e.buf = bytes.Buffer{}
+	if err == nil {
+		err = e.emitExpr(selector)
+	}
+	whole := e.buf.String()
+
+	e.buf = saved
+
+	if err != nil {
+		return "", "", false, err
+	}
+
+	// a call or a closure in the owner must not run twice, and an owner that
+	// is not a prefix of the whole selector cannot be swapped for the name
+	if owner == "" || !strings.HasPrefix(whole, owner) || strings.Contains(owner, "yield") || strings.Contains(owner, "=>") {
+		return "", "", false, nil
+	}
+
+	return owner, "go2jsOwner" + strings.TrimPrefix(whole, owner), true, nil
 }

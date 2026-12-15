@@ -490,3 +490,81 @@ func main() {
 }
 `)
 }
+
+func TestGenericCallWithExplicitTypesReturningTwoValues(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func two[T any]() (*T, *T) { return new(T), new(T) }
+
+func pair[K comparable, V any](k K, v V) (K, V) { return k, v }
+
+func main() {
+	a, b := two[int]()
+	*a = 4
+	fmt.Println(*a, *b, a != b)
+	k, v := pair[string, int]("x", 1)
+	fmt.Println(k, v)
+}
+`)
+}
+
+func TestTypeParametersLimitedToSlicesMapsAndStructs(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Pt struct{ X, Y int }
+
+func (p Pt) Sum() int { return p.X + p.Y }
+
+func build[U interface {
+	Pt
+	Sum() int
+}](x, y int) int {
+	return U{X: x, Y: y}.Sum()
+}
+
+func clone[S ~[]E, E any](s S) S {
+	out := make(S, len(s))
+	copy(out, s)
+	return out
+}
+
+func copyMap[M ~map[K]V, K comparable, V any](m M) M {
+	out := make(M, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+type Node struct {
+	key         int
+	left, right *Node
+}
+
+func insert(root **Node, key int) {
+	pn := root
+	for *pn != nil {
+		if key < (*pn).key {
+			pn = &(*pn).left
+		} else {
+			pn = &(*pn).right
+		}
+	}
+	*pn = &Node{key: key}
+}
+
+func main() {
+	fmt.Println(build[Pt](1, 2))
+	fmt.Println(clone([]int{1, 2, 3}), copyMap(map[string]int{"a": 1}))
+	var root *Node
+	for _, k := range []int{5, 3, 8, 1, 4} {
+		insert(&root, k)
+	}
+	fmt.Println(root.key, root.left.key, root.right.key, root.left.left.key, root.left.right.key)
+}
+`)
+}
