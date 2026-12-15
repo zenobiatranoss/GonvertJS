@@ -4,6 +4,11 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- `a, b := f[int]()` (explicit type arguments, two results) destructures the result. it used to declare `a` and set `b` to the whole pair.
+- `p = &(*p).next` reads the owner once, so walking a list or tree with a pointer to a pointer no longer recurses forever.
+- type parameters limited to a slice, map or struct (`S ~[]E`, `M ~map[K]V`, `U` with a struct core) work with `make`, indexing, ranging and composite literals.
+- `new(T)` and `&s[i]` on a type parameter keep the type argument's name so pointer methods are found.
+- an alias of a generic instance (`type Eint = E[int]`) works as an embedded field.
 - complex numbers work in generic code: `a + b`, `a * b`, `-a`, `x++` and `x += y` on a `T` whose constraint allows `complex128`.
 - `[]T` and `*T` keep the real name of the type argument in `%T`, assertions and slice literals.
 - a struct or number held by value in an interface no longer answers `.(P)` for an interface that needs a pointer method.

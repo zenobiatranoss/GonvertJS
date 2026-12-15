@@ -90,7 +90,7 @@ func isMapType(t types.Type) bool {
 		return false
 	}
 
-	_, ok := t.Underlying().(*types.Map)
+	_, ok := coreUnderlying(t).(*types.Map)
 	return ok
 }
 
@@ -226,7 +226,7 @@ func (e *emitter) isMapExpr(expr ast.Expr) bool {
 		return false
 	}
 
-	_, ok = value.Type.Underlying().(*types.Map)
+	_, ok = coreUnderlying(value.Type).(*types.Map)
 	return ok
 }
 
@@ -242,7 +242,7 @@ func (e *emitter) mapKeyType(expr ast.Expr) types.Type {
 		return nil
 	}
 
-	if mapType, ok := value.Type.Underlying().(*types.Map); ok {
+	if mapType, ok := coreUnderlying(value.Type).(*types.Map); ok {
 		return mapType.Key()
 	}
 

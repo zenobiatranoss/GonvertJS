@@ -159,7 +159,7 @@ func (e *emitter) isMapTypeExpr(expr ast.Expr) bool {
 		return false
 	}
 
-	_, isMap := typeAndValue.Type.Underlying().(*gotypesstd.Map)
+	_, isMap := coreUnderlying(typeAndValue.Type).(*gotypesstd.Map)
 
 	return isMap
 }

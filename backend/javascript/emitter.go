@@ -868,7 +868,16 @@ func (e *emitter) aliasRuntimeReference(spec *ast.TypeSpec) (string, bool) {
 		return "", false
 	}
 
-	target := e.typeNameObjectOfExpression(spec.Type)
+	aliased := spec.Type
+	// an alias of an instance (E[int]) is bound to the class of the generic type
+	switch instance := aliased.(type) {
+	case *ast.IndexExpr:
+		aliased = instance.X
+	case *ast.IndexListExpr:
+		aliased = instance.X
+	}
+
+	target := e.typeNameObjectOfExpression(aliased)
 
 	if target == nil {
 		return "", false
