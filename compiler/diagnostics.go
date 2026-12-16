@@ -9,6 +9,7 @@ import (
 	"github.com/zenobiatranoss/GonvertJS/backend/javascript"
 )
 
+// kept as a string so it goes into json and test output without a translation table.
 type DiagnosticSeverity string
 
 const (
@@ -16,6 +17,8 @@ const (
 	DiagnosticWarning DiagnosticSeverity = "warning"
 )
 
+// one problem report. Phase says which stage complained (parse, typecheck, emit...),
+// file and position are best effort and may be zero.
 type Diagnostic struct {
 	Severity DiagnosticSeverity
 	Phase    string
@@ -25,10 +28,13 @@ type Diagnostic struct {
 	Column   int
 }
 
+// a bag of reports. only the first is surfaced as an error today, the rest are
+// there for tools that want the whole list.
 type Diagnostics struct {
 	Items []Diagnostic
 }
 
+// reports with no message are dropped; they would only print as blank lines.
 func (d *Diagnostics) Add(diagnostic Diagnostic) {
 	if diagnostic.Message == "" {
 		return
@@ -40,6 +46,7 @@ func (d Diagnostics) Empty() bool {
 	return len(d.Items) == 0
 }
 
+// the first report as an error, nil when there are none.
 func (d Diagnostics) Error() error {
 	if d.Empty() {
 		return nil
@@ -48,6 +55,8 @@ func (d Diagnostics) Error() error {
 	return errors.New(d.Items[0].String())
 }
 
+// shape: `phase: file:line:col: message`. every piece is optional and the
+// separators disappear with it.
 func (d Diagnostic) String() string {
 	location := ""
 
@@ -72,6 +81,9 @@ func (d Diagnostic) String() string {
 	return location + d.Message
 }
 
+// turns whatever went wrong into a Diagnostic. syntax errors and type errors carry
+// a real position, so those are unpacked; anything else just keeps its text and
+// the filename we were given.
 func DiagnosticFromError(err error, phase, filename string) Diagnostic {
 	result := Diagnostic{
 		Severity: DiagnosticError,
@@ -103,15 +115,20 @@ func DiagnosticFromError(err error, phase, filename string) Diagnostic {
 	return result
 }
 
+// code plus whatever was said about it. Code is empty if anything failed.
 type CompileResult struct {
 	Code        string
 	Diagnostics Diagnostics
 }
 
+// convenience so callers can write `if err := r.Err(); err != nil`.
 func (r CompileResult) Err() error {
 	return r.Diagnostics.Error()
 }
 
+// runs the whole pipeline on one file and reports problems as data instead of
+// returning on the first one. stops at the first failing phase, though: there is
+// no point type checking a file that did not parse.
 func (c *Compiler) CompileFileDetailed(path string) CompileResult {
 	result := CompileResult{}
 
@@ -160,10 +177,14 @@ func (c *Compiler) CompileFileDetailed(path string) CompileResult {
 	return result
 }
 
+// thin indirection, kept so the emit step has a name in stack traces.
 func javascriptEmitDetailed(c *Compiler, parsed *ParsedFile, analysis *Analysis) (string, error) {
 	return c.compileParsedFile(parsed, analysis)
 }
 
+// the part after analysis: export discovery, emit, then wrapping the module in
+// whatever format was asked for. deferred package inits are run last so the
+// wrapper sees finished code.
 func (c *Compiler) compileParsedFile(parsed *ParsedFile, analysis *Analysis) (string, error) {
 	if c == nil {
 		return "", fmt.Errorf("nil compiler")

@@ -7,23 +7,31 @@ import (
 	"strings"
 )
 
+// one go file the output came from. content is embedded in the map so devtools
+// can show the original without hitting the disk.
 type SourceMapSource struct {
 	Name    string
 	Content string
 }
 
+// a spot in an original file. all three are zero based, which is what the
+// source map format wants.
 type sourceMapLocation struct {
 	source int
 	line   int
 	column int
 }
 
+// an inverted index of one source file: token -> every place it shows up.
 type sourceMapFile struct {
 	tokens map[string][]sourceMapLocation
 }
 
+// words and numbers. punctuation tells us nothing about where we are.
 var sourceMapTokenPattern = regexp.MustCompile(`[\pL_$][\pL\pN_$]*|[0-9]+(?:\.[0-9]+)?`)
 
+// js keywords. they appear on half the generated lines and on none of the
+// spots we could usefully point at, so they get no vote.
 var sourceMapCommonTokens = map[string]bool{
 	"break": true, "case": true, "catch": true, "class": true, "const": true,
 	"continue": true, "default": true, "delete": true, "do": true, "else": true,
@@ -35,6 +43,8 @@ var sourceMapCommonTokens = map[string]bool{
 	"yield": true,
 }
 
+// tacks an inline (data: url) source map onto generated js. if marshalling fails
+// we hand back the code untouched, because a missing map beats a missing program.
 func AppendInlineSourceMap(generated string, sources []SourceMapSource) string {
 	if len(sources) == 0 {
 		return generated
@@ -53,6 +63,8 @@ func AppendInlineSourceMap(generated string, sources []SourceMapSource) string {
 		return comment
 	}
 
+	// both branches end up identical on purpose: the comment is appended directly
+	// and a trailing newline is already part of generated.
 	if strings.HasSuffix(generated, "\n") {
 		return generated + comment
 	}
@@ -60,6 +72,10 @@ func AppendInlineSourceMap(generated string, sources []SourceMapSource) string {
 	return generated + comment
 }
 
+// there is no real position tracking in the emitter, so this guesses. every
+// generated line is matched against the go source by the identifiers it uses.
+// the result is coarse (one mapping per line) but good enough for stack traces.
+// mappings stay nil when nothing matched, which keeps the field valid.
 func buildSourceMap(generated string, sources []SourceMapSource) map[string]any {
 	files := make([]sourceMapFile, len(sources))
 	for index, source := range sources {
@@ -77,6 +93,8 @@ func buildSourceMap(generated string, sources []SourceMapSource) map[string]any 
 			continue
 		}
 
+		// each segment is: generated column (always 0), source index, source line,
+		// source column. all but the first are deltas against the previous segment.
 		segment := vlq(0)
 		segment += vlq(location.source - previous.source)
 		segment += vlq(location.line - previous.line)
@@ -107,6 +125,7 @@ func buildSourceMap(generated string, sources []SourceMapSource) map[string]any 
 	}
 }
 
+// reads every token of a source file into the index. keywords are skipped.
 func indexSourceMapSource(source SourceMapSource, sourceIndex int) sourceMapFile {
 	file := sourceMapFile{
 		tokens: make(map[string][]sourceMapLocation),
@@ -130,6 +149,10 @@ func indexSourceMapSource(source SourceMapSource, sourceIndex int) sourceMapFile
 	return file
 }
 
+// picks the most plausible original location for one generated line.
+// rare identifiers score high (weight is 1/occurrences), so a line mentioning
+// a unique function name lands on that function. ties go to the earlier line,
+// and a best score under 0.75 means we would be making it up, so no mapping.
 func findSourceMapLocation(line string, files []sourceMapFile) (sourceMapLocation, bool) {
 	matches := sourceMapTokenPattern.FindAllStringIndex(line, -1)
 	if len(matches) == 0 {
@@ -184,6 +207,8 @@ func findSourceMapLocation(line string, files []sourceMapFile) (sourceMapLocatio
 	return best, true
 }
 
+// base64 variable length quantity, the encoding source maps use for numbers.
+// the sign lives in the lowest bit and every 5-bit group carries a continuation flag.
 func vlq(value int) string {
 	sign := 0
 	if value < 0 {

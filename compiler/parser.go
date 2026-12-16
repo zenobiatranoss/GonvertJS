@@ -12,6 +12,8 @@ import (
 	"strings"
 )
 
+// a parsed go file plus the things you keep needing afterwards: its fileset for
+// positions and the original bytes for error excerpts.
 type ParsedFile struct {
 	File   *ast.File
 	Fset   *token.FileSet
@@ -19,12 +21,15 @@ type ParsedFile struct {
 	Source []byte
 }
 
+// knobs for go/parser. all off by default, which is the fast path.
 type ParseOptions struct {
 	Trace                bool
 	ParseComments        bool
 	SkipObjectResolution bool
 }
 
+// AllErrors always: reporting ten mistakes at once beats making someone fix
+// them one build at a time.
 func parserMode(options ParseOptions) parser.Mode {
 	mode := parser.AllErrors
 
@@ -39,6 +44,7 @@ func parserMode(options ParseOptions) parser.Mode {
 	return mode
 }
 
+// reads and parses a file from disk with default options.
 func ParseFile(filename string) (*ParsedFile, error) {
 	return ParseFileWithOptions(filename, ParseOptions{})
 }
@@ -48,6 +54,9 @@ func ParseFileWithOptions(filename string, options ParseOptions) (*ParsedFile, e
 	return ParseFileWithFileSet(fset, filename, options)
 }
 
+// use this when several files must share one fileset (they must, for a package).
+// the file is read twice, once by the parser and once for Source, which is
+// wasteful but keeps the parser's own error positions intact.
 func ParseFileWithFileSet(fset *token.FileSet, filename string, options ParseOptions) (*ParsedFile, error) {
 	if fset == nil {
 		return nil, fmt.Errorf("compiler: nil file set")
@@ -71,6 +80,7 @@ func ParseFileWithFileSet(fset *token.FileSet, filename string, options ParseOpt
 	}, nil
 }
 
+// same as ParseFile but from memory. filename only labels positions.
 func ParseSource(filename string, source []byte) (*ParsedFile, error) {
 	return ParseSourceWithOptions(filename, source, ParseOptions{})
 }
@@ -80,6 +90,7 @@ func ParseSourceWithOptions(filename string, source []byte, options ParseOptions
 	return ParseSourceWithFileSet(fset, filename, source, options)
 }
 
+// Source is a copy, so the caller can reuse or modify its buffer afterwards.
 func ParseSourceWithFileSet(fset *token.FileSet, filename string, source []byte, options ParseOptions) (*ParsedFile, error) {
 	if fset == nil {
 		return nil, fmt.Errorf("compiler: nil file set")
@@ -98,10 +109,13 @@ func ParseSourceWithFileSet(fset *token.FileSet, filename string, source []byte,
 	}, nil
 }
 
+// parses a list of files as one package.
 func ParsePackage(filenames []string) (*Package, error) {
 	return ParsePackageWithOptions(filenames, ParseOptions{})
 }
 
+// files are parsed in sorted order so errors come out the same on every run.
+// mixed package names are rejected here, before the type checker sees them.
 func ParsePackageWithOptions(filenames []string, options ParseOptions) (*Package, error) {
 	if len(filenames) == 0 {
 		return nil, fmt.Errorf("compiler: no package files")
@@ -141,11 +155,15 @@ func ParsePackageWithOptions(filenames []string, options ParseOptions) (*Package
 	return pkg, nil
 }
 
+// build constraints are evaluated as if we were targeting js/wasm: that is the
+// platform the generated code pretends to be on.
 const (
 	go2jsGOOS   = "js"
 	go2jsGOARCH = "wasm"
 )
 
+// asks go/build whether a file name and its //go:build lines fit js/wasm.
+// errors count as "no" so a broken constraint never pulls a file in.
 func buildFileMatches(dir, path string) bool {
 	ctx := build.Default
 	ctx.GOOS = go2jsGOOS
@@ -159,10 +177,13 @@ func buildFileMatches(dir, path string) bool {
 	return should
 }
 
+// parses every buildable .go file in a directory.
 func ParsePackageDir(dirname string) (*Package, error) {
 	return ParsePackageDirWithOptions(dirname, ParseOptions{})
 }
 
+// skips subdirectories, _test files and anything the js/wasm constraints rule
+// out. a directory with nothing left is an error, not an empty package.
 func ParsePackageDirWithOptions(dirname string, options ParseOptions) (*Package, error) {
 	entries, err := os.ReadDir(dirname)
 	if err != nil {
@@ -204,6 +225,7 @@ func ParsePackageDirWithOptions(dirname string, options ParseOptions) (*Package,
 	return ParsePackageWithOptions(files, options)
 }
 
+// a nil file or a missing fileset gives the zero position, not a panic.
 func (p *ParsedFile) Position(pos token.Pos) token.Position {
 	if p == nil || p.Fset == nil {
 		return token.Position{}
@@ -212,6 +234,7 @@ func (p *ParsedFile) Position(pos token.Pos) token.Position {
 	return p.Fset.Position(pos)
 }
 
+// byte offset of a position, ignoring //line directives. -1 when unknown.
 func (p *ParsedFile) Offset(pos token.Pos) int {
 	if p == nil || p.Fset == nil {
 		return -1
@@ -221,10 +244,12 @@ func (p *ParsedFile) Offset(pos token.Pos) int {
 	return position.Offset
 }
 
+// has both an ast and a fileset, the minimum for doing anything useful.
 func (p *ParsedFile) Valid() bool {
 	return p != nil && p.File != nil && p.Fset != nil
 }
 
+// the name in the package clause, or empty for an invalid file.
 func (p *ParsedFile) PackageName() string {
 	if !p.Valid() || p.File.Name == nil {
 		return ""
@@ -233,6 +258,7 @@ func (p *ParsedFile) PackageName() string {
 	return p.File.Name.Name
 }
 
+// import specs as the parser saw them.
 func (p *ParsedFile) Imports() []*ast.ImportSpec {
 	if !p.Valid() {
 		return nil
@@ -241,6 +267,7 @@ func (p *ParsedFile) Imports() []*ast.ImportSpec {
 	return p.File.Imports
 }
 
+// top level decls in source order.
 func (p *ParsedFile) Declarations() []ast.Decl {
 	if !p.Valid() {
 		return nil
