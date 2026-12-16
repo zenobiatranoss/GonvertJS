@@ -5,6 +5,10 @@ import (
 	"strconv"
 )
 
+// sort.* is one of the few packages that gets special treatment instead of a shim:
+// the slice types are already js arrays, so sort.IntSlice(x) is just x, and the
+// interface-based entry points hand off to small runtime helpers.
+// returns true when it wrote something, so the caller knows not to try again.
 func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (bool, error) {
 	if !e.isPackageSelector(selector) {
 		return false, nil
@@ -16,6 +20,8 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 	}
 
 	switch selector.Sel.Name {
+	// conversions to the stdlib slice types change nothing at runtime. the
+	// methods hang off the type name the checker already knows about.
 	case "IntSlice", "StringSlice", "Float64Slice":
 		if len(call.Args) != 1 {
 			return false, nil
@@ -23,6 +29,8 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 
 		return true, e.emitExpr(call.Args[0])
 
+	// Reverse wraps whatever it was given; the type name rides along so the
+	// runtime can find Len/Less/Swap on the right class later.
 	case "Reverse":
 		if len(call.Args) != 1 {
 			return false, nil
@@ -40,6 +48,7 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 		e.write(")")
 		return true, nil
 
+	// IsSorted never mutates, so it only needs the same data+name pair.
 	case "IsSorted":
 		if len(call.Args) != 1 {
 			return false, nil
@@ -58,6 +67,8 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 
 		return true, nil
 
+	// Sort and Stable share a helper. the runtime sort is stable anyway, which
+	// is a legal way to implement an unstable sort.
 	case "Sort", "Stable":
 		if len(call.Args) != 1 {
 			return false, nil
@@ -79,6 +90,8 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 	return false, nil
 }
 
+// peels the sort.IntSlice(...) style conversions off an argument so the runtime
+// sees the raw array. anything it does not recognise is emitted untouched.
 func (e *emitter) emitSortData(expr ast.Expr) error {
 	value, ok := expr.(*ast.CallExpr)
 	if !ok {
@@ -110,6 +123,8 @@ func (e *emitter) emitSortData(expr ast.Expr) error {
 	return e.emitExpr(expr)
 }
 
+// the dynamic type's bare name, or empty when the checker has nothing. an
+// empty string just means "dispatch on the value itself" at runtime.
 func (e *emitter) sortInterfaceTypeName(expr ast.Expr) string {
 	if e.analysis == nil {
 		return ""
@@ -123,6 +138,8 @@ func (e *emitter) sortInterfaceTypeName(expr ast.Expr) string {
 	return named.Obj().Name()
 }
 
+// true for sort.IntSlice(x), sort.StringSlice(x) and sort.Float64Slice(x)
+// spelled out as calls, which is the only shape sort.Reverse needs to look through.
 func isSortSliceCall(expr ast.Expr) bool {
 	value, ok := expr.(*ast.CallExpr)
 	if !ok {
@@ -142,6 +159,8 @@ func isSortSliceCall(expr ast.Expr) bool {
 	return false
 }
 
+// cheap syntactic match for pkg.Name. it does not resolve imports, so a local
+// variable called sort would fool it. callers check isPackageSelector first.
 func isPackageFunc(selector *ast.SelectorExpr, pkg, name string) bool {
 	qualifier, ok := selector.X.(*ast.Ident)
 
