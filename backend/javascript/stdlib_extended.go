@@ -2072,7 +2072,7 @@ function go2jsSortIntSlice(values) {
 }
 
 function go2jsSortFloat64Slice(values) {
-	return go2jsSortSliceInPlace(values, (left, right) => (Number(left) < Number(right) ? -1 : Number(left) > Number(right) ? 1 : 0));
+	return go2jsSortSliceInPlace(values, (left, right) => go2jsCompareFloats(Number(left), Number(right)));
 }
 `
 }
