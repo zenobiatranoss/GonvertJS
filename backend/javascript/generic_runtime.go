@@ -208,6 +208,21 @@ function go2jsMakeStruct(desc, fields) {
 	return Object.assign(new constructor(), fields);
 }
 
+// go2jsDescIsInterface tells whether a type argument is itself an interface type.
+// go2jsIndexGeneric is x[i] for a value that may be a string or a slice: a
+// string gives the byte at that place, anything else is indexed as it is.
+function go2jsIndexGeneric(x, i) {
+	if (typeof x === "string") {
+		return go2jsStringIndexByte(x, i);
+	}
+
+	return x[i];
+}
+
+function go2jsDescIsInterface(desc) {
+	return desc === "interface" || (desc !== null && typeof desc === "object" && desc.kind === "interface");
+}
+
 function go2jsBoxTyped(value, desc) {
 	if (value !== null && value !== undefined && value.__go2js_interface === true) {
 		return value;
@@ -235,13 +250,20 @@ function go2jsBoxTyped(value, desc) {
 
 	if (desc !== null && typeof desc === "object" && typeof desc.kind === "string") {
 		switch (desc.kind) {
-		case "pointer":
-		case "interface":
 		case "slice":
 		case "map":
 		case "chan":
 		case "function":
 		case "array":
+			// a named one (type ss []int) carries methods that are found by the
+			// name, which a bare array does not have
+			if (typeof desc.concrete === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(desc.concrete)) {
+				return go2jsInterface(value, desc.concrete, desc.name);
+			}
+
+			return value;
+		case "pointer":
+		case "interface":
 		case "struct":
 			return value;
 		case "bool":

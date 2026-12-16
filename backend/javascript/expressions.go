@@ -1875,7 +1875,14 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 				if t := e.analyzedType(x.X); t != nil {
 					if _, isInterface := gotypes.Unalias(t).Underlying().(*gotypes.Interface); isInterface {
-						e.write("function* (receiver, ...args) { return yield* go2jsInterfaceCall(receiver, ")
+						boxed := "receiver"
+						if param, isParam := gotypes.Unalias(t).(*gotypes.TypeParam); isParam {
+							if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+								boxed = "go2jsBoxTyped(receiver, " + descriptor + ")"
+							}
+						}
+
+						e.write("function* (receiver, ...args) { return yield* go2jsInterfaceCall(" + boxed + ", ")
 						e.write(strconv.Quote(method.Name()))
 						e.write(", ...args); }")
 
@@ -1949,6 +1956,27 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 	case *ast.IndexExpr:
 		if e.isGenericInstantiation(x) {
 			return e.emitGenericFunctionValue(x)
+		}
+
+		// x[i] on a T that may be a string or a slice of bytes: only the value
+		// knows, so it is asked when the code runs
+		if param, isParam := gotypes.Unalias(e.analyzedType(x.X)).(*gotypes.TypeParam); isParam && typeSetHas(param.Constraint().Underlying(), isStringBasic, 0) {
+			e.needsRuntime = true
+			e.write("go2jsIndexGeneric(")
+
+			if err := e.emitExpr(x.X); err != nil {
+				return err
+			}
+
+			e.write(", ")
+
+			if err := e.emitExpr(x.Index); err != nil {
+				return err
+			}
+
+			e.write(")")
+
+			return nil
 		}
 
 		if e.isStringIndexExpr(x) {
@@ -3878,4 +3906,35 @@ func (e *emitter) captureFieldPointerParts(selector *ast.SelectorExpr) (owner, m
 	}
 
 	return owner, "go2jsOwner" + strings.TrimPrefix(whole, owner), true, nil
+}
+
+func isStringBasic(t gotypes.Type) bool {
+	basic, ok := t.Underlying().(*gotypes.Basic)
+	return ok && basic.Info()&gotypes.IsString != 0
+}
+
+// typeSetHas tells whether any term in a constraint's type set satisfies match.
+func typeSetHas(t gotypes.Type, match func(gotypes.Type) bool, depth int) bool {
+	iface, ok := t.(*gotypes.Interface)
+	if !ok || depth > 8 {
+		return false
+	}
+
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		embedded := iface.EmbeddedType(i)
+		if union, isUnion := embedded.(*gotypes.Union); isUnion {
+			for j := 0; j < union.Len(); j++ {
+				term := union.Term(j).Type()
+				if match(term) || typeSetHas(term.Underlying(), match, depth+1) {
+					return true
+				}
+			}
+			continue
+		}
+		if match(embedded) || typeSetHas(embedded.Underlying(), match, depth+1) {
+			return true
+		}
+	}
+
+	return false
 }
