@@ -241,6 +241,20 @@ func (e *emitter) emitTypeSwitchClause(clause *ast.CaseClause, first int, subjec
 		}
 	}
 
+	// case T: where T turns out to be an interface keeps the boxed value, since
+	// the bare one has lost the type its methods are looked up by.
+	if e.analysis != nil && len(clause.List) == 1 {
+		if param, ok := e.analyzedType(clause.List[0]).(*gotypesstd.TypeParam); ok {
+			if obj, has := e.analysis.Implicits[clause]; has && obj != nil {
+				if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+					e.writeIndent()
+					e.write("if (go2jsDescIsInterface(" + descriptor + ")) { " + e.resolveName(obj.Name()) + " = " + subject + "; }")
+					e.newline()
+				}
+			}
+		}
+	}
+
 	for _, stmt := range clause.Body {
 		if err := e.emitStmt(stmt); err != nil {
 			return err
