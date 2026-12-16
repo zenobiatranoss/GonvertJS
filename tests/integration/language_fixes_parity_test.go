@@ -568,3 +568,96 @@ func main() {
 }
 `)
 }
+
+func TestFloatSortPutsNaNFirstAndHandlesInfinities(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"sort"
+)
+
+func main() {
+	a := []float64{3, math.Inf(1), math.NaN(), -1, math.Inf(1), math.Inf(-1), 2}
+	b := append([]float64(nil), a...)
+	sort.Float64s(a)
+	slices.Sort(b)
+	fmt.Println(a)
+	fmt.Println(b)
+}
+`)
+}
+
+func TestPointersToStructFieldsCompareEqual(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type elem[T any] struct {
+	next, prev *elem[T]
+	v          T
+}
+
+type list[T any] struct {
+	root elem[T]
+	n    int
+}
+
+func (l *list[T]) init() *list[T] {
+	l.root.next = &l.root
+	l.root.prev = &l.root
+	return l
+}
+
+func main() {
+	var l list[int]
+	l.init()
+	root := &l.root
+	fmt.Println(l.root.next == root, l.root.prev == root, root == &l.root)
+}
+`)
+}
+
+func TestTypeParameterMethodExpressionsAndNamedSlices(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Stringer interface{ String() string }
+type myint int
+
+func (m myint) String() string { return fmt.Sprint("#", int(m)) }
+
+type names []string
+
+func (n names) String() string { return fmt.Sprint(len(n), " names") }
+
+func show[T Stringer](v T) (string, string) {
+	f := T.String
+	return v.String(), f(v)
+}
+
+type I interface{ foo() int }
+
+func (m myint) foo() int { return int(m) }
+
+func pick[T I](i I) string {
+	switch x := i.(type) {
+	case T:
+		return fmt.Sprint("T ", x.foo())
+	}
+	return "other"
+}
+
+func first[T interface{ []byte | string }](x T) byte { return x[0] }
+
+func main() {
+	fmt.Println(show(myint(4)))
+	fmt.Println(show(names{"a", "b"}))
+	fmt.Println(pick[I](myint(3)), pick[myint](myint(5)))
+	fmt.Println(first("hi"), first([]byte("yo")))
+}
+`)
+}

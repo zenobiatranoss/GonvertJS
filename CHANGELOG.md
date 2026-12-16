@@ -4,6 +4,10 @@ versioning is semver. everything below 1.0 is experimental: a snapshot of a tool
 
 ## [Unreleased]
 
+- `sort.Float64s`, `slices.Sort` and friends order NaN first and survive two infinities (the comparator used `a - b`, which is NaN for `+Inf - +Inf`).
+- two `&x.f` of a field holding a struct are the same pointer, so a list built around `&l.root` finds its own sentinel.
+- `T.Method` method expressions, `case T:` with an interface `T`, and methods on named slices or maps used as type arguments all work.
+- `x[i]` on a `T` that may be a string or `[]byte` gives a byte.
 - `a, b := f[int]()` (explicit type arguments, two results) destructures the result. it used to declare `a` and set `b` to the whole pair.
 - `p = &(*p).next` reads the owner once, so walking a list or tree with a pointer to a pointer no longer recurses forever.
 - type parameters limited to a slice, map or struct (`S ~[]E`, `M ~map[K]V`, `U` with a struct core) work with `make`, indexing, ranging and composite literals.

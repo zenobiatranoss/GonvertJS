@@ -7833,7 +7833,39 @@ function go2jsPointerAccessor(ptr, accessor) {
 // go2jsPtr makes the value a Go pointer stands for. A getter that is known to
 // answer with a plain value, rather than with a generator, is marked direct so
 // reading through the pointer does not pay for a check it cannot need.
+const go2jsStructPointers = new WeakMap();
+
+// go2jsPtr makes a pointer to a variable or a field. Pointers are compared by
+// identity, so two &x.f of a field that holds a struct (or an array) have to be
+// the same object, or a list built around &l.root would never see its own
+// sentinel. The struct is what is the same, so the pointer is remembered against it.
 function go2jsPtr(get, set, typeName, direct) {
+	if (direct !== true && typeName !== undefined) {
+		let target;
+
+		try {
+			target = get();
+		} catch (error) {
+			target = undefined;
+		}
+
+		if (target !== null && typeof target === "object" && target.__go2js_pointer !== true && typeof target.next !== "function") {
+			const known = go2jsStructPointers.get(target);
+
+			if (known !== undefined && known.typeName === typeName) {
+				return known.pointer;
+			}
+
+			const created = go2jsMakePtr(get, set, typeName, direct);
+			go2jsStructPointers.set(target, { typeName, pointer: created });
+			return created;
+		}
+	}
+
+	return go2jsMakePtr(get, set, typeName, direct);
+}
+
+function go2jsMakePtr(get, set, typeName, direct) {
 	const pointer = {
 		[go2jsPointerGet]: direct === true ? get : function () { return go2jsRunNow(get()); },
 		[go2jsPointerSet]: direct === true ? set : function (value) { return go2jsRunNow(set(value)); }
@@ -7907,7 +7939,7 @@ function go2jsFieldPtr(base, get, set, typeName, cached) {
 
 	// Taking the address evaluates the field access now, so a nil embedded
 	// pointer on the path panics here rather than when the pointer is read.
-	get();
+	const target = get();
 
 	if (cached !== undefined && cached !== null) {
 		return cached;
@@ -12295,9 +12327,36 @@ function go2jsStrCompare(a, b) {
 	return left.length < right.length ? -1 : left.length > right.length ? 1 : 0;
 }
 
+// go2jsCompareFloats orders numbers the way cmp.Compare does: a NaN is smaller
+// than everything and equal to another NaN. Plain subtraction cannot do that,
+// since Infinity - Infinity is a NaN and a comparator that returns one is
+// treated as "equal" by Array.prototype.sort.
+function go2jsCompareFloats(a, b) {
+	if (a < b) {
+		return -1;
+	}
+
+	if (a > b) {
+		return 1;
+	}
+
+	if (a === b) {
+		return 0;
+	}
+
+	const aNaN = a !== a;
+	const bNaN = b !== b;
+
+	if (aNaN && bNaN) {
+		return 0;
+	}
+
+	return aNaN ? -1 : 1;
+}
+
 function go2jsCompareValues(a, b) {
 	if (typeof a === "number" && typeof b === "number") {
-		return a < b ? -1 : a > b ? 1 : 0;
+		return go2jsCompareFloats(a, b);
 	}
 
 	if (typeof a === "string" && typeof b === "string") {
@@ -19388,7 +19447,7 @@ function go2jsSortFloat64s(values) {
 		return;
 	}
 
-	values.sort((a, b) => a - b);
+	values.sort(go2jsCompareFloats);
 }
 
 function go2jsSortStrings(values) {
