@@ -5,15 +5,19 @@ import (
 	"strings"
 )
 
+// how the output should look. build one with DefaultOptions and the With* helpers,
+// then Validate before trusting it.
 type Options struct {
 	PackageName string
-	Module      string
-	SourceMap   bool
-	Minify      bool
-	Strict      bool
-	Pretty      bool
-	Runtime     bool
-	Target      string
+	// esm, commonjs or iife. a few aliases are accepted, see normalizeModule.
+	Module    string
+	SourceMap bool
+	Minify    bool
+	Strict    bool
+	Pretty    bool
+	Runtime   bool
+	// an ecmascript edition like es2022. controls what syntax may be emitted.
+	Target string
 
 	// StackMegabytes, when above zero, has a program that is run by Node run on a
 	// thread with a stack that big, which is what a program that calls itself
@@ -22,6 +26,7 @@ type Options struct {
 	StackMegabytes int
 }
 
+// pretty, strict, with runtime, esm, es2022. the settings most people want.
 func DefaultOptions() Options {
 	return Options{
 		Module:  "esm",
@@ -32,21 +37,25 @@ func DefaultOptions() Options {
 	}
 }
 
+// every With* returns a modified copy; the receiver is never touched.
 func (o Options) WithPackageName(name string) Options {
 	o.PackageName = strings.TrimSpace(name)
 	return o
 }
 
+// lowercased and trimmed, not validated here.
 func (o Options) WithModule(module string) Options {
 	o.Module = strings.ToLower(strings.TrimSpace(module))
 	return o
 }
 
+// adds an inline source map to the output.
 func (o Options) WithSourceMap(enabled bool) Options {
 	o.SourceMap = enabled
 	return o
 }
 
+// turning minify on switches pretty off, because they contradict each other.
 func (o Options) WithMinify(enabled bool) Options {
 	o.Minify = enabled
 	if enabled {
@@ -55,11 +64,13 @@ func (o Options) WithMinify(enabled bool) Options {
 	return o
 }
 
+// "use strict" prologue on or off.
 func (o Options) WithStrict(enabled bool) Options {
 	o.Strict = enabled
 	return o
 }
 
+// turning pretty on switches minify off, same reason as above.
 func (o Options) WithPretty(enabled bool) Options {
 	o.Pretty = enabled
 	if enabled {
@@ -68,21 +79,27 @@ func (o Options) WithPretty(enabled bool) Options {
 	return o
 }
 
+// off means the output expects the runtime to be provided elsewhere.
 func (o Options) WithRuntime(enabled bool) Options {
 	o.Runtime = enabled
 	return o
 }
 
+// see StackMegabytes.
 func (o Options) WithStackMegabytes(megabytes int) Options {
 	o.StackMegabytes = megabytes
 	return o
 }
 
+// lowercased and trimmed, not validated here.
 func (o Options) WithTarget(target string) Options {
 	o.Target = strings.ToLower(strings.TrimSpace(target))
 	return o
 }
 
+// fills in blanks and resolves contradictions: empty module/target get defaults,
+// module aliases collapse to one spelling, and minify beats pretty. neither
+// flag set means pretty.
 func (o Options) Normalize() Options {
 	if strings.TrimSpace(o.Module) == "" {
 		o.Module = "esm"
@@ -104,6 +121,8 @@ func (o Options) Normalize() Options {
 	return o
 }
 
+// normalizes first, then rejects values the emitter has no answer for. the
+// stack limit of 4096 MB is generous on purpose; the OS has the last word.
 func (o Options) Validate() error {
 	o = o.Normalize()
 
@@ -137,6 +156,7 @@ func (o Options) Validate() error {
 	return nil
 }
 
+// cjs, common-js and commonjs are all the same thing. so are esm and module.
 func normalizeModule(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
 
@@ -152,6 +172,7 @@ func normalizeModule(value string) string {
 	}
 }
 
+// the Is* helpers normalize first, so "CJS" and "commonjs" both answer true.
 func (o Options) IsESM() bool {
 	return o.Normalize().Module == "esm"
 }
@@ -164,6 +185,7 @@ func (o Options) IsIIFE() bool {
 	return o.Normalize().Module == "iife"
 }
 
+// the normalized target string.
 func (o Options) TargetVersion() string {
 	return o.Normalize().Target
 }

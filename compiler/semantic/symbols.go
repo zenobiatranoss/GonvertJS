@@ -6,9 +6,13 @@ import (
 	"sort"
 )
 
+// what flavour of thing a name refers to. deliberately coarser than go/types,
+// which has no single enum for this.
 type SymbolKind uint8
 
 const (
+	// zero value on purpose: an unrecognised object reads as invalid instead of
+	// silently looking like a variable.
 	SymbolInvalid SymbolKind = iota
 	SymbolPackage
 	SymbolConst
@@ -19,23 +23,31 @@ const (
 	SymbolMethod
 )
 
+// one named thing in the program plus the identifier that introduced it.
 type Symbol struct {
-	Name       string
-	Kind       SymbolKind
-	Object     types.Object
+	Name   string
+	Kind   SymbolKind
+	Object types.Object
+	// where the name was declared. nil for objects with no source identifier.
 	Definition *ast.Ident
 }
 
+// flat name -> symbol lookup. not scope aware, so two things sharing a name
+// in different scopes will overwrite each other. fine for the callers so far,
+// which only want package level names.
 type Table struct {
 	symbols map[string]*Symbol
 }
 
+// an empty table, ready for Add.
 func NewTable() *Table {
 	return &Table{
 		symbols: make(map[string]*Symbol),
 	}
 }
 
+// later adds win. a nil table or nil object is ignored rather than panicking,
+// so callers can pass whatever the checker handed them.
 func (t *Table) Add(object types.Object, definition *ast.Ident) {
 	if t == nil || object == nil {
 		return
@@ -53,6 +65,7 @@ func (t *Table) Add(object types.Object, definition *ast.Ident) {
 	}
 }
 
+// nil when the name is unknown (or the table itself is nil).
 func (t *Table) Lookup(name string) *Symbol {
 	if t == nil || t.symbols == nil {
 		return nil
@@ -61,10 +74,12 @@ func (t *Table) Lookup(name string) *Symbol {
 	return t.symbols[name]
 }
 
+// Lookup, but you only care about yes or no.
 func (t *Table) Has(name string) bool {
 	return t.Lookup(name) != nil
 }
 
+// number of distinct names.
 func (t *Table) Len() int {
 	if t == nil {
 		return 0
@@ -73,6 +88,7 @@ func (t *Table) Len() int {
 	return len(t.symbols)
 }
 
+// sorted, so output built from it is the same on every run. map order is not.
 func (t *Table) Names() []string {
 	if t == nil {
 		return nil
@@ -88,6 +104,7 @@ func (t *Table) Names() []string {
 	return names
 }
 
+// symbols in name order, same reason as Names.
 func (t *Table) Symbols() []*Symbol {
 	if t == nil {
 		return nil
@@ -103,6 +120,8 @@ func (t *Table) Symbols() []*Symbol {
 	return result
 }
 
+// maps a go/types object onto our smaller enum. fields and methods land in
+// SymbolInvalid because Defs does not give us a clean way to tell them apart here.
 func kindOf(object types.Object) SymbolKind {
 	switch object.(type) {
 	case *types.Const:
@@ -120,6 +139,8 @@ func kindOf(object types.Object) SymbolKind {
 	}
 }
 
+// fills a table from everything the checker defined. a nil info gives an empty
+// table instead of an error.
 func Build(info *types.Info) *Table {
 	table := NewTable()
 

@@ -9,18 +9,23 @@ import (
 	"strings"
 )
 
+// the parsed files of one go package, in one place. every file must claim the same
+// package name; Validate is where that gets checked.
 type Package struct {
 	Name  string
 	Files []*ParsedFile
 	fset  *token.FileSet
 }
 
+// name may be empty, in which case the first file added decides.
 func NewPackage(name string) *Package {
 	return &Package{
 		Name: strings.TrimSpace(name),
 	}
 }
 
+// nil files are ignored. the first file also donates its fileset, because
+// position lookups need the set the file was parsed with.
 func (p *Package) Add(file *ParsedFile) {
 	if file == nil || file.File == nil {
 		return
@@ -37,12 +42,14 @@ func (p *Package) Add(file *ParsedFile) {
 	p.Files = append(p.Files, file)
 }
 
+// Add in a loop. no validation until you ask for it.
 func (p *Package) AddFiles(files ...*ParsedFile) {
 	for _, file := range files {
 		p.Add(file)
 	}
 }
 
+// for callers that parsed everything into one shared set up front.
 func (p *Package) SetFileSet(fset *token.FileSet) {
 	if p == nil {
 		return
@@ -51,6 +58,7 @@ func (p *Package) SetFileSet(fset *token.FileSet) {
 	p.fset = fset
 }
 
+// file count. Empty is the same question asked the other way round.
 func (p *Package) Len() int {
 	return len(p.Files)
 }
@@ -59,12 +67,16 @@ func (p *Package) Empty() bool {
 	return len(p.Files) == 0
 }
 
+// path order, stable. makes output independent of directory listing order.
 func (p *Package) Sort() {
 	sort.SliceStable(p.Files, func(i, j int) bool {
 		return p.Files[i].Path < p.Files[j].Path
 	})
 }
 
+// checks what the type checker would otherwise fail on in a confusing way: no
+// files, no name, a file from another package, the same path twice. paths
+// compare after Clean, and "." (an in-memory file) is exempt from the duplicate check.
 func (p *Package) Validate() error {
 	if p == nil {
 		return fmt.Errorf("compiler: nil package")
@@ -106,6 +118,7 @@ func (p *Package) Validate() error {
 	return nil
 }
 
+// cleaned paths of the files, skipping any without one.
 func (p *Package) Paths() []string {
 	result := make([]string, 0, len(p.Files))
 	for _, file := range p.Files {
@@ -117,6 +130,7 @@ func (p *Package) Paths() []string {
 	return result
 }
 
+// total top level declarations across files. a rough size measure.
 func (p *Package) Declarations() int {
 	count := 0
 	for _, file := range p.Files {
@@ -128,6 +142,7 @@ func (p *Package) Declarations() int {
 	return count
 }
 
+// funcs and methods together, in file order.
 func (p *Package) Functions() []*ast.FuncDecl {
 	var result []*ast.FuncDecl
 
@@ -146,6 +161,7 @@ func (p *Package) Functions() []*ast.FuncDecl {
 	return result
 }
 
+// every `type` spec, including the ones inside grouped declarations.
 func (p *Package) Types() []*ast.TypeSpec {
 	var result []*ast.TypeSpec
 
@@ -171,6 +187,7 @@ func (p *Package) Types() []*ast.TypeSpec {
 	return result
 }
 
+// unique import paths, sorted. aliases and blank imports are not told apart.
 func (p *Package) Imports() []string {
 	seen := make(map[string]struct{})
 	var result []string
@@ -203,6 +220,7 @@ func (p *Package) Imports() []string {
 	return result
 }
 
+// true for package main with a plain func main (a method called main does not count).
 func (p *Package) HasMain() bool {
 	if p.Name != "main" {
 		return false
@@ -217,6 +235,8 @@ func (p *Package) HasMain() bool {
 	return false
 }
 
+// prefers the package's own set; if none was set it borrows a file's, and as a
+// last resort returns an empty one so callers never get nil.
 func (p *Package) FileSet() *token.FileSet {
 	if p != nil && p.fset != nil {
 		return p.fset
@@ -231,6 +251,7 @@ func (p *Package) FileSet() *token.FileSet {
 	return token.NewFileSet()
 }
 
+// bare ast files, in the form go/types.Config.Check wants.
 func (p *Package) ASTFiles() []*ast.File {
 	result := make([]*ast.File, 0, len(p.Files))
 
@@ -245,6 +266,7 @@ func (p *Package) ASTFiles() []*ast.File {
 	return result
 }
 
+// pos -> file:line:col through the package's fileset.
 func (p *Package) Position(pos token.Pos) token.Position {
 	return p.FileSet().Position(pos)
 }

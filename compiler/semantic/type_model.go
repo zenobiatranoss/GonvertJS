@@ -5,12 +5,17 @@ import (
 	"go/types"
 )
 
+// the broad family a type belongs to. unlike go/types there is one entry for each
+// family, which makes switch statements in the backend a lot shorter.
 type TypeKind uint8
 
 const (
+	// also what a nil type becomes, so a zero model is safely "nothing".
 	TypeInvalid TypeKind = iota
 	TypeBasic
 	TypeNamed
+	// aliases are kept apart from named types: since go 1.22 they are real nodes
+	// in the type graph and not just a different spelling.
 	TypeAlias
 	TypePointer
 	TypeInterface
@@ -25,11 +30,14 @@ const (
 	TypeUnion
 )
 
+// one type, taken apart once so nobody has to run the same type switch again.
+// Type is what the caller passed in, Underlying is after unaliasing.
 type TypeModel struct {
 	Type       types.Type
 	Underlying types.Type
 	Kind       TypeKind
 	Name       string
+	// import path + name for declared types, the checker's own spelling otherwise.
 	Qualified  string
 	Comparable bool
 	Nilable    bool
@@ -37,6 +45,9 @@ type TypeModel struct {
 	Methods    *types.MethodSet
 }
 
+// fills in a TypeModel. kind is decided by the declared type first (named,
+// alias) and by the underlying type for everything else. a type this does
+// not recognise ends up as TypeInvalid rather than guessing.
 func InspectType(t types.Type) TypeModel {
 	if t == nil {
 		return TypeModel{Kind: TypeInvalid}
@@ -104,6 +115,7 @@ func InspectType(t types.Type) TypeModel {
 	return model
 }
 
+// unqualified name for declared types, printed form for the rest.
 func TypeName(t types.Type) string {
 	if t == nil {
 		return ""
@@ -119,6 +131,7 @@ func TypeName(t types.Type) string {
 	}
 }
 
+// strips aliases and then names, one call instead of two.
 func UnderlyingType(t types.Type) types.Type {
 	if t == nil {
 		return nil
@@ -126,6 +139,7 @@ func UnderlyingType(t types.Type) types.Type {
 	return types.Unalias(t).Underlying()
 }
 
+// true for declared types and aliases, false for int, []byte and the like.
 func IsNamed(t types.Type) bool {
 	switch t.(type) {
 	case *types.Named, *types.Alias:
@@ -135,6 +149,7 @@ func IsNamed(t types.Type) bool {
 	}
 }
 
+// looks through names: a named type over an interface counts.
 func IsInterface(t types.Type) bool {
 	if t == nil {
 		return false
@@ -143,6 +158,7 @@ func IsInterface(t types.Type) bool {
 	return ok
 }
 
+// looks through names the same way IsInterface does.
 func IsPointer(t types.Type) bool {
 	if t == nil {
 		return false
@@ -151,14 +167,18 @@ func IsPointer(t types.Type) bool {
 	return ok
 }
 
+// can the zero value be nil? true for pointers, interfaces, slices, maps, funcs and
+// chans (and the untyped nil itself).
 func IsNilable(t types.Type) bool {
 	return isNilable(t)
 }
 
+// supports < and >. numbers and strings only; complex numbers are not ordered.
 func IsOrdered(t types.Type) bool {
 	return isOrdered(t)
 }
 
+// a nil on either side is never assignable, instead of a panic inside go/types.
 func AssignableTo(from, to types.Type) bool {
 	if from == nil || to == nil {
 		return false
@@ -166,6 +186,7 @@ func AssignableTo(from, to types.Type) bool {
 	return types.AssignableTo(from, to)
 }
 
+// same nil rule as AssignableTo.
 func ConvertibleTo(from, to types.Type) bool {
 	if from == nil || to == nil {
 		return false
@@ -173,6 +194,7 @@ func ConvertibleTo(from, to types.Type) bool {
 	return types.ConvertibleTo(from, to)
 }
 
+// exact type identity. two nils count as identical.
 func Identical(a, b types.Type) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -180,6 +202,7 @@ func Identical(a, b types.Type) bool {
 	return types.Identical(a, b)
 }
 
+// like Identical but two structs differing only in field tags match.
 func IdenticalIgnoreTags(a, b types.Type) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -187,6 +210,8 @@ func IdenticalIgnoreTags(a, b types.Type) bool {
 	return types.IdenticalIgnoreTags(a, b)
 }
 
+// does t satisfy the interface? iface can be a named interface type; anything
+// that is not an interface at heart gives false.
 func Implements(t, iface types.Type) bool {
 	if t == nil || iface == nil {
 		return false
@@ -200,6 +225,7 @@ func Implements(t, iface types.Type) bool {
 	return types.Implements(t, target)
 }
 
+// could a value of interface type iface hold a t at runtime?
 func AssertableTo(t, iface types.Type) bool {
 	if t == nil || iface == nil {
 		return false
@@ -213,6 +239,7 @@ func AssertableTo(t, iface types.Type) bool {
 	return types.AssertableTo(target, t)
 }
 
+// never nil, even for a nil type.
 func MethodSet(t types.Type) *types.MethodSet {
 	if t == nil {
 		return types.NewMethodSet(nil)
@@ -220,6 +247,7 @@ func MethodSet(t types.Type) *types.MethodSet {
 	return types.NewMethodSet(t)
 }
 
+// method names in the method set's own order (sorted by the checker).
 func MethodNames(t types.Type) []string {
 	methods := MethodSet(t)
 	names := make([]string, 0, methods.Len())
@@ -231,6 +259,7 @@ func MethodNames(t types.Type) []string {
 	return names
 }
 
+// first method by that name in the type's method set.
 func Method(t types.Type, name string) (*types.Func, bool) {
 	methods := MethodSet(t)
 
@@ -245,6 +274,7 @@ func Method(t types.Type, name string) (*types.Func, bool) {
 	return nil, false
 }
 
+// for a func type, or a named type whose underlying type is one. no alias handling.
 func SignatureOf(t types.Type) (*types.Signature, bool) {
 	if t == nil {
 		return nil, false
@@ -263,6 +293,7 @@ func SignatureOf(t types.Type) (*types.Signature, bool) {
 	return nil, false
 }
 
+// the type a pointer points at, or false for non-pointers.
 func PointerBase(t types.Type) (types.Type, bool) {
 	if t == nil {
 		return nil, false
@@ -276,6 +307,7 @@ func PointerBase(t types.Type) (types.Type, bool) {
 	return pointer.Elem(), true
 }
 
+// the Basic case is for the untyped nil constant only; no other basic type can be nil.
 func isNilable(t types.Type) bool {
 	if t == nil {
 		return false
@@ -301,6 +333,7 @@ func isNilable(t types.Type) bool {
 	}
 }
 
+// only the basic kinds listed qualify; untyped constants and booleans do not.
 func isOrdered(t types.Type) bool {
 	if t == nil {
 		return false
@@ -332,6 +365,7 @@ func isOrdered(t types.Type) bool {
 	return false
 }
 
+// single line summary for logs and test messages.
 func DescribeType(t types.Type) string {
 	if t == nil {
 		return "<nil>"
