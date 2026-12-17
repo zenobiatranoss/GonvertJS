@@ -680,3 +680,24 @@ func main() {
 }
 `)
 }
+
+func TestStructsOfDifferentTypesAreNotEqualInAnInterface(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type A struct{ n int }
+type B struct{ n int }
+type E1 struct{}
+type E2 struct{}
+
+func main() {
+	var a, b any = A{1}, B{1}
+	fmt.Println(a == b, a == A{1}, b == B{1})
+	var e, f any = E1{}, E2{}
+	fmt.Println(e == f, e == E1{})
+	m := map[any]int{E1{}: 1, E2{}: 2}
+	fmt.Println(len(m), m[E1{}], m[E2{}])
+}
+`)
+}

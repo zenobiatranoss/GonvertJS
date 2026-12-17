@@ -9256,6 +9256,13 @@ function go2jsEqual(a, b, deep, seen) {
 			return false;
 		}
 
+		// two struct types that happen to look alike are still two types, so a
+		// pair of values from different named classes is never equal
+		if (a.constructor !== b.constructor && a.constructor !== Object && b.constructor !== Object &&
+			typeof a.constructor === "function" && typeof b.constructor === "function") {
+			return false;
+		}
+
 		// A blank field has no name a program can read, and Go leaves it out of
 		// a struct comparison even though it occupies storage in the struct.
 		const ak = Object.keys(a).filter(key => key !== "_");
