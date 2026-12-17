@@ -661,3 +661,22 @@ func main() {
 }
 `)
 }
+
+func TestAppendSpreadsStringOrBytesTypeParameter(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func add[S ~string | ~[]byte](buf *[]byte, s S) {
+	*buf = append(*buf, s...)
+}
+
+func main() {
+	var buf []byte
+	add(&buf, "foo")
+	add(&buf, []byte("bar"))
+	add(&buf, "é")
+	fmt.Println(string(buf), len(buf))
+}
+`)
+}

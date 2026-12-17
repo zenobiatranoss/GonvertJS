@@ -3872,6 +3872,18 @@ func genericComplexOp(op token.Token) (string, bool) {
 
 // typeParamMayBeComplex tells whether t is a type parameter whose type set
 // has a complex number in it.
+// typeParamHasString says whether t is a type parameter whose type set lets
+// a string through, like ~string | ~[]byte.
+func typeParamHasString(t gotypes.Type) bool {
+	param, ok := gotypes.Unalias(t).(*gotypes.TypeParam)
+	if !ok {
+		return false
+	}
+	return typeSetHas(param.Constraint().Underlying(), func(term gotypes.Type) bool {
+		return isStringType(term)
+	}, 0)
+}
+
 func typeParamMayBeComplex(t gotypes.Type) bool {
 	param, ok := gotypes.Unalias(t).(*gotypes.TypeParam)
 	if !ok {

@@ -367,5 +367,13 @@ function go2jsConvert(type, value) {
 		return value
 	}
 }
+
+// append(buf, s...) where s is a string or a byte slice, decided by the value
+function go2jsSpreadBytes(value) {
+	if (typeof value === "string") {
+		return go2jsStringToBytes(value);
+	}
+	return value ?? [];
+}
 `
 }

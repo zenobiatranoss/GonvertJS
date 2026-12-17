@@ -510,17 +510,22 @@ func (e *emitter) emitCollectionBuiltinCall(call *ast.CallExpr) (bool, error) {
 			// Bytes are appended from a string by what the string holds as bytes.
 			fromString := spread && isStringType(e.analyzedType(arg))
 
+			// a type parameter like ~string | ~[]byte is only known at run time
+			mixed := spread && !fromString && typeParamHasString(e.analyzedType(arg))
+
 			if spread {
 				e.write("...")
 
 				// A nil slice has nothing in it to spread.
-				if !fromString {
+				if !fromString && !mixed {
 					e.write("(")
 				}
 			}
 
 			if fromString {
 				e.write("go2jsStringToBytes(")
+			} else if mixed {
+				e.write("go2jsSpreadBytes(")
 			}
 
 			var elemTarget gotypes.Type
@@ -542,7 +547,7 @@ func (e *emitter) emitCollectionBuiltinCall(call *ast.CallExpr) (bool, error) {
 				return true, err
 			}
 
-			if fromString {
+			if fromString || mixed {
 				e.write(")")
 			} else if spread {
 				e.write(" ?? [])")
