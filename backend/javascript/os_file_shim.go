@@ -293,7 +293,13 @@ function go2jsOSError(message, syscall, path, target) {
 		error.cause = errno;
 	}
 
-	return error;
+	// what a program reads off an *fs.PathError: the operation, the name and
+	// the condition, held apart from the message they are printed as
+	error.Op = String(syscall);
+	error.Path = String(path);
+	error.Err = errno !== null ? errno : new Error(text);
+
+	return go2jsNameError(error, "*fs.PathError");
 }
 
 function go2jsOSWrapFile(fd, path, appending) {

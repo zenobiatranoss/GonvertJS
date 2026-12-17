@@ -722,3 +722,23 @@ func main() {
 }
 `)
 }
+
+func TestPathErrorFieldsFromOpen(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+)
+
+func main() {
+	_, err := os.Open("/nonexistent/x")
+	var pe *fs.PathError
+	fmt.Println(errors.As(err, &pe))
+	fmt.Println(pe.Op, pe.Path, pe.Err, errors.Is(err, fs.ErrNotExist))
+	fmt.Println(pe.Unwrap() == pe.Err)
+}
+`)
+}
