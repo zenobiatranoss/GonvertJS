@@ -701,3 +701,24 @@ func main() {
 }
 `)
 }
+
+func TestErrorfWithSeveralWrapVerbs(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+)
+
+func main() {
+	w := fmt.Errorf("a %w and %w", io.EOF, fs.ErrNotExist)
+	fmt.Println(w, errors.Is(w, io.EOF), errors.Is(w, fs.ErrNotExist), errors.Unwrap(w) == nil)
+	x := fmt.Errorf("100%% %w, got %d", io.ErrClosedPipe, 3)
+	fmt.Println(x, errors.Is(x, io.ErrClosedPipe), errors.Unwrap(x) == io.ErrClosedPipe)
+	y := fmt.Errorf("%w|%w", nil, io.EOF)
+	fmt.Println(y, errors.Is(y, io.EOF))
+}
+`)
+}

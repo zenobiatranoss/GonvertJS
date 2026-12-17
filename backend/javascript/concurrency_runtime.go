@@ -1408,16 +1408,26 @@ function go2jsWrapError(format, ...args) {
 
 	go2jsNameError(error, wrapped === 0 ? "*errors.errorString" : wrapped === 1 ? "*fmt.wrapError" : "*fmt.wrapErrors");
 
-	for (let i = 0; i < args.length; i++) {
-		if (format.includes("%w")) {
-			const verbs = format.match(/%[+#0 -.]*[0-9.]*[a-zA-Z]/g) || [];
-			const position = verbs.indexOf("%w");
+	// every %w names one of the arguments as a cause, in the order they appear
+	const causes = [];
+	let position = 0;
 
-			if (position === i) {
-				error.cause = args[i];
-				break;
-			}
+	for (const verb of String(format).match(/%%|%[+#0 -.]*[0-9.]*[a-zA-Z]/g) || []) {
+		if (verb === "%%") {
+			continue;
 		}
+
+		if (verb.endsWith("w") && args[position] !== null && args[position] !== undefined) {
+			causes.push(args[position]);
+		}
+
+		position++;
+	}
+
+	if (causes.length === 1) {
+		error.cause = causes[0];
+	} else if (causes.length > 1) {
+		error.joined = causes;
 	}
 
 	return error;
