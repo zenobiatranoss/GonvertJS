@@ -586,17 +586,93 @@ function go2jsSlicesInsert(a, index, ...values) {
 	return a.slice(0, clamped).concat(values, a.slice(clamped));
 }
 
-function go2jsSlicesDelete(a, start, end) {
-	if (a === null || a === undefined) {
-		return null;
+// the slices functions that shuffle elements around work in the storage the
+// slice already has, the way Go's do, so a second slice over the same array
+// sees what they did and the capacity stays what it was.
+function go2jsSlicesZeroLike(sample) {
+	switch (typeof sample) {
+	case "number":
+		return 0;
+	case "bigint":
+		return 0n;
+	case "string":
+		return "";
+	case "boolean":
+		return false;
 	}
 
-	a = go2jsSliceList(a);
+	if (sample !== null && typeof sample === "object" && !Array.isArray(sample) &&
+		typeof sample.constructor === "function" && sample.constructor !== Object) {
+		try {
+			return new sample.constructor(...(Array.isArray(sample.__go2js_type_args) ? sample.__go2js_type_args : []));
+		} catch (error) {
+			return null;
+		}
+	}
 
-	const low = Math.max(0, Math.min(start, a.length));
-	const high = Math.max(low, Math.min(end, a.length));
+	return null;
+}
 
-	return a.slice(0, low).concat(a.slice(high));
+// go2jsSlicesClearTail zeroes the elements of a slice's storage from one place
+// to another, which is what a function that made a slice shorter leaves behind
+// the new end so nothing stale is kept alive there.
+function go2jsSlicesClearTail(state, from, to) {
+	if (to <= from) {
+		return;
+	}
+
+	const zero = go2jsSlicesZeroLike(state.data[state.offset + from]);
+
+	for (let i = from; i < to; i++) {
+		state.data[state.offset + i] = typeof zero === "object" && zero !== null
+			? go2jsSlicesZeroLike(zero)
+			: zero;
+	}
+}
+
+function go2jsSlicesDelete(a, start, end) {
+	if (a === null || a === undefined) {
+		if (start === 0 && end === 0) {
+			return null;
+		}
+
+		throw new RangeError(go2jsRuntimeErrorPrefix + "slice bounds out of range [:" + end + "] with capacity 0");
+	}
+
+	if (a instanceof Uint8Array) {
+		if (start < 0 || end > a.length || start > end) {
+			throw new RangeError(go2jsRuntimeErrorPrefix + "slice bounds out of range [" + start + ":" + end + "]");
+		}
+
+		if (start === end) {
+			return a;
+		}
+
+		a.copyWithin(start, end);
+		a.fill(0, a.length - (end - start));
+
+		return a.subarray(0, a.length - (end - start));
+	}
+
+	const state = go2jsSliceState(a);
+
+	// the bounds are checked the way a three index slice of the whole is
+	go2jsSliceRange(a, start, end, state.length);
+
+	if (start === end) {
+		return a;
+	}
+
+	const removed = end - start;
+	const kept = state.length - removed;
+
+	for (let i = end; i < state.length; i++) {
+		state.data[state.offset + i - removed] = state.data[state.offset + i];
+	}
+
+	go2jsSlicesClearTail(state, kept, state.length);
+
+	return go2jsSliceView(state.data, state.offset, kept, state.capacity);
 }
 
 function go2jsSlicesDeleteFunc(a, predicate) {

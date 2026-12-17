@@ -771,3 +771,41 @@ func main() {
 }
 `)
 }
+
+func TestSlicesDeleteWorksInPlaceAndClearsTheTail(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+type pt struct{ x, y int }
+
+func main() {
+	a := []int{1, 2, 3, 4, 5}
+	d := slices.Delete(a, 1, 3)
+	fmt.Println(d, len(d), cap(d), a)
+
+	s := []string{"a", "b", "c", "d"}
+	t := slices.Delete(s[1:], 0, 2)
+	fmt.Printf("%q %q %d\n", t, s, cap(t))
+
+	p := []pt{{1, 2}, {3, 4}, {5, 6}}
+	q := slices.Delete(p, 0, 1)
+	fmt.Println(q, p)
+
+	var n []int
+	fmt.Println(slices.Delete(n, 0, 0) == nil)
+	all := slices.Delete([]int{1, 2}, 0, 2)
+	fmt.Println(all, len(all), all == nil)
+
+	b := []byte("hello")
+	b = slices.Delete(b, 1, 3)
+	fmt.Println(string(b), len(b))
+
+	defer func() { fmt.Println(recover() != nil) }()
+	slices.Delete(a, 2, 9)
+}
+`)
+}
