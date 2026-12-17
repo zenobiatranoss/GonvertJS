@@ -742,3 +742,32 @@ func main() {
 }
 `)
 }
+
+func TestTypeAssertAndSwitchOnPathError(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"strconv"
+)
+
+func main() {
+	_, err := os.ReadFile("/nonexistent/y")
+	switch e := err.(type) {
+	case *fs.PathError:
+		fmt.Println("path", e.Op, e.Path)
+	default:
+		fmt.Printf("other %T\n", e)
+	}
+	_, err = strconv.Atoi("x")
+	if ne, ok := err.(*strconv.NumError); ok {
+		fmt.Println(ne.Func, ne.Num, ne.Err)
+	}
+	err = os.Remove("/nonexistent/z")
+	pe, ok := err.(*fs.PathError)
+	fmt.Println(ok, pe.Op)
+}
+`)
+}

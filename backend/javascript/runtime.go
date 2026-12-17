@@ -9707,6 +9707,10 @@ function go2jsAnyTypeName(name) {
 function go2jsSwitchCaseIndex(value, labels) {
 	const name = go2jsSwitchTypeOf(value);
 
+	// an error made by the runtime also answers to the Go type it stands for
+	const errorName = value !== null && value !== undefined && typeof value === "object" &&
+		typeof value.__go2js_error_name === "string" ? value.__go2js_error_name : null;
+
 	for (let index = 0; index < labels.length; index++) {
 		const label = labels[index];
 
@@ -9733,6 +9737,7 @@ function go2jsSwitchCaseIndex(value, labels) {
 		// to their last part, and finally the labels that name an interface,
 		// which match on the methods the value carries.
 		if (name === label ||
+			(errorName !== null && go2jsSameTypeName(errorName, label)) ||
 			go2jsAnyTypeName(name) === go2jsAnyTypeName(label) ||
 			go2jsShortTypeName(name) === go2jsShortTypeName(label) ||
 			go2jsSatisfiesInterface(value, label)) {
@@ -10042,6 +10047,12 @@ function go2jsAssertOK(value, typeName, required, zero) {
     }
 
     if (value !== null && value !== undefined && go2jsSameTypeName(go2jsTypeOf(value), typeName)) {
+        return [value, true];
+    }
+
+    // an error the runtime made says which Go type it stands for
+    if (value !== null && value !== undefined && typeof value === "object" &&
+        typeof value.__go2js_error_name === "string" && go2jsSameTypeName(value.__go2js_error_name, typeName)) {
         return [value, true];
     }
 
