@@ -809,3 +809,37 @@ func main() {
 }
 `)
 }
+
+func TestSlicesInsertUsesTheRoomItHas(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	a := []int{1, 2, 3, 4, 5}
+	r := slices.Insert(a[:3], 1, 9)
+	fmt.Println(r, len(r), cap(r), a)
+
+	g := slices.Insert(a, 1, 9, 8)
+	fmt.Println(g, len(g), cap(g), a)
+
+	z := make([]int, 2, 8)
+	w := slices.Insert(z, 2, 5)
+	fmt.Println(w, len(w), cap(w), z[:3])
+
+	var n []string
+	n = slices.Insert(n, 0, "x", "y")
+	fmt.Println(n, len(n))
+	fmt.Println(slices.Insert(n, 2, "z"), slices.Insert(n, 1))
+
+	b := slices.Insert([]byte("ac"), 1, 'b')
+	fmt.Println(string(b))
+
+	defer func() { fmt.Println(recover() != nil) }()
+	slices.Insert(n, 7, "q")
+}
+`)
+}

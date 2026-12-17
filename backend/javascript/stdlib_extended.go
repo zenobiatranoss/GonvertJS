@@ -579,11 +579,51 @@ function go2jsSlicesCompactFunc(a, equals) {
 }
 
 function go2jsSlicesInsert(a, index, ...values) {
-	a = go2jsSliceList(a);
+	const n = go2jsSliceLen(a);
 
-	const clamped = Math.max(0, Math.min(index, a.length));
+	if (index < 0 || index > n) {
+		throw new RangeError(go2jsRuntimeErrorPrefix + "slice bounds out of range [" + index + ":" + n + "]");
+	}
 
-	return a.slice(0, clamped).concat(values, a.slice(clamped));
+	if (values.length === 0) {
+		return a;
+	}
+
+	if (index === n) {
+		return go2jsSliceAppend(a, ...values);
+	}
+
+	const m = values.length;
+
+	// a slice that cannot hold the result is rebuilt the way append would
+	// grow it, with the old elements on either side of the new ones
+	if (a instanceof Uint8Array || n + m > go2jsSliceCap(a)) {
+		const head = a instanceof Uint8Array ? Array.from(a.subarray(0, index)) : go2jsSliceRange(a, 0, index);
+		const grown = go2jsSliceAppend(head, ...new Array(n + m - index).fill(undefined));
+
+		for (let i = 0; i < m; i++) {
+			grown[index + i] = values[i];
+		}
+
+		for (let i = index; i < n; i++) {
+			grown[i + m] = a[i];
+		}
+
+		return a instanceof Uint8Array ? Uint8Array.from(grown) : grown;
+	}
+
+	// there is room, so the tail moves up inside the same storage
+	const state = go2jsSliceState(a);
+
+	for (let i = n - 1; i >= index; i--) {
+		state.data[state.offset + i + m] = state.data[state.offset + i];
+	}
+
+	for (let i = 0; i < m; i++) {
+		state.data[state.offset + index + i] = values[i];
+	}
+
+	return go2jsSliceView(state.data, state.offset, n + m, state.capacity);
 }
 
 // the slices functions that shuffle elements around work in the storage the
