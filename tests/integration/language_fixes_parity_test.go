@@ -986,3 +986,44 @@ func main() {
 }
 `)
 }
+
+func TestBufioWriterFlushesWhenItsBufferFills(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+type spy struct{ calls []string }
+
+func (s *spy) Write(p []byte) (int, error) {
+	s.calls = append(s.calls, string(p))
+	return len(p), nil
+}
+
+func main() {
+	var s spy
+	w := bufio.NewWriterSize(&s, 8)
+	w.WriteString("abc")
+	fmt.Println(w.Buffered(), w.Available(), len(s.calls))
+	w.WriteString("defgh")
+	fmt.Println(w.Buffered(), w.Available(), s.calls)
+	w.WriteString("ijk")
+	fmt.Println(w.Buffered(), s.calls)
+	w.WriteString("0123456789ABCDEF")
+	fmt.Println(w.Buffered(), s.calls)
+	w.WriteByte('!')
+	w.WriteRune('é')
+	fmt.Println(w.Buffered(), w.Size())
+	w.Flush()
+	fmt.Printf("%q\n", s.calls)
+
+	out := bufio.NewWriter(os.Stdout)
+	defer out.Flush()
+	fmt.Fprintf(out, "buffered %d\n", 1)
+	fmt.Println("direct first")
+}
+`)
+}

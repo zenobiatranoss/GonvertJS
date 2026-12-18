@@ -561,21 +561,95 @@ function go2jsBufioNewWriterWithSize(destination, size) {
 		return pending.length;
 	}
 
+	// hands bytes to whatever is being written to and says whether it worked
+	function emit(bytes) {
+		let written;
+		if (target !== null && target !== undefined && typeof target.write === "function") {
+			written = go2jsWriteDestination(target, go2jsBytesToString(bytes));
+		} else {
+			written = go2jsWriteDestination(target, null, bytes);
+		}
+
+		return Array.isArray(written) ? written[1] : null;
+	}
+
+	function flush() {
+		if (pending.length === 0) {
+			return null;
+		}
+
+		const bytes = pending;
+		pending = [];
+
+		return emit(bytes);
+	}
+
+	// the way Go's writer fills its buffer: whatever fits is held, a full
+	// buffer goes out, and a write bigger than the whole buffer is passed
+	// straight through when there is nothing held in front of it
+	function put(list, direct) {
+		let done = 0;
+
+		while (list.length - done > size - pending.length) {
+			if (pending.length === 0 && direct) {
+				const failure = emit(list.slice(done));
+
+				if (failure !== null) {
+					return [done, failure];
+				}
+
+				return [list.length, null];
+			}
+
+			const room = size - pending.length;
+			hold(list.slice(done, done + room));
+			done += room;
+
+			const failure = flush();
+
+			if (failure !== null) {
+				return [done, failure];
+			}
+		}
+
+		hold(list.slice(done));
+
+		return [list.length, null];
+	}
+
 	return {
 		Write: function (chunk) {
-			const list = go2jsToArray(chunk);
-			hold(list);
-			return [list.length, null];
+			return put(go2jsToArray(chunk), true);
 		},
 		WriteString: function (chunk) {
-			const list = go2jsStringToBytes(go2jsStringify(chunk));
-			hold(list);
-			return [list.length, null];
+			// a string only skips the buffer when what is written to can take
+			// a string itself, which is how Go's writer decides it too
+			const direct = target !== null && target !== undefined && typeof target.WriteString === "function";
+
+			return put(go2jsStringToBytes(go2jsStringify(chunk)), direct);
 		},
 		WriteRune: function (value) {
-			return this.WriteString(String.fromCodePoint(Number(value)));
+			const bytes = go2jsStringToBytes(String.fromCodePoint(Number(value)));
+
+			if (size - pending.length < 4) {
+				const failure = flush();
+
+				if (failure !== null) {
+					return [0, failure];
+				}
+			}
+
+			return put(bytes, false);
 		},
 		WriteByte: function (value) {
+			if (size - pending.length <= 0) {
+				const failure = flush();
+
+				if (failure !== null) {
+					return failure;
+				}
+			}
+
 			pending.push(Number(value) & 255);
 
 			return null;
@@ -596,21 +670,7 @@ function go2jsBufioNewWriterWithSize(destination, size) {
 		// Flushing says whether what was held got out, which is the one thing
 		// about the writing that can go wrong.
 		Flush: function () {
-			if (pending.length === 0) {
-				return null;
-			}
-
-			const bytes = pending;
-			pending = [];
-
-			let written;
-			if (target !== null && target !== undefined && typeof target.write === "function") {
-				written = go2jsWriteDestination(target, go2jsBytesToString(bytes));
-			} else {
-				written = go2jsWriteDestination(target, null, bytes);
-			}
-
-			return Array.isArray(written) ? written[1] : null;
+			return flush();
 		},
 	};
 }
