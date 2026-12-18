@@ -41,8 +41,6 @@ var slicesFuncs = map[string]string{
 	"CompareFunc":      "go2jsSlicesCompareFunc",
 	"IsSorted":         "go2jsSlicesIsSorted",
 	"IsSortedFunc":     "go2jsSlicesIsSortedFunc",
-	"After":            "go2jsSlicesAfter",
-	"Before":           "go2jsSlicesBefore",
 	"Replace":          "go2jsSlicesReplace",
 }
 
@@ -803,17 +801,6 @@ function go2jsSlicesClear(a) {
 	}
 
 	a.length = 0;
-}
-
-// go2jsSlicesAfter and go2jsSlicesBefore are the slice views that start after an
-// index or end before one, which is what a slice expression of three indices
-// stands for: the elements between the two bounds.
-function go2jsSlicesAfter(a, index) {
-	return go2jsSliceList(a).slice(index);
-}
-
-function go2jsSlicesBefore(a, index) {
-	return go2jsSliceList(a).slice(0, index);
 }
 
 // go2jsSlicesReplace is slices.Replace(s, i, j, v...): the elements s[i:j] are
