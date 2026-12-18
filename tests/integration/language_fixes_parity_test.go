@@ -870,3 +870,35 @@ func main() {
 }
 `)
 }
+
+func TestSlicesDeleteFuncKeepsCapacity(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+type job struct {
+	id   int
+	done bool
+}
+
+func main() {
+	a := []int{1, 2, 3, 4, 5, 6}
+	d := slices.DeleteFunc(a, func(x int) bool { return x%2 == 0 })
+	fmt.Println(d, len(d), cap(d), a)
+
+	js := []job{{1, true}, {2, false}, {3, true}}
+	left := slices.DeleteFunc(js, func(j job) bool { return j.done })
+	fmt.Println(left, js)
+
+	none := slices.DeleteFunc([]string{"a"}, func(s string) bool { return false })
+	fmt.Println(none, len(none))
+	var n []int
+	fmt.Println(slices.DeleteFunc(n, func(int) bool { return true }) == nil)
+	every := slices.DeleteFunc([]int{1, 2}, func(int) bool { return true })
+	fmt.Println(every, len(every), cap(every))
+}
+`)
+}

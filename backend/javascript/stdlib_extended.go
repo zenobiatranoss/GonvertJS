@@ -727,7 +727,46 @@ function go2jsSlicesDelete(a, start, end) {
 }
 
 function go2jsSlicesDeleteFunc(a, predicate) {
-	return go2jsSliceList(a).filter(item => !go2jsCallNow(predicate, null, [item]));
+	const n = go2jsSliceLen(a);
+
+	if (n === 0) {
+		return a;
+	}
+
+	if (a instanceof Uint8Array) {
+		let kept = 0;
+
+		for (let i = 0; i < n; i++) {
+			const item = a[i];
+
+			if (!go2jsCallNow(predicate, null, [item])) {
+				a[kept++] = item;
+			}
+		}
+
+		a.fill(0, kept);
+
+		return a.subarray(0, kept);
+	}
+
+	const state = go2jsSliceState(a);
+	let kept = 0;
+
+	for (let i = 0; i < n; i++) {
+		const item = state.data[state.offset + i];
+
+		if (!go2jsCallNow(predicate, null, [item])) {
+			state.data[state.offset + kept++] = item;
+		}
+	}
+
+	if (kept === n) {
+		return a;
+	}
+
+	go2jsSlicesClearTail(state, kept, n);
+
+	return go2jsSliceView(state.data, state.offset, kept, state.capacity);
 }
 
 function go2jsSlicesGrow(a, count) {
