@@ -237,6 +237,9 @@ func verbUsesStringer(verb byte) bool {
 // the width in %*d, so callers can line verbs up with call arguments.
 const formatStarArg byte = 0
 
+// formatGoSyntaxVerb stands for %#v among the verbs of a format string.
+const formatGoSyntaxVerb byte = 1
+
 func formatStringVerbs(args []ast.Expr) ([]byte, bool) {
 	if len(args) == 0 {
 		return nil, false
@@ -261,7 +264,10 @@ func formatStringVerbs(args []ast.Expr) ([]byte, bool) {
 
 		i++
 
+		sharp := false
+
 		for i < len(format) && strings.ContainsRune("#0+- ", rune(format[i])) {
+			sharp = sharp || format[i] == '#'
 			i++
 		}
 
@@ -286,7 +292,10 @@ func formatStringVerbs(args []ast.Expr) ([]byte, bool) {
 			break
 		}
 
-		if format[i] != '%' {
+		if format[i] == 'v' && sharp {
+			// %#v asks for Go syntax, which a String method has no say in
+			verbs = append(verbs, formatGoSyntaxVerb)
+		} else if format[i] != '%' {
 			verbs = append(verbs, format[i])
 		}
 	}

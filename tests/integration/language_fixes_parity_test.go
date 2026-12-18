@@ -1027,3 +1027,26 @@ func main() {
 }
 `)
 }
+
+func TestSharpVIgnoresStringMethods(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Color int
+
+func (c Color) String() string { return "col" }
+
+type G struct{ a int }
+
+func (G) GoString() string { return "G!" }
+func (G) String() string   { return "gs" }
+
+func main() {
+	fmt.Printf("%#v %#v %#v\n", Color(1), G{}, []Color{1, 2})
+	fmt.Printf("%v %s %d %x %+v\n", Color(1), Color(1), Color(1), Color(255), Color(2))
+	fmt.Printf("%#v %#v\n", map[string]Color{"a": 1}, struct{ C Color }{2})
+	fmt.Println(fmt.Sprintf("%#v|%v", Color(7), Color(7)))
+}
+`)
+}
