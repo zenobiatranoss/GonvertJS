@@ -547,35 +547,46 @@ function go2jsSlicesSorted(source) {
 }
 
 function go2jsSlicesCompact(a) {
-	if (a === null || a === undefined) {
-		return null;
-	}
-
-	a = go2jsSliceList(a);
-
-	const out = [];
-
-	for (const item of a) {
-		if (out.length === 0 || !go2jsEqual(out[out.length - 1], item)) {
-			out.push(item);
-		}
-	}
-
-	return out;
+	return go2jsSlicesCompactFunc(a, (x, y) => go2jsEqual(x, y));
 }
 
+// go2jsSlicesCompactFunc squeezes runs of equal neighbours down to one inside
+// the slice's own storage and zeroes what is left over past the new end.
 function go2jsSlicesCompactFunc(a, equals) {
-	a = go2jsSliceList(a);
+	const n = go2jsSliceLen(a);
 
-	const out = [];
+	if (n < 2) {
+		return a;
+	}
 
-	for (const item of a) {
-		if (out.length === 0 || !equals(out[out.length - 1], item)) {
-			out.push(item);
+	if (a instanceof Uint8Array) {
+		let kept = 1;
+
+		for (let i = 1; i < n; i++) {
+			if (!go2jsCallNow(equals, null, [a[kept - 1], a[i]])) {
+				a[kept++] = a[i];
+			}
+		}
+
+		a.fill(0, kept);
+
+		return a.subarray(0, kept);
+	}
+
+	const state = go2jsSliceState(a);
+	let kept = 1;
+
+	for (let i = 1; i < n; i++) {
+		const item = state.data[state.offset + i];
+
+		if (!go2jsCallNow(equals, null, [state.data[state.offset + kept - 1], item])) {
+			state.data[state.offset + kept++] = item;
 		}
 	}
 
-	return out;
+	go2jsSlicesClearTail(state, kept, n);
+
+	return go2jsSliceView(state.data, state.offset, kept, state.capacity);
 }
 
 function go2jsSlicesInsert(a, index, ...values) {

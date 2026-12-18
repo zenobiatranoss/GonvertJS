@@ -843,3 +843,30 @@ func main() {
 }
 `)
 }
+
+func TestSlicesCompactOverwritesItsInput(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+func main() {
+	a := []int{1, 1, 2, 2, 3}
+	c := slices.Compact(a)
+	fmt.Println(c, len(c), cap(c), a)
+
+	s := []string{"a", "A", "b", "B", "b", "c"}
+	t := slices.CompactFunc(s, strings.EqualFold)
+	fmt.Printf("%q %q\n", t, s)
+
+	fmt.Println(slices.Compact([]int{7}), slices.Compact([]int(nil)) == nil)
+	fmt.Println(slices.Compact([]float64{1, 1, 2}), slices.Compact([]bool{true, true, false}))
+
+	b := []byte("aabccc")
+	fmt.Println(string(slices.Compact(b)), string(b))
+}
+`)
+}
