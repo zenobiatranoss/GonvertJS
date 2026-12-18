@@ -902,3 +902,32 @@ func main() {
 }
 `)
 }
+
+func TestSlicesGrowReservesRoom(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	a := []int{1, 2, 3}
+	g := slices.Grow(a, 10)
+	fmt.Println(g, len(g), cap(g) >= 13, cap(a))
+	g = append(g, 4)
+	fmt.Println(g, a)
+
+	roomy := make([]int, 1, 9)
+	same := slices.Grow(roomy, 5)
+	fmt.Println(len(same), cap(same))
+
+	var n []string
+	n = slices.Grow(n, 4)
+	fmt.Println(n == nil, len(n), cap(n) >= 4)
+
+	defer func() { fmt.Println(recover()) }()
+	slices.Grow(a, -1)
+}
+`)
+}

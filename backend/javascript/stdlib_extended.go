@@ -770,13 +770,29 @@ function go2jsSlicesDeleteFunc(a, predicate) {
 }
 
 function go2jsSlicesGrow(a, count) {
-	a = go2jsSliceList(a);
-
-	if (a.length === 0) {
-		return [];
+	if (count < 0) {
+		throw new Error("cannot be negative");
 	}
 
-	return a;
+	const room = go2jsSliceCap(a) - go2jsSliceLen(a);
+
+	if (count <= room) {
+		return a;
+	}
+
+	if (a instanceof Uint8Array) {
+		const grown = new Uint8Array(a.length + count);
+		grown.set(a);
+
+		return grown.subarray(0, a.length);
+	}
+
+	// the same as append(s[:cap(s)], make([]E, n)...)[:len(s)]
+	const length = go2jsSliceLen(a);
+	const full = go2jsSliceRange(a, 0, go2jsSliceCap(a));
+	const grown = go2jsSliceAppend(full, ...new Array(count - room).fill(undefined));
+
+	return go2jsSliceRange(grown, 0, length);
 }
 
 // go2jsSlicesClear empties a slice, which is what a slice full of zeroes is set
