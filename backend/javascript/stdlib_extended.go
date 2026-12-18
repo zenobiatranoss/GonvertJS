@@ -828,13 +828,15 @@ function go2jsSlicesReplace(a, index, values) {
 }
 
 function go2jsSlicesClip(a) {
-	a = go2jsSliceList(a);
-
-	if (a.length === 0) {
-		return [];
+	if (a === null || a === undefined || a instanceof Uint8Array) {
+		return a;
 	}
 
-	return a;
+	// a three index slice of itself, so nothing appended to the result can
+	// spill into the room the original had left
+	const length = go2jsSliceLen(a);
+
+	return go2jsSliceRange(a, 0, length, length);
 }
 
 function go2jsSlicesRepeat(value, count) {

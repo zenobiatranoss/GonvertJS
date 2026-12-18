@@ -931,3 +931,26 @@ func main() {
 }
 `)
 }
+
+func TestSlicesClipCutsOffSpareCapacity(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	a := []int{1, 2, 3, 4, 5}
+	c := slices.Clip(a[:2])
+	fmt.Println(c, len(c), cap(c))
+	c = append(c, 99)
+	fmt.Println(c, a)
+
+	var n []int
+	fmt.Println(slices.Clip(n) == nil)
+	e := slices.Clip([]int{})
+	fmt.Println(e == nil, len(e), cap(e))
+}
+`)
+}
