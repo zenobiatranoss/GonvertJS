@@ -954,3 +954,35 @@ func main() {
 }
 `)
 }
+
+func TestSlicesReplaceSwapsARange(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	a := []int{1, 2, 3, 4, 5}
+	r := slices.Replace(a, 1, 3, 7)
+	fmt.Println(r, len(r), cap(r), a)
+
+	b := []int{1, 2, 3}
+	g := slices.Replace(b, 1, 2, 8, 9, 10)
+	fmt.Println(g, len(g), b)
+
+	s := []string{"a", "b", "c"}
+	fmt.Println(slices.Replace(s, 0, 3, "z"), slices.Replace(s, 1, 1, "ins"))
+
+	by := []byte("hello world")
+	by = slices.Replace(by, 0, 5, 'H', 'i')
+	fmt.Println(string(by))
+	by = slices.Replace(by, 2, 3, '!', '!', '!')
+	fmt.Println(string(by))
+
+	defer func() { fmt.Println(recover() != nil) }()
+	slices.Replace(a, 4, 2, 1)
+}
+`)
+}

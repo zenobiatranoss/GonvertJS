@@ -816,15 +816,77 @@ function go2jsSlicesBefore(a, index) {
 	return go2jsSliceList(a).slice(0, index);
 }
 
-// go2jsSlicesReplace answers a slice with some of its own elements replaced by
-// others, which is the assignment to an element of a slice rather than to the
-// slice itself. A nil slice has nowhere to put the value and is left alone.
-function go2jsSlicesReplace(a, index, values) {
-	if (a === null || a === undefined) {
-		return;
+// go2jsSlicesReplace is slices.Replace(s, i, j, v...): the elements s[i:j] are
+// swapped for the values, in the storage of s when the result still fits in
+// it, in a larger one when it does not.
+function go2jsSlicesReplace(a, start, end, ...values) {
+	const n = go2jsSliceLen(a);
+
+	if (start < 0 || start > end || end > n) {
+		throw new RangeError(go2jsRuntimeErrorPrefix + "slice bounds out of range [" + start + ":" + end + "] with length " + n);
 	}
 
-	a[index] = values;
+	const m = values.length;
+	const total = start + m + (n - end);
+	const tail = [];
+
+	for (let i = end; i < n; i++) {
+		tail.push(a[i]);
+	}
+
+	if (a instanceof Uint8Array) {
+		const out = total > go2jsSliceCap(a) ? new Uint8Array(total) : a.subarray(0, 0);
+		const target = total > a.length || total > go2jsSliceCap(a) ? out : new Uint8Array(a.buffer, a.byteOffset, total);
+
+		for (let i = 0; i < m; i++) {
+			target[start + i] = values[i];
+		}
+
+		for (let i = 0; i < tail.length; i++) {
+			target[start + m + i] = tail[i];
+		}
+
+		if (target === out && total > go2jsSliceCap(a)) {
+			for (let i = 0; i < start; i++) {
+				target[i] = a[i];
+			}
+		}
+
+		if (total < n && target !== out) {
+			a.fill(0, total);
+		}
+
+		return target;
+	}
+
+	if (total > go2jsSliceCap(a)) {
+		const head = go2jsSliceRange(a, 0, start);
+		const grown = go2jsSliceAppend(head, ...new Array(total - start).fill(undefined));
+
+		for (let i = 0; i < m; i++) {
+			grown[start + i] = values[i];
+		}
+
+		for (let i = 0; i < tail.length; i++) {
+			grown[start + m + i] = tail[i];
+		}
+
+		return grown;
+	}
+
+	const state = go2jsSliceState(a);
+
+	for (let i = 0; i < m; i++) {
+		state.data[state.offset + start + i] = values[i];
+	}
+
+	for (let i = 0; i < tail.length; i++) {
+		state.data[state.offset + start + m + i] = tail[i];
+	}
+
+	go2jsSlicesClearTail(state, total, n);
+
+	return go2jsSliceView(state.data, state.offset, total, state.capacity);
 }
 
 function go2jsSlicesClip(a) {
