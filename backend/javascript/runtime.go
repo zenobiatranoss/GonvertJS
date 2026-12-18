@@ -13863,6 +13863,11 @@ function go2jsGoSyntax(value, typeName) {
 		return "(" + addressName + ")(" + go2jsValueAddress(value) + ")";
 	}
 
+	// a duration is an int64 underneath, and that is how it is written
+	if (typeof value === "object" && value.__go2js_type_name === "time.Duration" && typeof value.nanoseconds !== "undefined") {
+		return String(value.nanoseconds);
+	}
+
 	if (value instanceof Error) {
 		return value.message;
 	}

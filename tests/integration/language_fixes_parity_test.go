@@ -1050,3 +1050,20 @@ func main() {
 }
 `)
 }
+
+func TestSharpVOfADuration(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	fmt.Printf("%#v %#v\n", time.Second, 90*time.Minute)
+	fmt.Printf("%v %d %s\n", time.Second, time.Second, 2*time.Hour)
+	var d time.Duration = 1500 * time.Millisecond
+	fmt.Printf("%#v|%v\n", d, d)
+}
+`)
+}
