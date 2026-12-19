@@ -8,6 +8,7 @@
 - [Calling JavaScript libraries from Go](bind.md)
 - [Exporting Go functions to JavaScript](exporting-functions.md)
 - [Tooling](tooling.md)
+- [Examples](examples.md)
 
 # What works
 
