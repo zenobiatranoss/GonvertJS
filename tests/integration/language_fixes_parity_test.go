@@ -1273,3 +1273,33 @@ func main() {
 }
 `)
 }
+
+func TestByteArrayKeysInMaps(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type key struct {
+	Name string
+	Tag  [3]byte
+}
+
+func main() {
+	m := map[key]int{}
+	m[key{"a", [3]byte{1, 2, 3}}] = 1
+	var k key
+	k.Name = "a"
+	copy(k.Tag[:], []byte{1, 2, 3})
+	fmt.Println(m[k], len(m))
+
+	m[k] += 5
+	fmt.Println(m[key{"a", [3]byte{1, 2, 3}}], len(m))
+
+	seen := map[[4]byte]bool{}
+	var ip [4]byte
+	copy(ip[:], []byte{10, 0, 0, 1})
+	seen[ip] = true
+	fmt.Println(seen[[4]byte{10, 0, 0, 1}], seen[[4]byte{}])
+}
+`)
+}

@@ -11134,7 +11134,9 @@ function go2jsMapTyped(typeName, map) {
 const go2jsMapKeyShapes = new Map();
 
 function go2jsMapKeySignature(value) {
-	if (Array.isArray(value)) {
+	// a byte array is a Uint8Array once it was zeroed or copied into, a plain
+	// list when it was written out, and it must be one key either way
+	if (Array.isArray(value) || value instanceof Uint8Array) {
 		let signature = "[";
 
 		for (let index = 0; index < value.length; index++) {
