@@ -1058,6 +1058,20 @@ function* go2jsMutexLock(mutex) {
 	mutex.locked = true;
 }
 
+// go2jsMutexTryLock takes the mutex only if it is free this very moment, and
+// says whether it did. It never parks the goroutine, which is the whole point
+// of asking this way: a caller that gets false back goes and does something
+// else instead of queueing up behind whoever holds the lock.
+function go2jsMutexTryLock(mutex) {
+	if (mutex.locked) {
+		return false;
+	}
+
+	mutex.locked = true;
+
+	return true;
+}
+
 function go2jsMutexUnlock(mutex) {
 	if (!mutex.locked) {
 		throw new Error("sync: unlock of unlocked mutex");
@@ -1095,6 +1109,31 @@ function* go2jsRWMutexRLock(mutex) {
 	}
 
 	mutex.readers++;
+}
+
+// go2jsRWMutexTryRLock is the reading lock without the waiting. It refuses for
+// the same two reasons RLock would have to wait: a writer holds the lock, or a
+// writer is queued for it and has asked that no new reader slip in ahead.
+function go2jsRWMutexTryRLock(mutex) {
+	if (mutex.writer || go2jsHasBlocked(mutex, "mutexwriter")) {
+		return false;
+	}
+
+	mutex.readers++;
+
+	return true;
+}
+
+// go2jsRWMutexTryLock takes the write lock only when nobody holds it in either
+// way, readers included, since a writer needs the lock to itself.
+function go2jsRWMutexTryLock(mutex) {
+	if (mutex.writer || mutex.readers > 0) {
+		return false;
+	}
+
+	mutex.writer = true;
+
+	return true;
 }
 
 function go2jsRWMutexRUnlock(mutex) {

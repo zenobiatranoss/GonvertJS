@@ -1083,3 +1083,34 @@ func main() {
 }
 `)
 }
+
+func TestTryLockOnMutexAndRWMutex(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func main() {
+	var mu sync.Mutex
+	fmt.Println(mu.TryLock(), mu.TryLock())
+	mu.Unlock()
+	fmt.Println(mu.TryLock())
+	mu.Unlock()
+
+	var rw sync.RWMutex
+	rw.RLock()
+	rw.RLock()
+	fmt.Println(rw.TryLock(), rw.TryRLock())
+	rw.RUnlock()
+	rw.RUnlock()
+	rw.RUnlock()
+	fmt.Println(rw.TryLock(), rw.TryRLock(), rw.TryLock())
+	rw.Unlock()
+
+	var l sync.Locker = &mu
+	fmt.Println(l != nil)
+}
+`)
+}

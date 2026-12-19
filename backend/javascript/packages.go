@@ -498,14 +498,17 @@ var syncMethodHelpers = map[string]map[string]string{
 		"Wait": "go2jsWaitGroupWait",
 	},
 	"sync.Mutex": {
-		"Lock":   "go2jsMutexLock",
-		"Unlock": "go2jsMutexUnlock",
+		"Lock":    "go2jsMutexLock",
+		"Unlock":  "go2jsMutexUnlock",
+		"TryLock": "go2jsMutexTryLock",
 	},
 	"sync.RWMutex": {
-		"Lock":    "go2jsRWMutexLock",
-		"Unlock":  "go2jsRWMutexUnlock",
-		"RLock":   "go2jsRWMutexRLock",
-		"RUnlock": "go2jsRWMutexRUnlock",
+		"Lock":     "go2jsRWMutexLock",
+		"Unlock":   "go2jsRWMutexUnlock",
+		"RLock":    "go2jsRWMutexRLock",
+		"RUnlock":  "go2jsRWMutexRUnlock",
+		"TryLock":  "go2jsRWMutexTryLock",
+		"TryRLock": "go2jsRWMutexTryRLock",
 	},
 	"sync.Once": {
 		"Do": "go2jsOnceDo",

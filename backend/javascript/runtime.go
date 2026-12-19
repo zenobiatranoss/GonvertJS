@@ -9444,6 +9444,14 @@ function* go2jsInterfaceCall(value, method, ...args) {
 			if (method === "RUnlock" && readWrite) {
 				return go2jsRWMutexRUnlock(lock);
 			}
+
+			if (method === "TryLock") {
+				return readWrite ? go2jsRWMutexTryLock(lock) : go2jsMutexTryLock(lock);
+			}
+
+			if (method === "TryRLock" && readWrite) {
+				return go2jsRWMutexTryRLock(lock);
+			}
 		}
 
 		throw new TypeError("interface method " + method + " is not implemented");
