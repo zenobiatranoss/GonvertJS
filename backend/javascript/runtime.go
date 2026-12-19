@@ -13869,6 +13869,12 @@ function go2jsGoSyntax(value, typeName) {
 	}
 
 	if (value instanceof Error) {
+		// errors.New and fmt.Errorf results are plain structs in Go, so they
+		// are written as the pointer to one that they are
+		if (value.__go2js_error_name === "*errors.errorString") {
+			return "&errors.errorString{s:" + JSON.stringify(value.message) + "}";
+		}
+
 		return value.message;
 	}
 

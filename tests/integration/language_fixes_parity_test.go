@@ -1067,3 +1067,19 @@ func main() {
 }
 `)
 }
+
+func TestSharpVOfErrorsNew(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+func main() {
+	e := errors.New("boom")
+	fmt.Printf("%#v|%v|%s\n", e, e, e)
+	fmt.Printf("%#v\n", errors.New("with \"quotes\""))
+}
+`)
+}
