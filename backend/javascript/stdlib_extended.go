@@ -5913,7 +5913,7 @@ function* go2jsIOReadFull(reader, buffer) {
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
 		if (!read || read <= 0) {
-			return [total, total > 0 ? go2jsIOUnexpectedEOFErorror() : go2jsIOEOF()];
+			return [total, total > 0 ? go2jsIOUnexpectedEOFError() : go2jsIOEOF()];
 		}
 
 		total += read;
@@ -5931,7 +5931,7 @@ function go2jsSliceFrom(value, start) {
 	return go2jsSliceView(state.data, state.offset + start, state.length - start, state.capacity - start);
 }
 
-function go2jsIOUnexpectedEOFErorror() {
+function go2jsIOUnexpectedEOFError() {
 	return go2jsSentinelError("unexpected EOF")();
 }
 

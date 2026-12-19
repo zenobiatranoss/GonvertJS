@@ -1203,3 +1203,48 @@ func main() {
 }
 `)
 }
+
+func TestBinaryReadFillsStructs(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+)
+
+type header struct {
+	Magic  uint16
+	Kind   int8
+	_      [1]byte
+	Length uint32
+	Tags   [3]byte
+}
+
+type frame struct {
+	Seq  uint32
+	Head header
+	Pos  [2]int16
+}
+
+func main() {
+	var buf bytes.Buffer
+	in := frame{Seq: 7, Head: header{Magic: 0xBEEF, Kind: -3, Length: 1 << 20, Tags: [3]byte{1, 2, 3}}, Pos: [2]int16{-5, 9}}
+	binary.Write(&buf, binary.BigEndian, in)
+	raw := append([]byte(nil), buf.Bytes()...)
+
+	var out frame
+	err := binary.Read(bytes.NewReader(raw), binary.BigEndian, &out)
+	fmt.Printf("%+v %v\n", out, err)
+	fmt.Println(out.Seq == in.Seq, out.Head.Tags == in.Head.Tags, out.Pos == in.Pos)
+
+	var many [2]header
+	err = binary.Read(bytes.NewReader(raw[4:]), binary.BigEndian, &many)
+	fmt.Println(many[0].Magic, many[1].Kind, err)
+
+	var short frame
+	err = binary.Read(bytes.NewReader(raw[:5]), binary.BigEndian, &short)
+	fmt.Println(err, short.Seq)
+}
+`)
+}

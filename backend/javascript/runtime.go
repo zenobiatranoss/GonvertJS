@@ -10653,7 +10653,7 @@ function go2jsBinaryEncode(buffer, order, data, kind) {
 	const bytes = go2jsBinaryBytes(order, data, kind);
 
 	if (go2jsLen(buffer) < bytes.length) {
-		return [0, go2jsIOUnexpectedEOFErrror()];
+		return [0, go2jsIOUnexpectedEOFError()];
 	}
 
 	for (let index = 0; index < bytes.length; index++) {
@@ -10667,8 +10667,64 @@ function go2jsBinaryAppend(buffer, order, data, kind) {
 	return [go2jsToArray(buffer).concat(go2jsBinaryBytes(order, data, kind)), null];
 }
 
+// go2jsBinaryUnpack reads the bytes from a position into a value of the shape
+// the kind names, filling in the value that is already there rather than
+// making a new one, since that value is what the program holds on to. A struct
+// has its fields filled in turn, a run of values has its elements filled, and
+// a scalar is just read. What comes back is the value and the position after it.
+function go2jsBinaryUnpack(bytes, at, order, kind, into) {
+	if (kind[0] === "{") {
+		for (const field of go2jsBinaryFields(kind)) {
+			const size = go2jsBinaryKindSize(field.kind, null);
+
+			// a blank field is in the bytes but has nowhere to be put
+			if (field.name === "_") {
+				at += size;
+
+				continue;
+			}
+
+			const filled = go2jsBinaryUnpack(bytes, at, order, field.kind, into[field.name]);
+			into[field.name] = filled[0];
+			at = filled[1];
+		}
+
+		return [into, at];
+	}
+
+	const run = go2jsBinaryRun(kind);
+
+	if (run !== null) {
+		for (let index = 0; index < into.length; index++) {
+			const filled = go2jsBinaryUnpack(bytes, at, order, run.element, into[index]);
+			into[index] = filled[0];
+			at = filled[1];
+		}
+
+		return [into, at];
+	}
+
+	const size = go2jsBinaryKindSize(kind, null);
+
+	return [go2jsBinaryScalarFromBytes(bytes.slice(at, at + size), order, kind), at + size];
+}
+
 function go2jsBinaryDecode(buffer, order, target, kind) {
 	const bytes = go2jsToArray(buffer);
+
+	// anything with a struct in it is walked field by field
+	if (kind.indexOf("{") >= 0) {
+		const held = go2jsDeref(target);
+		const size = go2jsBinaryKindSize(kind, held);
+
+		if (bytes.length < size) {
+			return [0, go2jsIOUnexpectedEOFError()];
+		}
+
+		go2jsBinaryUnpack(bytes, 0, order, kind, held);
+
+		return [size, null];
+	}
 
 	const run = go2jsBinaryRun(kind);
 
@@ -10682,11 +10738,11 @@ function go2jsBinaryDecode(buffer, order, target, kind) {
 			values[index] = go2jsBinaryScalarFromBytes(bytes.slice(index * size, (index + 1) * size), order, element);
 		}
 
-		return [count, count < values.length ? go2jsIOUnexpectedEOFErrror() : null];
+		return [count, count < values.length ? go2jsIOUnexpectedEOFError() : null];
 	}
 
 	if (bytes.length < go2jsBinaryKindSize(kind, null)) {
-		return [0, go2jsIOUnexpectedEOFErrror()];
+		return [0, go2jsIOUnexpectedEOFError()];
 	}
 
 	go2jsStorePtr(target, go2jsBinaryScalarFromBytes(bytes, order, kind));

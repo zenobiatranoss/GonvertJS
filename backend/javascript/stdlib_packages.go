@@ -503,7 +503,7 @@ function* go2jsIOReadAtLeast(reader, buffer, min) {
 		const read = Array.isArray(result) ? result[0] : Number(result);
 
 		if (!read || read <= 0) {
-			return [total, total > 0 ? go2jsIOUnexpectedEOFErorror() : go2jsIOEOF()];
+			return [total, total > 0 ? go2jsIOUnexpectedEOFError() : go2jsIOEOF()];
 		}
 
 		for (let index = 0; index < read; index++) {
