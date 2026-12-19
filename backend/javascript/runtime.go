@@ -10528,13 +10528,79 @@ const go2jsBinarySizes = {
 // writes: a scalar is written once, and a run of them is written one after the
 // other. The count of bytes each is written in is read from its type, since the
 // number alone does not say whether it was a uint32 or a uint64.
+// go2jsBinaryRun takes apart the kind of a run of values: []E is a slice of
+// any length and [N]E an array of exactly N, which is how a struct's array
+// field has the room it has even when there is no value to count it from.
+function go2jsBinaryRun(kind) {
+	if (kind[0] !== "[") {
+		return null;
+	}
+
+	const close = kind.indexOf("]");
+
+	return {count: close === 1 ? -1 : Number(kind.slice(1, close)), element: kind.slice(close + 1)};
+}
+
+// go2jsBinaryFields cuts the inside of a struct kind, such as
+// {A:uint16,B:{C:int8,D:int8}}, into its fields. The commas that belong to a
+// struct nested in one of them do not separate fields, so the braces are counted
+// as the text is walked and only a comma outside all of them ends a field.
+function go2jsBinaryFields(kind) {
+	const inside = kind.slice(1, -1);
+	const fields = [];
+	let depth = 0;
+	let start = 0;
+
+	for (let index = 0; index < inside.length; index++) {
+		const char = inside[index];
+
+		if (char === "{") {
+			depth++;
+		} else if (char === "}") {
+			depth--;
+		} else if (char === "," && depth === 0) {
+			fields.push(inside.slice(start, index));
+			start = index + 1;
+		}
+	}
+
+	if (inside.length > 0) {
+		fields.push(inside.slice(start));
+	}
+
+	return fields.map(field => {
+		const colon = field.indexOf(":");
+
+		return {name: field.slice(0, colon), kind: field.slice(colon + 1)};
+	});
+}
+
 function go2jsBinaryBytes(order, data, kind) {
-	if (kind.length > 2 && kind.slice(0, 2) === "[]") {
-		const element = kind.slice(2);
+	if (kind[0] === "{") {
+		let bytes = [];
+		const held = go2jsUnwrap(data);
+		const record = held !== null && held !== undefined && held.__go2js_pointer === true ? go2jsDeref(held) : held;
+
+		for (const field of go2jsBinaryFields(kind)) {
+			// a blank field has no name to read it by, and is written as zeros
+			const value = field.name === "_" ? null : record[field.name];
+
+			bytes = bytes.concat(field.name === "_"
+				? new Array(go2jsBinaryKindSize(field.kind, null)).fill(0)
+				: go2jsBinaryBytes(order, value, field.kind));
+		}
+
+		return bytes;
+	}
+
+	const run = go2jsBinaryRun(kind);
+
+	if (run !== null) {
+		const element = run.element;
 		let bytes = [];
 
 		for (const value of go2jsToArray(data)) {
-			bytes = bytes.concat(go2jsBinaryScalar(order, value, element));
+			bytes = bytes.concat(go2jsBinaryBytes(order, value, element));
 		}
 
 		return bytes;
@@ -10544,9 +10610,21 @@ function go2jsBinaryBytes(order, data, kind) {
 }
 
 function go2jsBinaryKindSize(kind, data) {
-	if (kind.length > 2 && kind.slice(0, 2) === "[]") {
-		const element = kind.slice(2);
-		const count = data === null || data === undefined ? 0 : go2jsToArray(data).length;
+	if (kind[0] === "{") {
+		let total = 0;
+
+		for (const field of go2jsBinaryFields(kind)) {
+			total += go2jsBinaryKindSize(field.kind, null);
+		}
+
+		return total;
+	}
+
+	const run = go2jsBinaryRun(kind);
+
+	if (run !== null) {
+		const element = run.element;
+		const count = run.count >= 0 ? run.count : (data === null || data === undefined ? 0 : go2jsToArray(data).length);
 
 		return count * go2jsBinaryKindSize(element, null);
 	}
@@ -10592,8 +10670,10 @@ function go2jsBinaryAppend(buffer, order, data, kind) {
 function go2jsBinaryDecode(buffer, order, target, kind) {
 	const bytes = go2jsToArray(buffer);
 
-	if (kind.length > 2 && kind.slice(0, 2) === "[]") {
-		const element = kind.slice(2);
+	const run = go2jsBinaryRun(kind);
+
+	if (run !== null) {
+		const element = run.element;
 		const values = go2jsDeref(target);
 		const size = go2jsBinaryKindSize(element, null);
 		const count = Math.min(values.length, Math.floor(bytes.length / size));

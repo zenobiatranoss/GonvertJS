@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	gotypesstd "go/types"
 	"strconv"
+	"strings"
 )
 
 var binaryVarValues = map[string]string{
@@ -230,6 +231,16 @@ func binaryWriteKind(t gotypesstd.Type) (string, bool) {
 		t = pointer.Elem()
 	}
 
+	return binaryFixedKind(t)
+}
+
+// binaryFixedKind describes a type that has the same number of bytes whatever
+// value it holds, which is the only kind of value encoding/binary accepts. A
+// struct is written as its fields in braces, each as name:kind and told apart
+// from the next by a comma, so that the runtime can walk the same shape the
+// type has. A pointer is not fixed in size, so it is no kind at all, inside a
+// struct or anywhere else past the first level that binaryWriteKind strips.
+func binaryFixedKind(t gotypesstd.Type) (string, bool) {
 	if basic, ok := t.Underlying().(*gotypesstd.Basic); ok {
 		info := basic.Info()
 
@@ -238,6 +249,15 @@ func binaryWriteKind(t gotypesstd.Type) (string, bool) {
 		}
 
 		if info&gotypesstd.IsNumeric != 0 && info&gotypesstd.IsComplex == 0 {
+			// byte and rune are other names for uint8 and int32, and the
+			// runtime only knows the sizes by the names they go by
+			switch basic.Kind() {
+			case gotypesstd.Uint8:
+				return "uint8", true
+			case gotypesstd.Int32:
+				return "int32", true
+			}
+
 			return basic.Name(), true
 		}
 
@@ -246,13 +266,28 @@ func binaryWriteKind(t gotypesstd.Type) (string, bool) {
 
 	switch underlying := t.Underlying().(type) {
 	case *gotypesstd.Slice:
-		if element, ok := binaryWriteKind(underlying.Elem()); ok {
+		if element, ok := binaryFixedKind(underlying.Elem()); ok {
 			return "[]" + element, true
 		}
 	case *gotypesstd.Array:
-		if element, ok := binaryWriteKind(underlying.Elem()); ok {
-			return "[]" + element, true
+		if element, ok := binaryFixedKind(underlying.Elem()); ok {
+			return "[" + strconv.FormatInt(underlying.Len(), 10) + "]" + element, true
 		}
+	case *gotypesstd.Struct:
+		fields := make([]string, 0, underlying.NumFields())
+
+		for i := 0; i < underlying.NumFields(); i++ {
+			field := underlying.Field(i)
+
+			kind, ok := binaryFixedKind(field.Type())
+			if !ok {
+				return "", false
+			}
+
+			fields = append(fields, field.Name()+":"+kind)
+		}
+
+		return "{" + strings.Join(fields, ",") + "}", true
 	}
 
 	return "", false

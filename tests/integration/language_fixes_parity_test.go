@@ -1157,3 +1157,49 @@ func main() {
 }
 `)
 }
+
+func TestBinaryWriteAndSizeTakeStructs(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+)
+
+type header struct {
+	Magic   uint16
+	Version int8
+	_       [1]byte
+	Length  uint32
+	Ratio   float32
+	Flags   [2]bool
+}
+
+type packet struct {
+	ID   uint64
+	Head header
+}
+
+func main() {
+	var buf bytes.Buffer
+	err := binary.Write(&buf, binary.BigEndian, header{0xCAFE, -1, [1]byte{}, 258, 1.5, [2]bool{true, false}})
+	fmt.Println(buf.Bytes(), err, binary.Size(header{}))
+
+	buf.Reset()
+	binary.Write(&buf, binary.LittleEndian, packet{ID: 1, Head: header{Magic: 2, Length: 3}})
+	fmt.Println(buf.Len(), buf.Bytes())
+
+	buf.Reset()
+	binary.Write(&buf, binary.LittleEndian, []header{{Magic: 1}, {Magic: 2}})
+	fmt.Println(buf.Len(), binary.Size([]header{{}, {}, {}}))
+
+	buf.Reset()
+	binary.Write(&buf, binary.BigEndian, &struct {
+		A uint16
+		B int32
+	}{1, -2})
+	fmt.Println(buf.Bytes())
+}
+`)
+}
