@@ -1347,3 +1347,29 @@ func main() {
 }
 `)
 }
+
+func TestCSVWriterToStdout(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"encoding/csv"
+	"fmt"
+	"os"
+	"strings"
+)
+
+func main() {
+	w := csv.NewWriter(os.Stdout)
+	err := w.Write([]string{"x y", "q\"uote", "a,b", "", " lead", "multi\nline"})
+	fmt.Println(err)
+	w.Flush()
+	fmt.Println(w.Error())
+	var sb strings.Builder
+	w2 := csv.NewWriter(&sb)
+	w2.Comma = ';'
+	w2.UseCRLF = true
+	w2.WriteAll([][]string{{"a", "b;c"}, {"1", "2"}})
+	fmt.Printf("%q\n", sb.String())
+}
+`)
+}

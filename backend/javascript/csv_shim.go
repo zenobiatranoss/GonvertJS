@@ -580,6 +580,10 @@ function go2jsCSVFlushWriter(writer) {
 
 	if (typeof target.WriteString === "function") {
 		result = target.WriteString(text);
+	} else if (typeof target.write === "function") {
+		// the process's own stdout and stderr take text through a method of
+		// their own, with no error to give back, so there is nothing to keep
+		target.write(text);
 	} else if (typeof target.Write === "function") {
 		result = go2jsCallNow(target.Write, target, [go2jsStringToBytes(text)]);
 	}
