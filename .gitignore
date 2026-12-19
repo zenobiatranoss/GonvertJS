@@ -23,3 +23,6 @@ out.js
 tools/jsmin/*.o
 tools/jsmin/go2js-min
 .idea/
+
+# the documentation book is gathered here before it is built
+/.book-src/
