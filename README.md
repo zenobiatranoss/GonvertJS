@@ -84,7 +84,7 @@ go2js . -o project.mjs
 
 two pages live in this repo. they are not the same thing.
 
-**the main site** is generated from this repo by [`tools/sitegen`](tools/sitegen) (stdlib only): landing page, this readme as the guide, every file in [`docs/`](docs), the examples with their output, a comparison with gopherjs and webassembly, and an install page. ci checks that the generated support report matches the runtime. its at https://zenobiatranoss.github.io/GonvertJS/
+**the main site** is generated from this repo by [`tools/sitegen`](tools/sitegen) (stdlib only): landing page, this readme as the guide, every file in [`docs/`](docs), the examples with their output, a comparison with gopherjs and webassembly, and an install page. ci checks that the generated support report matches the runtime. its at https://zenobiatranoss.github.io/GonvertJS/ and its docs section is an [mdBook](https://rust-lang.github.io/mdBook/) (the theme The Rust Reference uses) built from the same markdown by [`scripts/book.sh`](scripts/book.sh): run `./scripts/book.sh serve` to read it locally.
 
 to build it locally:
 
