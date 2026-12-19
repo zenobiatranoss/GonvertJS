@@ -6,7 +6,7 @@
 # into .book-src (so the readme, the changelog and the docs folder can stay where
 # they are) and builds from there:
 #
-#     ./scripts/book.sh          build the book into pages/docs
+#     ./scripts/book.sh          build the book into pages, which is the whole site
 #     ./scripts/book.sh serve    build it and open it at http://localhost:3000
 
 [book]
@@ -17,7 +17,7 @@ language = "en"
 src = ".book-src"
 
 [build]
-build-dir = "pages/docs"
+build-dir = "pages"
 create-missing = false
 
 [output.html]
@@ -28,7 +28,7 @@ preferred-dark-theme = "navy"
 git-repository-url = "https://github.com/zenobiatranoss/GonvertJS"
 git-repository-icon = "fa-github"
 edit-url-template = "https://github.com/zenobiatranoss/GonvertJS/edit/main/{path}"
-site-url = "/GonvertJS/docs/"
+site-url = "/GonvertJS/"
 mathjax-support = false
 smart-punctuation = false
 
@@ -52,3 +52,23 @@ copyable = true
 copy-js = true
 line-numbers = false
 runnable = false
+
+# The site used to be a landing page with the docs under /docs/. The book is the
+# whole site now, so the old addresses send people to where the same page lives.
+[output.html.redirect]
+"/docs/index.html" = "/GonvertJS/index.html"
+"/docs/guide.html" = "/GonvertJS/guide.html"
+"/docs/bind.html" = "/GonvertJS/bind.html"
+"/docs/exporting-functions.html" = "/GonvertJS/exporting-functions.html"
+"/docs/stdlib-support.html" = "/GonvertJS/stdlib-support.html"
+"/docs/compat.html" = "/GonvertJS/compat.html"
+"/docs/limitations.html" = "/GonvertJS/limitations.html"
+"/docs/troubleshooting.html" = "/GonvertJS/troubleshooting.html"
+"/docs/architecture.html" = "/GonvertJS/architecture.html"
+"/docs/roadmap.html" = "/GonvertJS/roadmap.html"
+"/docs/release-process.html" = "/GonvertJS/release-process.html"
+"/docs/changelog.html" = "/GonvertJS/changelog.html"
+"/docs/contributing.html" = "/GonvertJS/contributing.html"
+"/download.html" = "/GonvertJS/guide.html"
+"/compare.html" = "/GonvertJS/index.html"
+"/examples/index.html" = "/GonvertJS/examples.html"
