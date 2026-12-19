@@ -3539,6 +3539,10 @@ function go2jsHeapMethodName(target) {
 	return name;
 }
 
+// go2jsHeapDown sifts the element at i0 down until neither child is smaller
+// than it. What it hands back says whether the element moved at all, which is
+// what Fix and Remove lean on: an element that stayed put may belong further up
+// the tree instead, and they only go looking there when it did not budge.
 function go2jsHeapDown(items, receiver, name, i0, n) {
 	let i = i0;
 
@@ -3557,14 +3561,14 @@ function go2jsHeapDown(items, receiver, name, i0, n) {
 		}
 
 		if (!go2jsNamedMethodCall(receiver, name, "Less", j, i)) {
-			return true;
+			break;
 		}
 
 		go2jsNamedMethodCall(receiver, name, "Swap", i, j);
 		i = j;
 	}
 
-	return true;
+	return i > i0;
 }
 
 function go2jsHeapUp(items, receiver, name, j0) {
