@@ -742,6 +742,7 @@ function go2jsTemplateField(word, base, args, dot, ctx, token){
   var parts = word.split(".").slice(1);
   var v = typeof go2jsInterfaceValue === "function" ? go2jsInterfaceValue(base) : base;
   var fieldBase = (ctx && typeof ctx.actionBase === "number") ? ctx.actionBase : 0;
+  var calledMethod = false;
   for (var i=0;i<parts.length;i++){
     var p = parts[i];
     if (v===null||v===undefined) throw go2jsTemplateExecFail("can't evaluate field "+p+" in type "+go2jsGoTypeName(v), "field", fieldBase+((token&&token.o!==undefined)?token.o:0), word);
@@ -757,11 +758,24 @@ function go2jsTemplateField(word, base, args, dot, ctx, token){
       else v = typeof go2jsInterfaceValue === "function" ? go2jsInterfaceValue(d) : d;
       continue;
     }
+    // a method lives on the prototype of the struct's class rather than on the
+    // value itself, so it is found by a lookup that walks up to it, and only a
+    // real method counts: what every object inherits from Object does not
+    if (typeof v[p] === "function" && !(p in Object.prototype)) {
+      v = v[p].bind(v);
+
+      // in the middle of a chain the method is asked for what it gives, which
+      // the next name is looked up in; at the end it is called with the
+      // arguments the action has, and none is as good as any
+      if (i < parts.length-1) v = go2jsTemplateCall(v, []);
+      else calledMethod = true;
+      continue;
+    }
     throw go2jsTemplateExecFail("can't evaluate field "+p+" in type "+go2jsGoTypeName(v), "field", fieldBase+((token&&token.o!==undefined)?token.o:0), word);
   }
   if (v===null||v===undefined) return null;
   if (typeof v === "function") {
-    if (args.length>0) return go2jsTemplateCall(v,args);
+    if (args.length>0 || calledMethod) return go2jsTemplateCall(v,args);
   }
   return v;
 }

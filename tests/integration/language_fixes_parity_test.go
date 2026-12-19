@@ -1303,3 +1303,47 @@ func main() {
 }
 `)
 }
+
+func TestTemplateCallsMethodsOnStructValues(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"os"
+	"strings"
+	"text/template"
+)
+
+type Owner struct{ Name string }
+
+type Item struct {
+	Name string
+	Tags []string
+	Cb   func() string
+}
+
+func (i Item) Upper() string      { return strings.ToUpper(i.Name) }
+func (i Item) Add(a, b int) int   { return a + b + len(i.Name) }
+func (i Item) Owner() Owner       { return Owner{"owner-of-" + i.Name} }
+func (i *Item) Ptr() string       { return "ptr:" + i.Name }
+
+func main() {
+	t := template.Must(template.New("t").Funcs(template.FuncMap{"join": strings.Join}).Parse(
+		"{{range $i, $it := .}}{{$i}}. {{$it.Name}} {{$it.Upper}} {{$it.Add 1 2}} {{$it.Owner.Name}}" +
+			"{{if $it.Tags}} [{{join $it.Tags \",\"}}]{{else}} -{{end}}\n{{end}}" +
+			"{{with index . 0}}{{.Upper}} {{.Owner.Name | printf \"%q\"}}{{end}}\n"))
+	items := []Item{{Name: "pen", Tags: []string{"a", "b"}}, {Name: "cup"}}
+	if err := t.Execute(os.Stdout, items); err != nil {
+		panic(err)
+	}
+
+	t2 := template.Must(template.New("p").Parse("{{.Upper}} {{.Ptr}}\n"))
+	if err := t2.Execute(os.Stdout, &items[0]); err != nil {
+		panic(err)
+	}
+
+	t3 := template.Must(template.New("e").Parse("{{.Nope}}"))
+	err := t3.Execute(os.Stdout, items[0])
+	os.Stdout.WriteString("\n" + err.Error() + "\n")
+}
+`)
+}
