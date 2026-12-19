@@ -1248,3 +1248,28 @@ func main() {
 }
 `)
 }
+
+func TestByteArraysCompareToLiteralArrays(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type key struct {
+	Name string
+	Tag  [3]byte
+}
+
+func main() {
+	var zero key
+	filled := key{Tag: [3]byte{0, 0, 0}}
+	fmt.Println(zero == filled, zero.Tag == filled.Tag)
+
+	var b [3]byte
+	copy(b[:], "abc")
+	fmt.Println(b == [3]byte{'a', 'b', 'c'}, b == [3]byte{})
+
+	var x, y any = [2]int{1, 2}, [2]int{1, 2}
+	fmt.Println(x == y)
+}
+`)
+}

@@ -9204,8 +9204,14 @@ function go2jsEqual(a, b, deep, seen) {
 		return go2jsEqual(wrapped.value, plain, deep, seen);
 	}
 
-	if (Array.isArray(a) || Array.isArray(b)) {
-		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+	// A byte array is held as a Uint8Array when it was zeroed or copied into and
+	// as a plain list when it was written out as a literal, though both are the
+	// same Go type, so either one counts as a list here.
+	const aList = Array.isArray(a) || a instanceof Uint8Array;
+	const bList = Array.isArray(b) || b instanceof Uint8Array;
+
+	if (aList || bList) {
+		if (!aList || !bList || a.length !== b.length) {
 			return false;
 		}
 
@@ -9258,8 +9264,11 @@ function go2jsEqual(a, b, deep, seen) {
 
 		// two struct types that happen to look alike are still two types, so a
 		// pair of values from different named classes is never equal
+		// (an array may be a plain list on one side and a byte array on the
+		// other for the very same Go type, so lists are left out of this)
 		if (a.constructor !== b.constructor && a.constructor !== Object && b.constructor !== Object &&
-			typeof a.constructor === "function" && typeof b.constructor === "function") {
+			typeof a.constructor === "function" && typeof b.constructor === "function" &&
+			!Array.isArray(a) && !Array.isArray(b) && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)) {
 			return false;
 		}
 
