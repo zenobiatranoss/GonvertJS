@@ -1373,3 +1373,22 @@ func main() {
 }
 `)
 }
+
+func TestRegexpCompileErrorsReadLikeGos(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"regexp"
+)
+
+func main() {
+	for _, p := range []string{"a(b", "a)", "[a", "*a", "a{3,1}", "[z-a]", "\\", "ok+"} {
+		_, err := regexp.Compile(p)
+		fmt.Println(p, "->", err)
+	}
+	defer func() { fmt.Println(recover()) }()
+	regexp.MustCompile("(unclosed")
+}
+`)
+}

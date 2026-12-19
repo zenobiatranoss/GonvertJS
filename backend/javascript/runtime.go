@@ -1953,7 +1953,9 @@ function go2jsRegexpMustCompile(pattern) {
     try {
         return go2jsRegexpNew(pattern);
     } catch (cause) {
-        throw new Error("regexp: Compile(" + JSON.stringify(go2jsStringify(pattern)) + "): " + go2jsStringify(cause.message));
+        // Go quotes the pattern in backquotes here, and words the cause as it
+        // would for Compile, since that is the error MustCompile is panicking with
+        throw new Error("regexp: Compile(" + go2jsRegexpQuoted(go2jsStringify(pattern)) + "): error parsing regexp: " + go2jsRegexpMatchError(pattern, cause));
     }
 }
 
@@ -1963,7 +1965,7 @@ function go2jsRegexpCompile(pattern) {
     try {
         return [go2jsRegexpNew(pattern), null];
     } catch (cause) {
-        return [null, new Error("error parsing regexp: " + go2jsStringify(cause.message))];
+        return [null, new Error("error parsing regexp: " + go2jsRegexpMatchError(pattern, cause))];
     }
 }
 

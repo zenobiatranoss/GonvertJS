@@ -7556,6 +7556,24 @@ function go2jsRegexpMatchError(pattern, thrown) {
 		return "trailing backslash at end of expression: " + go2jsRegexpQuoted("");
 	}
 
+	// a closing parenthesis nobody opened, which Go points at with the whole
+	// pattern the way it does for an unclosed one
+	if (message.includes("Unmatched ')'")) {
+		return "unexpected ): " + go2jsRegexpQuoted(text);
+	}
+
+	// {3,1} has its numbers the wrong way round, and Go names just the braces
+	if (message.includes("numbers out of order")) {
+		const braces = text.match(/\{\d+,\d+\}/);
+		return "invalid repeat count: " + go2jsRegexpQuoted(braces === null ? text : braces[0]);
+	}
+
+	// [z-a] has a range that ends before it starts
+	if (message.includes("Range out of order")) {
+		const range = text.match(/[^\\\[]-[^\]]/);
+		return "invalid character class range: " + go2jsRegexpQuoted(range === null ? text : range[0]);
+	}
+
 	const refused = /^invalid (escape sequence|unsupported Perl syntax): (.+)$/.exec(message);
 	if (refused !== null) {
 		return refused[1] + ": " + go2jsRegexpQuoted(refused[2]);
