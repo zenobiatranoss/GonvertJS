@@ -1,0 +1,54 @@
+# The documentation is a book in the sense mdBook means it: plain markdown, and
+# the look of The Rust Reference, which is nothing but mdBook's own theme. There
+# is no custom html, css or javascript anywhere in this repo for the docs.
+#
+# The chapters are the repo's own markdown files. scripts/book.sh gathers them
+# into .book-src (so the readme, the changelog and the docs folder can stay where
+# they are) and builds from there:
+#
+#     ./scripts/book.sh          build the book into pages/docs
+#     ./scripts/book.sh serve    build it and open it at http://localhost:3000
+
+[book]
+title = "GonvertJS"
+description = "Compile Go to JavaScript: the guide, calling npm libraries, exporting functions, standard library support and limitations."
+authors = ["zenobiatranoss"]
+language = "en"
+src = ".book-src"
+
+[build]
+build-dir = "pages/docs"
+create-missing = false
+
+[output.html]
+# the same two themes The Rust Reference starts with: its light "rust" one by
+# day and the dark "navy" one for people whose system asks for dark
+default-theme = "rust"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/zenobiatranoss/GonvertJS"
+git-repository-icon = "fa-github"
+edit-url-template = "https://github.com/zenobiatranoss/GonvertJS/edit/main/{path}"
+site-url = "/GonvertJS/docs/"
+mathjax-support = false
+smart-punctuation = false
+
+[output.html.search]
+enable = true
+limit-results = 30
+use-boolean-and = true
+boost-title = 2
+boost-hierarchy = 1
+boost-paragraph = 1
+expand = true
+heading-split-level = 3
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.playground]
+editable = false
+copyable = true
+copy-js = true
+line-numbers = false
+runnable = false
