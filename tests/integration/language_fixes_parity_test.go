@@ -1435,3 +1435,29 @@ func init() {
 }
 `)
 }
+
+func TestTemplateParseUndefinedFuncAndEOF(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"text/template"
+)
+
+func main() {
+	_, err := template.New("a").Parse("{{join .X \",\"}}")
+	fmt.Println(err)
+	_, err = template.New("b").Parse("{{upper .X}} {{lower .Y}}")
+	fmt.Println(err)
+	t, err := template.New("c").Funcs(template.FuncMap{"join": strings.Join}).Parse("{{join .X \",\"}}\n")
+	fmt.Println(err)
+	t.Execute(os.Stdout, map[string]any{"X": []string{"a", "b"}})
+	_, err = template.New("d").Parse("{{if .X}}never closed")
+	fmt.Println(err)
+	_, err = template.New("e").Parse("{{len .X}} {{printf \"%d\" 3}} {{index .X 0}} {{and 1 2}} {{not 1}} {{html .X}} {{eq 1 1}} {{slice .X 1}} {{print 1}} {{println 2}} {{call .F}} {{urlquery .X}} {{js .X}} {{or 1 2}} {{ne 1 2}} {{lt 1 2}} {{le 1 2}} {{gt 1 2}} {{ge 1 2}}")
+	fmt.Println(err)
+}
+`)
+}

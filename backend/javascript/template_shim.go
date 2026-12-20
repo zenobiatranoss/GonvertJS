@@ -85,7 +85,7 @@ function go2jsTemplateLineOf(src,off){ if (off<0) off=0; if (off>src.length) off
 function go2jsTemplateLineCol(src,off){ if (off<0) off=0; if (off>src.length) off=src.length; var s=0; for (var i=off;i>=0;i--){ if (src[i]==='\n'){ s=i+1; break; } if (i===0){ s=0; break; } } return off-s; }
 function go2jsTemplateParseFail(msg,off){ throw {go2jsTemplateParseMsg:msg, go2jsTemplateParseOffset:typeof off==='number'?off:0}; }
 function go2jsTemplateExecFail(msg,kind,off,token){ return {msg:msg,kind:kind||'',offset:off==null?null:off,token:token||''}; }
-function go2jsTemplateParse(template,text){ var src=String(text); try{ var p=go2jsTemplateParseNodes(src,null,0); template.tree=p.nodes; template.defs={}; template.src=src; go2jsTemplateRegisterDefs(template.tree,template); return null; }catch(e){ if (e&&e.go2jsTemplateParseMsg){ var line=go2jsTemplateLineOf(src,e.go2jsTemplateParseOffset||0); return new Error('template: '+(template.name||'')+':'+line+': '+e.go2jsTemplateParseMsg); } return e; } }
+function go2jsTemplateParse(template,text){ var src=String(text); var savedFuncs=go2jsTemplateParseFuncs; go2jsTemplateParseFuncs=template.funcs||{}; try{ var p=go2jsTemplateParseNodes(src,null,0); template.tree=p.nodes; template.defs={}; template.src=src; go2jsTemplateRegisterDefs(template.tree,template); return null; }catch(e){ if (e&&e.go2jsTemplateParseMsg){ var line=go2jsTemplateLineOf(src,e.go2jsTemplateParseOffset||0); return new Error('template: '+(template.name||'')+':'+line+': '+e.go2jsTemplateParseMsg); } return e; } finally { go2jsTemplateParseFuncs=savedFuncs; } }
 function go2jsTemplateDefinition(name,tree,root){
   var def=go2jsTemplate(name);
   def.tree=tree||[];
@@ -118,6 +118,35 @@ function go2jsTemplateAfterName(action) {
   var sp = a.search(/\s/);
   if (sp === -1) return "";
   return a.slice(sp).trim();
+}
+// go2jsTemplateParseFuncs is the function table of the template being parsed.
+// Go looks a function up while it parses, so a name that is neither a built-in
+// nor given to Funcs beforehand fails at Parse, not later when it runs.
+var go2jsTemplateParseFuncs = null;
+var go2jsTemplateBuiltinNames = {and:1,call:1,html:1,index:1,slice:1,js:1,len:1,not:1,or:1,print:1,printf:1,println:1,urlquery:1,eq:1,ge:1,gt:1,le:1,lt:1,ne:1};
+// go2jsTemplateUnknownFunc answers the first identifier of a pipeline that
+// names no function, or the empty string when every name is known.
+function go2jsTemplateUnknownFunc(pipeline) {
+  var text = String(pipeline).replace(/^\s*\$\w+(\s*,\s*\$\w+)?\s*:?=\s*/, "");
+  if (/^\/\*/.test(text.trim())) return "";
+  var stages = go2jsTemplateSplitStages(text);
+  for (var i=0;i<stages.length;i++){
+    var toks = go2jsTemplateTokenize(stages[i].text);
+    for (var j=0;j<toks.length;j++){
+      var tk = toks[j];
+      if (tk.k==="group"){ var inner = go2jsTemplateUnknownFunc(tk.v); if (inner!=="") return inner; continue; }
+      if (tk.k!=="word" || !/^[A-Za-z_]\w*$/.test(tk.v)) continue;
+      if (tk.v==="true"||tk.v==="false"||tk.v==="nil") continue;
+      var funcs = go2jsTemplateParseFuncs || {};
+      if (go2jsTemplateBuiltinNames[tk.v]===1 || Object.prototype.hasOwnProperty.call(funcs, tk.v)) continue;
+      return tk.v;
+    }
+  }
+  return "";
+}
+function go2jsTemplateCheckFuncs(action, pos) {
+  var bad = go2jsTemplateUnknownFunc(action);
+  if (bad !== "") go2jsTemplateParseFail('function "' + bad + '" not defined', pos);
 }
 function go2jsTemplateParseNodes(text, stops, offset) {
   var nodes = []; var index = offset; var stopSet = stops || [];
@@ -153,26 +182,32 @@ function go2jsTemplateParseNodes(text, stops, offset) {
       }
       if (kw==="template") {
         var rest = restRaw.trim(); if (rest==="") go2jsTemplateParseFail("missing value for template clause", open);
+        go2jsTemplateCheckFuncs(go2jsTemplateAfterName(rest), open);
         nodes.push({t:"template", action:rest, pos:kwActOff, actOff:kwActOff}); continue;
       }
       if (kw==="if"||kw==="with"||kw==="range") {
         var rest = restRaw.trim(); if (rest==="") go2jsTemplateParseFail("missing value for "+kw, open);
         var bad = go2jsTemplateCheckKw(rest, kw); if (bad) go2jsTemplateParseFail("unexpected <"+bad.kw+"> "+bad.loc, open);
+        go2jsTemplateCheckFuncs(rest, open);
         var blk = go2jsTemplateParseBlock(text,index,kw,rest,open,kwActOff); nodes.push(blk.node); index=blk.index; continue;
       }
     }
     var kbad = go2jsTemplateCheckKw(body, null); if (kbad) go2jsTemplateParseFail("unexpected <"+kbad.kw+"> "+kbad.loc, open);
+    go2jsTemplateCheckFuncs(body, open);
     nodes.push({t:"action", action:body, pos:open, actOff:bodyOff});
   }
 }
 function go2jsTemplateParseBlock(text, index, keyword, action, actionOff, actOff) {
   var head = go2jsTemplateParseNodes(text, ["else","end"], index);
+  // the text ran out before the block was closed with {{end}}
+  if (head.stop === "") go2jsTemplateParseFail("unexpected EOF", text.length);
   var node = {t:keyword, action:action, body:head.nodes, alt:[], stop:"", pos:actionOff!==undefined?actionOff:index, actOff:actOff!==undefined?actOff:(actionOff!==undefined?actionOff:index), namePos:actionOff!==undefined?actionOff:index};
   if (head.stop === "end") return {node, index:head.index};
   if (head.stop === "else") {
     var rest = head.action.trim();
     if (rest === "") {
       var branch = go2jsTemplateParseNodes(text, ["else","end"], head.index);
+      if (branch.stop === "") go2jsTemplateParseFail("unexpected EOF", text.length);
       node.alt = branch.nodes;
       if (branch.stop === "else") go2jsTemplateParseFail("expected end; found {{else}}", head.index-2);
       if (branch.stop === "end") { node.stop="end"; return {node,index:branch.index}; }
@@ -187,6 +222,7 @@ function go2jsTemplateParseBlock(text, index, keyword, action, actionOff, actOff
     go2jsTemplateParseFail('unexpected <'+first+'> in else', head.index-2);
   }
   var branch = go2jsTemplateParseNodes(text, ["else","end"], head.index);
+  if (branch.stop === "") go2jsTemplateParseFail("unexpected EOF", text.length);
   node.alt = branch.nodes;
   if (branch.stop === "end") { node.stop="end"; return {node,index:branch.index}; }
   if (branch.stop === "else") go2jsTemplateParseFail("expected end; found {{else}}", branch.index-2);
