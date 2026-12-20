@@ -1461,3 +1461,48 @@ func main() {
 }
 `)
 }
+
+func TestGenericInstancesInSwitchAndAssertion(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Box[T any] struct{ v T }
+
+type List[T any] []T
+
+func (b Box[T]) Get() T { return b.v }
+
+func kind(x any) string {
+	switch x.(type) {
+	case Box[int]:
+		return "box int"
+	case Box[string]:
+		return "box string"
+	case *Box[int]:
+		return "ptr box int"
+	case List[int]:
+		return "list int"
+	case List[string]:
+		return "list string"
+	case map[string]int:
+		return "map"
+	case []int:
+		return "slice"
+	}
+	return "other"
+}
+
+func main() {
+	fmt.Println(kind(Box[int]{1}), kind(Box[string]{"a"}), kind(&Box[int]{2}), kind(Box[bool]{}))
+	fmt.Println(kind(List[int]{1}), kind(List[string]{"x"}), kind(map[string]int{}), kind([]int{1}))
+	var a any = Box[string]{"s"}
+	_, ok := a.(Box[int])
+	fmt.Println(ok)
+	b, ok := a.(Box[string])
+	fmt.Println(b.Get(), ok)
+	var g1, g2 any = Box[int]{0}, Box[float64]{0}
+	fmt.Println(g1 == g2, g1 == Box[int]{0})
+}
+`)
+}

@@ -250,6 +250,16 @@ function go2jsMissingMethodName(value, typeName, required) {
 }
 
 function go2jsAssert(value, typeName, interfaceName, required) {
+	const instance = go2jsAssertInstance(value, typeName);
+
+	if (instance !== null) {
+		if (instance.same) {
+			return instance.held;
+		}
+
+		throw new TypeError("interface conversion: " + interfaceName + " is " + instance.actual + ", not " + typeName);
+	}
+
 	const boxed = value !== null && value !== undefined && value.__go2js_interface === true;
 	const actual = boxed ? value.type : go2jsTypeOf(value);
 

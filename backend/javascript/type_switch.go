@@ -297,7 +297,49 @@ func (e *emitter) typeSwitchCaseName(expr ast.Expr) (string, error) {
 		return "", fmt.Errorf("unsupported type switch case: %s", exprString(expr))
 	}
 
+	// T[int] and T[string] are two types, and a label that only said main.T
+	// could not tell the clauses for them apart, so a clause on an
+	// instantiated type names its type arguments as %T would.
+	if !strings.Contains(name, "[") && !strings.HasPrefix(name, "map") && e.analysis != nil {
+		name += instanceSuffix(e.analyzedType(expr))
+	}
+
 	return name, nil
+}
+
+// instanceSuffix spells the type arguments of an instantiated generic type
+// the way %T prints them, [int] or [string,int], looking through a pointer.
+// It is empty for any other type and for an instance that still holds type
+// parameters, since those have no one name until the function runs.
+func instanceSuffix(t gotypesstd.Type) string {
+	if t == nil {
+		return ""
+	}
+
+	t = gotypesstd.Unalias(t)
+
+	if pointer, ok := t.(*gotypesstd.Pointer); ok {
+		return instanceSuffix(pointer.Elem())
+	}
+
+	named, ok := t.(*gotypesstd.Named)
+	if !ok || named.TypeArgs() == nil || named.TypeArgs().Len() == 0 {
+		return ""
+	}
+
+	parts := make([]string, 0, named.TypeArgs().Len())
+
+	for i := 0; i < named.TypeArgs().Len(); i++ {
+		argument := named.TypeArgs().At(i)
+
+		if _, isParam := gotypesstd.Unalias(argument).(*gotypesstd.TypeParam); isParam {
+			return ""
+		}
+
+		parts = append(parts, goTypeName(argument))
+	}
+
+	return "[" + strings.Join(parts, ",") + "]"
 }
 
 func (e *emitter) typeSwitchExprName(expr ast.Expr) string {

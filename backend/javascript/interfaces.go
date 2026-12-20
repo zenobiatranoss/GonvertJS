@@ -937,7 +937,8 @@ func (e *emitter) typeAssertName(expr ast.Expr) string {
 	// a generic instance is boxed under the name of its type without the
 	// arguments, so it is asked for the same way.
 	if name, ok := genericInstanceAssertName(e.analyzedType(expr)); ok {
-		return name
+		// the arguments are part of what is asked for: Box[int] is not Box[string]
+		return name + instanceSuffix(e.analyzedType(expr))
 	}
 
 	if name := goTypeNameFromExpr(expr); name != "" {

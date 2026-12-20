@@ -9063,6 +9063,30 @@ function go2jsEqualMark(a, b, seen) {
 	inner.add(b);
 }
 
+// go2jsEqualTypeArgsDiffer reports whether two instances of a generic type
+// carry different type arguments. A value that carries none, such as a plain
+// struct, never differs.
+function go2jsEqualTypeArgsDiffer(a, b) {
+	if (typeof go2jsTypeArgsOf !== "function") {
+		return false;
+	}
+
+	const left = go2jsTypeArgsOf(a);
+	const right = go2jsTypeArgsOf(b);
+
+	if (left === null || right === null || left.length !== right.length) {
+		return false;
+	}
+
+	for (let index = 0; index < left.length; index++) {
+		if (go2jsTypeArgName(left[index]) !== go2jsTypeArgName(right[index])) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 function go2jsEqual(a, b, deep, seen) {
 	if (!(seen instanceof Map)) {
 		seen = new Map();
@@ -9271,6 +9295,13 @@ function go2jsEqual(a, b, deep, seen) {
 		if (a.constructor !== b.constructor && a.constructor !== Object && b.constructor !== Object &&
 			typeof a.constructor === "function" && typeof b.constructor === "function" &&
 			!Array.isArray(a) && !Array.isArray(b) && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)) {
+			return false;
+		}
+
+		// one generic type made with two sets of type arguments is two types,
+		// even when the fields hold values that look the same, as the zero of
+		// an int and the zero of a float64 do
+		if (go2jsEqualTypeArgsDiffer(a, b)) {
 			return false;
 		}
 
@@ -9723,8 +9754,45 @@ function go2jsAnyTypeName(name) {
 	return name.replace(/\binterface ?\{\}/g, "any").replace(/\bstruct ?\{\}/g, "struct{}");
 }
 
+// go2jsSwitchInstanceName gives the name of a value's type with the type
+// arguments it was made with, main.T[int], which is how a clause on an
+// instantiated generic type names what it wants. A value of any other type
+// keeps its plain name.
+function go2jsSwitchInstanceName(value, name) {
+	let args = typeof go2jsTypeArgsOf === "function" ? go2jsTypeArgsOf(value) : null;
+
+	// a slice or a map put in an interface is wrapped, and its arguments are
+	// kept on the value inside, not on the wrapper
+	if (args === null && value !== null && value !== undefined && value.__go2js_interface === true &&
+		typeof go2jsTypeArgsOf === "function") {
+		args = go2jsTypeArgsOf(value.value);
+	}
+
+	if (args === null || args.length === 0 || typeof name !== "string") {
+		return name;
+	}
+
+	return name.startsWith("*") ? "*" + go2jsGenericTypeName(name.slice(1), args) : go2jsGenericTypeName(name, args);
+}
+
+// go2jsSwitchGenericLabel tells a label that names an instantiated generic
+// type, such as main.T[int], from the map and slice types that also use brackets.
+function go2jsSwitchGenericLabel(label) {
+	return typeof label === "string" && /^\*?[A-Za-z_][\w.]*\[/.test(label) && !label.startsWith("map[");
+}
+
+// go2jsSwitchSameInstance compares two spellings of an instantiated type. The
+// package prefix of the arguments is dropped from both, since the compiler
+// writes a local type with its package and the runtime may not.
+function go2jsSwitchSameInstance(name, label) {
+	const plain = (text) => go2jsAnyTypeName(String(text)).replace(/\bmain\./g, "").replace(/\s+/g, "");
+
+	return plain(name) === plain(label);
+}
+
 function go2jsSwitchCaseIndex(value, labels) {
 	const name = go2jsSwitchTypeOf(value);
+	const instance = go2jsSwitchInstanceName(value, name);
 
 	// an error made by the runtime also answers to the Go type it stands for
 	const errorName = value !== null && value !== undefined && typeof value === "object" &&
@@ -9743,6 +9811,16 @@ function go2jsSwitchCaseIndex(value, labels) {
 
 		if (label === "interface{}" || label === "interface {}" || label === "any") {
 			if (name !== "nil") {
+				return index;
+			}
+
+			continue;
+		}
+
+		// a clause on T[int] must not be taken by a T[string], so a label with
+		// type arguments is compared with the whole name and nothing looser
+		if (go2jsSwitchGenericLabel(label)) {
+			if (go2jsSwitchSameInstance(instance, label)) {
 				return index;
 			}
 
@@ -10024,6 +10102,22 @@ function go2jsSatisfiesInterface(value, name, required) {
 	return true;
 }
 
+// go2jsAssertInstance answers an assertion to an instantiated generic type,
+// Box[int], which has to agree on the type arguments as well as on the type.
+// It answers with a small record, or null when the target is not an instance
+// and the usual rules apply.
+function go2jsAssertInstance(value, typeName) {
+	if (!go2jsSwitchGenericLabel(typeName)) {
+		return null;
+	}
+
+	const wrapped = value !== null && value !== undefined && value.__go2js_interface === true;
+	const base = wrapped ? value.type : go2jsTypeOf(value);
+	const actual = go2jsSwitchInstanceName(value, base);
+
+	return {actual: actual, held: wrapped ? value.value : value, same: go2jsSwitchSameInstance(actual, typeName)};
+}
+
 function go2jsAssert(value, typeName, interfaceName, required) {
 	if (value !== null && value !== undefined &&
 		value.__go2js_interface === true) {
@@ -10059,6 +10153,12 @@ function go2jsAssert(value, typeName, interfaceName, required) {
 }
 
 function go2jsAssertOK(value, typeName, required, zero) {
+    const instance = go2jsAssertInstance(value, typeName);
+
+    if (instance !== null) {
+        return instance.same ? [instance.held, true] : [zero, false];
+    }
+
     if (value !== null && value !== undefined &&
         value.__go2js_interface === true &&
         go2jsSameTypeName(value.type, typeName)) {
