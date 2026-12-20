@@ -1392,3 +1392,21 @@ func main() {
 }
 `)
 }
+
+func TestRegexpNestedRepetitionErrors(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"regexp"
+)
+
+func main() {
+	// stacked repetition is refused, a single lazy marker is not
+	for _, p := range []string{"a**", "x{2}{3}", "a++", "a+*", "a?*", "a*?", "a??", "a+?", "a{2}?", "a*??", "a???", "[*+]+", "\\*+", "(?i", "\\8"} {
+		re, err := regexp.Compile(p)
+		fmt.Println(p, re != nil, err)
+	}
+}
+`)
+}

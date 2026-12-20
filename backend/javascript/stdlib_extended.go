@@ -7322,10 +7322,95 @@ function go2jsRegexpASCIIClasses(source) {
 	return out;
 }
 
+// go2jsRegexpCheckRepeat finds a repetition operator stacked on another one.
+// JavaScript reads a** as an error of its own wording and x{2}{3} as a plain
+// literal, while Go refuses both as a nested repetition and quotes the two
+// operators it saw. A single ? after an operator makes it lazy, which is fine,
+// so a*? passes and a*?? is the one that is reported.
+function go2jsRegexpCheckRepeat(source) {
+	const tick = String.fromCharCode(96);
+	let inClass = false;
+	let previous = "";
+	let lazy = false;
+	let i = 0;
+
+	while (i < source.length) {
+		const ch = source[i];
+
+		if (ch === "\\") {
+			previous = "";
+			lazy = false;
+			i += 2;
+			continue;
+		}
+
+		if (inClass) {
+			if (ch === "]") {
+				inClass = false;
+			}
+
+			i++;
+			continue;
+		}
+
+		let operator = "";
+
+		if (ch === "[") {
+			inClass = true;
+			previous = "";
+			lazy = false;
+			i++;
+			// a ] right after the opening bracket is a member, not the end
+			if (source[i] === "^") {
+				i++;
+			}
+			if (source[i] === "]") {
+				i++;
+			}
+			continue;
+		}
+
+		if (ch === "*" || ch === "+" || ch === "?") {
+			operator = ch;
+		} else if (ch === "{") {
+			const braces = source.slice(i).match(/^\{\d+(,\d*)?\}/);
+			if (braces !== null) {
+				operator = braces[0];
+			}
+		}
+
+		if (operator === "") {
+			previous = "";
+			lazy = false;
+			i++;
+			continue;
+		}
+
+		i += operator.length;
+
+		if (previous === "") {
+			previous = operator;
+			lazy = false;
+			continue;
+		}
+
+		// the lazy marker is allowed once, directly after an operator
+		if (operator === "?" && !lazy) {
+			previous = previous + "?";
+			lazy = true;
+			continue;
+		}
+
+		throw new Error("invalid nested repetition operator: " + tick + previous + operator + tick);
+	}
+}
+
 // go2jsRegexpPattern rewrites RE2 constructs that JavaScript does not accept.
 function go2jsRegexpPattern(pattern) {
 	let source = go2jsStringify(pattern);
 	let flags = "";
+
+	go2jsRegexpCheckRepeat(source);
 
 	// RE2 gives an error to the Perl tricks that JavaScript would quietly take:
 	// a reference to a numbered group, or a look that goes ahead or behind.
@@ -7574,9 +7659,18 @@ function go2jsRegexpMatchError(pattern, thrown) {
 		return "invalid character class range: " + go2jsRegexpQuoted(range === null ? text : range[0]);
 	}
 
-	const refused = /^invalid (escape sequence|unsupported Perl syntax): (.+)$/.exec(message);
+	// the two refusals go2jsRegexpPattern raises itself already carry Go's own
+	// wording, so only the offending text needs quoting
+	const refused = /^(invalid escape sequence|invalid or unsupported Perl syntax): (.+)$/.exec(message);
 	if (refused !== null) {
 		return refused[1] + ": " + go2jsRegexpQuoted(refused[2]);
+	}
+
+	// a flag group that never closes, such as (?i, reads to JavaScript as a
+	// broken group but to Go as Perl syntax it does not take
+	if (message.includes("Invalid group")) {
+		const flagGroup = text.match(/\(\?[^)]*$/);
+		return "invalid or unsupported Perl syntax: " + go2jsRegexpQuoted(flagGroup === null ? text : flagGroup[0]);
 	}
 
 	return message;
