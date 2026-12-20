@@ -1410,3 +1410,28 @@ func main() {
 }
 `)
 }
+
+func TestRegexpRepeatedGroupNames(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"regexp"
+)
+
+func main() {
+	// Go lets two groups share a name; SubexpIndex answers with the first one
+	re := regexp.MustCompile("(?P<n>a)|(?P<n>b)")
+	fmt.Println(re.SubexpNames(), re.NumSubexp(), re.SubexpIndex("n"))
+	fmt.Println(re.FindStringSubmatch("b"))
+	fmt.Printf("%q\n", re.FindAllStringSubmatch("ab", -1))
+	fmt.Println(re.ReplaceAllString("ab", "[${n}]"))
+}
+
+func init() {
+	re := regexp.MustCompile("(?P<k>[a-z]+)=(?P<v>[$0-9]+)|(?P<k>[A-Z]+):(?P<v>x)")
+	fmt.Println(re.ReplaceAllString("ab=$5 Q:x", "${k}->${v} ($1,$$)"))
+	fmt.Println(re.SubexpNames(), re.SubexpIndex("v"))
+}
+`)
+}

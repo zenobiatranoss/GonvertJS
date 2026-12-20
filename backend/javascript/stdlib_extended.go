@@ -7437,6 +7437,20 @@ function go2jsRegexpPattern(pattern) {
 
 	// (?P<name>re) is RE2 syntax for the named group (?<name>re).
 	source = source.replace(/\(\?P</g, "(?<");
+	// Go lets several groups share one name and JavaScript does not, so the
+	// later ones get a suffix that go2jsRegexpSubmatchNames takes off again.
+	// An escaped backslash is matched first so that it cannot hide a group.
+	const seenNames = new Map();
+	source = source.replace(/\\.|\(\?<([A-Za-z_][A-Za-z0-9_]*)>/g, (all, name) => {
+		if (name === undefined) {
+			return all;
+		}
+
+		const count = (seenNames.get(name) || 0) + 1;
+		seenNames.set(name, count);
+
+		return count === 1 ? all : "(?<" + name + "__go2jsdup" + count + ">";
+	});
 	source = source.replace(/\\A/g, "^").replace(/\\z/g, "$").replace(/\\Z/g, "$");
 	// RE2 also accepts the single letter shorthand \pL for \p{L}.
 	source = source.replace(/\\([pP])([A-Za-z])(?![A-Za-z{])/g, (all, kind, name) => "\\" + kind + "{" + name + "}");
@@ -7603,7 +7617,8 @@ function go2jsRegexpSubmatchNames(pattern) {
 		const named = /^\(\?P?<([A-Za-z_][A-Za-z0-9_]*)>/.exec(source.slice(index));
 
 		if (named !== null) {
-			names.push(named[1]);
+			// the suffix go2jsRegexpPattern gave to a repeated name is not Go's
+			names.push(named[1].replace(/__go2jsdup\d+$/, ""));
 		}
 	}
 
@@ -8052,12 +8067,53 @@ function go2jsRegexpExpand(replacement, pattern) {
 	if (typeof pattern === "string" && pattern !== "") {
 		const names = go2jsRegexpSubmatchNames(pattern);
 
+		const repeated = new Set(names.filter((name, at) => name !== "" && names.indexOf(name) !== at));
+
 		for (const name of names) {
-			if (name === "" || /^\d+$/.test(name)) {
+			if (name === "" || /^\d+$/.test(name) || repeated.has(name)) {
 				continue;
 			}
 
 			text = text.split("$" + name).join("$<" + name + ">");
+		}
+
+		// A name that two groups share cannot be a $<name> reference, since
+		// JavaScript only knows the first of them. Go takes whichever of the
+		// groups holding that name took part in the match, so the answer has to
+		// be worked out per match, which a replacement function can do.
+		if (repeated.size > 0) {
+			const template = text;
+
+			return (...args) => {
+				const groupCount = names.length - 1;
+				let filled = template;
+
+				for (const name of repeated) {
+					let value = "";
+
+					for (let at = 1; at <= groupCount; at++) {
+						if (names[at] === name && args[at] !== undefined) {
+							value = args[at];
+							break;
+						}
+					}
+
+					// a dollar inside the value must not be read as a reference
+					filled = filled.split("$" + name).join(value.replace(/\$/g, "$$$$"));
+				}
+
+				// what is left are $&, $$ and the numbered references, which
+				// are read from the arguments of this very match
+				return filled.replace(/\$(&|\$|\d+)/g, (all, ref) => {
+					if (ref === "$") {
+						return "$";
+					}
+
+					const value = ref === "&" ? args[0] : (Number(ref) <= groupCount ? args[Number(ref)] : "");
+
+					return value === undefined ? "" : value;
+				});
+			};
 		}
 	}
 
