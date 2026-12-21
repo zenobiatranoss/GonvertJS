@@ -1506,3 +1506,39 @@ func main() {
 }
 `)
 }
+
+func TestGenericInstanceEqualityAndMapKeys(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type T[P any] struct{ v P }
+
+type Pair[K comparable, V any] struct {
+	k K
+	v V
+}
+
+func main() {
+	var a, b any = T[int]{}, T[string]{}
+	fmt.Println(a == b)
+	var c, d any = T[int]{1}, T[int]{1}
+	fmt.Println(c == d)
+	var e, f any = Pair[string, int]{"a", 1}, Pair[string, int]{"a", 1}
+	fmt.Println(e == f)
+	var g, h any = Pair[string, int]{"a", 1}, Pair[string, float64]{"a", 1}
+	fmt.Println(g == h)
+	m := map[any]int{}
+	m[T[int]{}] = 1
+	m[T[string]{}] = 2
+	fmt.Println(len(m))
+	fmt.Printf("%T %T\n", a, b)
+	switch a.(type) {
+	case T[string]:
+		fmt.Println("string")
+	case T[int]:
+		fmt.Println("int")
+	}
+}
+`)
+}
