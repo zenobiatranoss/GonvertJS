@@ -369,6 +369,28 @@ func goTypeUnderlyingShape(t gotypes.Type) string {
 }
 
 func (e *emitter) emitTypedValue(expr ast.Expr) error {
+	// fmt asks %T for the type of a value, and in a generic function a value of
+	// type T has the type the call gave T, so it is boxed under that and not
+	// under the name T, which no value ever has.
+	if e.analysis != nil {
+		if info, ok := e.analysis.Types[expr]; ok && info.Type != nil {
+			if param, isParam := gotypes.Unalias(info.Type).(*gotypes.TypeParam); isParam {
+				if descriptor, found := e.currentGenericTypeDescriptor(param); found {
+					e.needsRuntime = true
+					e.write("go2jsBoxTyped(")
+
+					if err := e.emitExpr(expr); err != nil {
+						return err
+					}
+
+					e.write(", " + descriptor + ")")
+
+					return nil
+				}
+			}
+		}
+	}
+
 	name, ok := e.goTypeNameOfExpr(expr)
 	if !ok || !goTypeNameNeedsTagging(name) {
 		return e.emitExpr(expr)

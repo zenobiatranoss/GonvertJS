@@ -1802,3 +1802,21 @@ func main() {
 }
 `)
 }
+
+func TestPercentTOfTypeParamValue(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Box[T any] struct{ V T }
+
+func (b Box[T]) Type() string { return fmt.Sprintf("%T", b.V) }
+
+func Show[T any](v T) string { return fmt.Sprintf("%T|%v", v, v) }
+
+func main() {
+	fmt.Println(Box[int]{1}.Type(), Box[string]{"s"}.Type(), Box[[]float64]{}.Type(), Box[*int]{}.Type())
+	fmt.Println(Show(1), Show("a"), Show(2.5), Show([]int{1}), Show(Box[bool]{true}))
+}
+`)
+}
