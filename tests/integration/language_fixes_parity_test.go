@@ -1613,3 +1613,20 @@ func main() {
 }
 `)
 }
+
+func TestPercentTOnComplexValues(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func main() {
+	var a any = complex64(1)
+	b := 2i
+	var c complex64 = 3
+	fmt.Printf("%T|%T|%T|%T\n", a, b, c, []complex64{1})
+	fmt.Printf("%T %v\n", 2i, 2i)
+	// the other verbs still print the parts
+	fmt.Printf("%v %.1f %8.2e|\n", c, c, b)
+}
+`)
+}

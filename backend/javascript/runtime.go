@@ -14857,7 +14857,8 @@ function go2jsFormatValue(verb, spec, value, raw, nested) {
 
 	// A complex operand formats each of its parts with the verb and joins them
 	// with a plus, the way fmt writes (re+imi), so it is answered first.
-	if (go2jsIsComplexOperand(value, accepted)) {
+	// %T asks for the type and not for the parts, so it is left to the end
+	if (verb !== "T" && go2jsIsComplexOperand(value, accepted)) {
 		return go2jsFormatComplex(verb, parsed, value, accepted, flags, precision);
 	}
 
