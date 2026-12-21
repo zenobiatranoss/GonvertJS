@@ -1854,3 +1854,52 @@ func main() {
 }
 `)
 }
+
+func TestComparableTypeParamEquality(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math"
+)
+
+type P struct{ X, Y int }
+
+func eq[T comparable](a, b T) bool  { return a == b }
+func ne[T comparable](a, b T) bool  { return a != b }
+func idx[T comparable](xs []T, v T) int {
+	for i, x := range xs {
+		if x == v {
+			return i
+		}
+	}
+	return -1
+}
+
+func main() {
+	fmt.Println(eq(1, 1), eq("a", "b"), eq(math.NaN(), math.NaN()), eq(0.0, math.Copysign(0, -1)))
+	fmt.Println(eq(P{1, 2}, P{1, 2}), ne(P{1, 2}, P{1, 3}), eq([2]int{1, 2}, [2]int{1, 2}))
+	fmt.Println(idx([]P{{1, 1}, {2, 2}}, P{2, 2}), idx([]string{"a"}, "b"), idx([]any{1, "x"}, any("x")))
+	var e1, e2 error
+	fmt.Println(eq(e1, e2), eq(&P{}, &P{}), eq(true, true))
+}
+`)
+}
+
+func TestComparableTypeParamLocalStruct(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func f[T comparable](t, u T) bool { return t == u }
+func g[T comparable](t T, i any) bool { return t == i }
+func k[T comparable](t T, i any) bool { return struct{ a, b T }{t, t} == i }
+
+func main() {
+	type S struct{ a, b float64 }
+	fmt.Println(f(S{3, 5}, S{3, 5}), f(S{3, 5}, S{4, 6}))
+	fmt.Println(g(S{3, 5}, S{3, 5}), g(S{3, 5}, S{4, 6}))
+	fmt.Println(k(3, struct{ a, b int }{3, 3}), k(3, struct{ a, b int }{3, 4}))
+}
+`)
+}

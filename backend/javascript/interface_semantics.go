@@ -16,6 +16,33 @@ func (e *emitter) emitInterfaceComparison(expr *ast.BinaryExpr) (bool, error) {
 	}
 
 	if !e.isInterfaceExpr(expr.X) && !e.isInterfaceExpr(expr.Y) && !e.isAggregateComparison(expr) {
+		// A type parameter that is only known to be comparable may turn out to be
+		// a struct or an array, which == compares field by field and JavaScript's
+		// == compares by identity. What it turns out to be is only known to the
+		// descriptor the call gave it, so the runtime is asked with that.
+		if descriptor, ok := e.typeParamComparisonDescriptor(expr); ok {
+			e.needsRuntime = true
+			e.write("go2jsEqualParam(" + descriptor + ", ")
+
+			if err := e.emitExpr(expr.X); err != nil {
+				return true, err
+			}
+
+			e.write(", ")
+
+			if err := e.emitExpr(expr.Y); err != nil {
+				return true, err
+			}
+
+			e.write(")")
+
+			if expr.Op == token.NEQ {
+				e.write(" === false")
+			}
+
+			return true, nil
+		}
+
 		return false, nil
 	}
 
@@ -40,6 +67,24 @@ func (e *emitter) emitInterfaceComparison(expr *ast.BinaryExpr) (bool, error) {
 
 	return true, nil
 }
+
+// typeParamComparisonDescriptor answers the descriptor of the type parameter
+// both sides of a comparison are made of, when they are made of one.
+func (e *emitter) typeParamComparisonDescriptor(expr *ast.BinaryExpr) (string, bool) {
+	if e.analysis == nil {
+		return "", false
+	}
+
+	left, leftOK := types.Unalias(e.analyzedType(expr.X)).(*types.TypeParam)
+	right, rightOK := types.Unalias(e.analyzedType(expr.Y)).(*types.TypeParam)
+
+	if !leftOK || !rightOK || left != right {
+		return "", false
+	}
+
+	return e.currentGenericTypeDescriptor(left)
+}
+
 func (e *emitter) isAggregateComparison(expr *ast.BinaryExpr) bool {
 	return e.isAggregateType(e.analyzedType(expr.X)) || e.isAggregateType(e.analyzedType(expr.Y))
 }

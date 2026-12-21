@@ -355,6 +355,21 @@ function go2jsTypedParam(value, descriptor) {
 	return go2jsTyped(value, name);
 }
 
+// go2jsEqualParam is == for two values of one type parameter. Which kind of
+// thing they are depends on the type the call gave the parameter: a struct, an
+// array or an interface is compared by what it holds, and anything else, a
+// number, a string, a pointer or a channel, by identity, where two pointers to
+// equal structs are still two pointers.
+function go2jsEqualParam(descriptor, a, b) {
+	const kind = descriptor !== null && typeof descriptor === "object" ? descriptor.kind : undefined;
+
+	if (kind === "struct" || kind === "array" || kind === "interface") {
+		return go2jsEqual(a, b);
+	}
+
+	return a === b;
+}
+
 function go2jsConvert(type, value) {
 	if (type !== null && typeof type === "object") {
 		// A struct converted to a named struct type is the named type from then
