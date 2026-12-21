@@ -1561,3 +1561,32 @@ func main() {
 }
 `)
 }
+
+func TestSlicesChunkIsASequence(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	src := []int{1, 2, 3, 4, 5}
+	for c := range slices.Chunk(src, 2) {
+		fmt.Print(c, len(c), cap(c), " ")
+	}
+	fmt.Println()
+	// appending to a piece must not run into its neighbour
+	for c := range slices.Chunk(src, 2) {
+		c = append(c, 99)
+		_ = c
+		break
+	}
+	fmt.Println(src)
+	fmt.Println(slices.Collect(slices.Chunk([]string{}, 3)) == nil, len(slices.Collect(slices.Chunk(src, 10))))
+	fmt.Println(slices.Collect(slices.Chunk(src, 5)))
+	defer func() { fmt.Println("recovered:", recover()) }()
+	slices.Chunk(src, 0)
+}
+`)
+}

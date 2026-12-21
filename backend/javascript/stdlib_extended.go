@@ -971,27 +971,27 @@ function go2jsSlicesBackward(source) {
 	};
 }
 
-// go2jsSlicesChunk cuts a slice into slices of at most a number of elements
-// each, and a slice whose own length does not divide evenly leaves the last
-// chunk with what is left rather than padding it out to the same size.
+// go2jsSlicesChunk answers with a sequence of consecutive pieces of a slice,
+// each at most n long, the last one holding whatever is left over. Every
+// piece is cut with its capacity pinned to its length, as Go does, so an
+// append to one piece can never write into the start of the next. A size
+// under one is a mistake in the program and is refused with a panic.
 function go2jsSlicesChunk(a, n) {
-	const whole = go2jsToArray(a);
-
 	if (n < 1) {
-		return null;
+		throw new Error("cannot be less than 1");
 	}
 
-	if (whole.length === 0) {
-		return [];
-	}
+	return function (handOff) {
+		const length = go2jsSliceLen(a);
 
-	const out = [];
+		for (let start = 0; start < length; start += n) {
+			const end = Math.min(start + n, length);
 
-	for (let start = 0; start < whole.length; start += n) {
-		out.push(whole.slice(start, start + n));
-	}
-
-	return out;
+			if (!go2jsCallNow(handOff, null, [go2jsSliceRange(a, start, end, end)])) {
+				return;
+			}
+		}
+	};
 }
 
 function go2jsSlicesCollect(source) {
@@ -1008,7 +1008,9 @@ function go2jsSlicesCollect(source) {
 			return true;
 		}]);
 
-		return out;
+		// a sequence that gave nothing leaves Collect with the nil slice it
+		// started from, and a program may test for exactly that
+		return out.length === 0 ? go2jsNilSlice() : out;
 	}
 
 	if (Array.isArray(source)) {

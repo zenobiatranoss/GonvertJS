@@ -722,7 +722,6 @@ var multiReturnStdlibFuncs = map[string]bool{
 	"io.ReadAtLeast":              true,
 	"strings.Cut":                 true,
 	"bytes.Cut":                   true,
-	"slices.Chunk":                true,
 	"path.Split":                  true,
 	"bufio.ScanLines":             true,
 	"bufio.ScanWords":             true,
