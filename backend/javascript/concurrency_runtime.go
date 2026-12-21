@@ -1543,13 +1543,13 @@ function go2jsDuration(nanoseconds) {
 			return Math.trunc(this.nanoseconds / 1000000);
 		},
 		Seconds() {
-			return this.nanoseconds / 1000000000;
+			return go2jsDurationInUnits(this.nanoseconds, 1000000000);
 		},
 		Minutes() {
-			return this.nanoseconds / 60000000000;
+			return go2jsDurationInUnits(this.nanoseconds, 60000000000);
 		},
 		Hours() {
-			return this.nanoseconds / 3600000000000;
+			return go2jsDurationInUnits(this.nanoseconds, 3600000000000);
 		},
 		Abs() {
 			return DurationAbs(this);
@@ -1636,16 +1636,28 @@ function DurationMilliseconds(d) {
 	return Math.trunc(span / 1000000);
 }
 
+// go2jsDurationInUnits counts a span in a larger unit the way Go does: the
+// whole units are counted on their own and the remainder is divided after, so
+// the two parts are each exact before they are added. Dividing the whole span
+// at once would round differently in the last digit, and printing the result
+// would show it, as 1.5083347222222223 where Go prints 1.508334722222222.
+function go2jsDurationInUnits(span, unit) {
+	const whole = typeof span === "bigint" ? Number(span / BigInt(unit)) : Math.trunc(span / unit);
+	const rest = typeof span === "bigint" ? Number(span % BigInt(unit)) : span - whole * unit;
+
+	return whole + rest / unit;
+}
+
 function DurationSeconds(d) {
-	return go2jsDurationNanosAsNumber(d) / 1000000000;
+	return go2jsDurationInUnits(go2jsDurationNanos(d), 1000000000);
 }
 
 function DurationMinutes(d) {
-	return go2jsDurationNanosAsNumber(d) / 60000000000;
+	return go2jsDurationInUnits(go2jsDurationNanos(d), 60000000000);
 }
 
 function DurationHours(d) {
-	return go2jsDurationNanosAsNumber(d) / 3600000000000;
+	return go2jsDurationInUnits(go2jsDurationNanos(d), 3600000000000);
 }
 
 function go2jsDurationDecimal(value) {

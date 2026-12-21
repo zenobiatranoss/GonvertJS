@@ -1590,3 +1590,26 @@ func main() {
 }
 `)
 }
+
+func TestDurationUnitsRoundLikeGo(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func main() {
+	d := 90*time.Minute + 30*time.Second + 5*time.Millisecond
+	fmt.Println(d.Hours(), d.Minutes(), d.Seconds())
+	for _, d := range []time.Duration{1, 7, 999999999, time.Hour + 1, -d - 3, 100*time.Hour + 7, 1<<63 - 1, -1 << 63, 1234567890123} {
+		fmt.Println(d.Seconds(), d.Minutes(), d.Hours())
+	}
+	var total time.Duration
+	for i := 0; i < 10; i++ {
+		total += 333 * time.Millisecond
+	}
+	fmt.Println(total.Seconds(), time.Duration(1.5*float64(time.Second)).Seconds())
+}
+`)
+}
