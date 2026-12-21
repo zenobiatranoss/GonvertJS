@@ -2925,6 +2925,16 @@ func (e *emitter) emitSwitchClauses(s *ast.SwitchStmt) error {
 // a value that is itself held by identity, such as an error variable or nil, for
 // which the comparison the language of the output has is already the right one.
 func (e *emitter) switchTagIsErrorOnly(s *ast.SwitchStmt) bool {
+	// Only a switch on an error is the sentinel pattern this shortcut is for.
+	// A tag of any other interface type, Mer[T] or fmt.Stringer, holds values
+	// that have to be compared by what they hold, and every case that is itself
+	// an interface value would otherwise pass for one.
+	if s.Tag != nil && e.analysis != nil {
+		if tagType := e.analysis.TypeOf(s.Tag); tagType != nil && tagType.String() != "error" {
+			return false
+		}
+	}
+
 	for _, item := range s.Body.List {
 		clause, ok := item.(*ast.CaseClause)
 

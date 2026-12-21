@@ -1903,3 +1903,53 @@ func main() {
 }
 `)
 }
+
+func TestValueSwitchOnNonErrorInterface(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+)
+
+type Namer interface{ Name() string }
+type N string
+
+func (n N) Name() string { return string(n) }
+
+type Pt struct{ X int }
+
+func (p *Pt) Name() string { return "pt" }
+
+var ErrA = errors.New("a")
+
+func main() {
+	var v Namer = N("x")
+	switch v {
+	case Namer(N("y")):
+		fmt.Println("y")
+	case Namer(N("x")):
+		fmt.Println("x by value")
+	}
+	p := &Pt{}
+	var q Namer = p
+	switch q {
+	case Namer(&Pt{}):
+		fmt.Println("wrong, other pointer")
+	case Namer(p):
+		fmt.Println("same pointer")
+	}
+	for _, err := range []error{io.EOF, ErrA, fmt.Errorf("w: %w", ErrA)} {
+		switch err {
+		case io.EOF:
+			fmt.Println("eof")
+		case ErrA:
+			fmt.Println("a")
+		default:
+			fmt.Println("other")
+		}
+	}
+}
+`)
+}
