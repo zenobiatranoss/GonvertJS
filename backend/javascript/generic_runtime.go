@@ -205,6 +205,18 @@ function go2jsMakeStruct(desc, fields) {
 		return fields;
 	}
 
+	// An instance of a generic struct has to remember the type arguments it was
+	// made with, or the methods called on it later cannot say what T is. The
+	// descriptor knows them, since it was built where they were in scope, and
+	// its zero value is made with them, so the fields go onto that one.
+	if (desc !== null && typeof desc === "object" && typeof desc.zero === "function") {
+		const made = desc.zero();
+
+		if (made instanceof constructor) {
+			return Object.assign(made, fields);
+		}
+	}
+
 	return Object.assign(new constructor(), fields);
 }
 
