@@ -2607,7 +2607,33 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 		return true, fmt.Errorf("too many values in anonymous struct literal")
 	}
 
-	e.write("(() => { const __v = {")
+	// A call in a field value may suspend, as every Go function does here, and
+	// an arrow function cannot yield, so such a literal is built by a small
+	// generator that the surrounding code drives with yield*.
+	suspends := false
+
+	for _, elt := range x.Elts {
+		ast.Inspect(elt, func(node ast.Node) bool {
+			switch typed := node.(type) {
+			case *ast.CallExpr:
+				suspends = true
+			case *ast.UnaryExpr:
+				if typed.Op == token.ARROW {
+					suspends = true
+				}
+			case *ast.FuncLit:
+				return false
+			}
+
+			return !suspends
+		})
+	}
+
+	if suspends {
+		e.write("(yield* (function* () { const __v = {")
+	} else {
+		e.write("(() => { const __v = {")
+	}
 
 	for i := 0; i < structType.NumFields(); i++ {
 		field := structType.Field(i)
@@ -2671,7 +2697,11 @@ func (e *emitter) emitAnonymousStructLiteral(x *ast.CompositeLit, structType *go
 		e.write("return __v;")
 	}
 
-	e.write(" })()")
+	if suspends {
+		e.write(" })())")
+	} else {
+		e.write(" })()")
+	}
 
 	return true, nil
 }

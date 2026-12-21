@@ -1767,3 +1767,38 @@ func main() {
 }
 `)
 }
+
+func TestAnonymousStructLiteralWithCalls(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func next(n int) int { return n + 1 }
+
+type Pt struct{ X, Y int }
+
+func (p Pt) Sum() int { return p.X + p.Y }
+
+func gen[T ~int](v T) any {
+	// a call inside an anonymous struct literal, in a generic function
+	s := struct {
+		A T
+		B int
+	}{v, next(2)}
+	return s
+}
+
+func main() {
+	p := struct {
+		N int
+		S string
+	}{next(1), fmt.Sprint("x", next(2))}
+	fmt.Println(p, p.N)
+	fmt.Println(gen(5))
+	ch := make(chan int, 1)
+	ch <- 7
+	q := struct{ V int }{<-ch}
+	fmt.Printf("%+v %v\n", q, Pt{1, next(1)}.Sum())
+}
+`)
+}
