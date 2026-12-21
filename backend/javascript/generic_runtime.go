@@ -341,8 +341,34 @@ function go2jsZero(type) {
 	}
 }
 
+// go2jsTypedParam tags a value of a type parameter with the type the call
+// gave that parameter, so that %T has a name to print for it. A value that
+// already carries its own type arguments, as an instance of Box[bool] does, is
+// tagged with the bare name, because go2jsTyped adds the arguments itself.
+function go2jsTypedParam(value, descriptor) {
+	let name = go2jsTypeArgName(descriptor);
+
+	if (value !== null && typeof value === "object" && Array.isArray(value.__go2js_type_args)) {
+		name = name.replace(/\[[^\[\]]*(\[[^\[\]]*\][^\[\]]*)*\]$/, "");
+	}
+
+	return go2jsTyped(value, name);
+}
+
 function go2jsConvert(type, value) {
 	if (type !== null && typeof type === "object") {
+		// A struct converted to a named struct type is the named type from then
+		// on, with its methods, so a bare object of the same shape is moved
+		// onto an instance made with the type's own arguments.
+		if (type.kind === "struct" && typeof type.zero === "function" && value !== null &&
+			typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+			const made = type.zero();
+
+			if (made !== null && typeof made === "object" && Object.getPrototypeOf(made) !== Object.prototype) {
+				return Object.assign(made, value);
+			}
+		}
+
 		return typeof type.convert === "function" ? type.convert(value) : value;
 	}
 

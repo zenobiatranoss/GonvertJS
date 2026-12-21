@@ -1820,3 +1820,37 @@ func main() {
 }
 `)
 }
+
+func TestStructConversionBecomesNamedType(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Num interface{ ~int | ~float64 | ~complex128 }
+
+type Abs[T Num] struct{ V T }
+
+func (a Abs[T]) Kind() string { return fmt.Sprintf("%T", a.V) }
+
+type Valuer[T any] interface{ Value() T }
+
+func (a Abs[T]) Value() T { return a.V }
+
+// the struct is built by converting an anonymous struct, which is where the
+// type arguments used to be lost
+func rebuild[T Num, A interface {
+	~struct{ V T }
+	Kind() string
+}](a Valuer[T]) string {
+	v := a.Value()
+	d := A(struct{ V T }{v})
+	return d.Kind()
+}
+
+func main() {
+	fmt.Println(rebuild[int, Abs[int]](Abs[int]{1}))
+	fmt.Println(rebuild[float64, Abs[float64]](Abs[float64]{1.5}))
+	fmt.Println(rebuild[complex128, Abs[complex128]](Abs[complex128]{2i}))
+}
+`)
+}

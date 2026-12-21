@@ -377,7 +377,7 @@ func (e *emitter) emitTypedValue(expr ast.Expr) error {
 			if param, isParam := gotypes.Unalias(info.Type).(*gotypes.TypeParam); isParam {
 				if descriptor, found := e.currentGenericTypeDescriptor(param); found {
 					e.needsRuntime = true
-					e.write("go2jsBoxTyped(")
+					e.write("go2jsTypedParam(")
 
 					if err := e.emitExpr(expr); err != nil {
 						return err
