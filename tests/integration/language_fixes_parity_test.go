@@ -1542,3 +1542,22 @@ func main() {
 }
 `)
 }
+
+func TestSlicesRepeatJoinsCopies(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+)
+
+func main() {
+	fmt.Println(slices.Repeat([]int{1, 2}, 3), len(slices.Repeat([]string{"a"}, 0)))
+	fmt.Println(slices.Repeat([]byte("ab"), 2), slices.Repeat([][]int{{1}, {2}}, 2))
+	r := slices.Repeat([]int{7}, 2)
+	fmt.Println(len(r), cap(r) >= 2)
+	defer func() { fmt.Println("recovered:", recover()) }()
+	slices.Repeat([]int{1}, -1)
+}
+`)
+}

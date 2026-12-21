@@ -888,8 +888,25 @@ function go2jsSlicesClip(a) {
 	return go2jsSliceRange(a, 0, length, length);
 }
 
+// go2jsSlicesRepeat joins count copies of a slice end to end, so the result
+// holds count times as many elements, not count references to the one slice.
+// Go refuses a negative count outright, and a length that could not be
+// allocated, with panics of their own.
 function go2jsSlicesRepeat(value, count) {
-	return new Array(count).fill(value);
+	if (count < 0) {
+		throw new Error("cannot be negative");
+	}
+
+	const items = go2jsSliceList(value);
+	const out = [];
+
+	for (let copy = 0; copy < count; copy++) {
+		for (const item of items) {
+			out.push(item);
+		}
+	}
+
+	return out;
 }
 
 function go2jsSlicesConcat(...lists) {
