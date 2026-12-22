@@ -170,6 +170,13 @@ func (e *emitter) callResultCount(expr ast.Expr) int {
 
 	function, ok := object.(*gotypes.Func)
 	if !ok {
+		// A function held in a variable, a field or a map has no declaration to
+		// read the results off, but the type of what it was called through
+		// carries the same list.
+		if signature := e.callSignature(call); signature != nil {
+			return signature.Results().Len()
+		}
+
 		return 0
 	}
 

@@ -574,8 +574,19 @@ func (e *emitter) callSignature(call *ast.CallExpr) *gotypes.Signature {
 	}
 
 	if variable, ok := object.(*gotypes.Var); ok {
-		signature, _ := variable.Type().(*gotypes.Signature)
+		signature, _ := variable.Type().Underlying().(*gotypes.Signature)
 		return signature
+	}
+
+	// What is called may be no name at all but the result of another call, as
+	// in mk()(), or an element of a slice; the type of the callee says what it
+	// takes and gives all the same.
+	if object == nil {
+		if calleeType := e.analysis.TypeOf(call.Fun); calleeType != nil {
+			if signature, ok := calleeType.Underlying().(*gotypes.Signature); ok {
+				return signature
+			}
+		}
 	}
 
 	return nil

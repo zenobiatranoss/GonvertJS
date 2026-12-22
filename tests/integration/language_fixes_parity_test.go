@@ -1953,3 +1953,45 @@ func main() {
 }
 `)
 }
+
+func TestMultiValueCallThroughFuncValue(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func two[T any](x T) (T, T) { return x, x }
+func pair(a, b int) string  { return fmt.Sprint(a, b) }
+func pairs(a, b int) (int, int) { return a, b }
+
+func main() {
+	f := two[int]
+	fmt.Println(pair(f(7)))
+	g := func() (int, int) { return 1, 2 }
+	fmt.Println(pair(g()))
+	h := pairs
+	fmt.Println(pair(h(3, 4)))
+	fmt.Println(f(5))
+	var fs = map[string]func(int) (int, int){"a": pairs2}
+	fmt.Println(pair(fs["a"](9)))
+}
+
+func pairs2(a int) (int, int) { return a, a + 1 }
+
+type Box struct{ f func() (string, int) }
+
+func show(s string, n int) string { return fmt.Sprint(s, "#", n) }
+
+func (b Box) pair() (string, int) { return "m", 2 }
+
+func init() {
+	b := Box{f: func() (string, int) { return "field", 1 }}
+	fmt.Println(show(b.f()))
+	mv := b.pair
+	fmt.Println(show(mv()))
+	mk := func() func() (string, int) { return b.pair }
+	fmt.Println(show(mk()()))
+	var iface interface{ pair() (string, int) } = b
+	fmt.Println(show(iface.pair()))
+}
+`)
+}
