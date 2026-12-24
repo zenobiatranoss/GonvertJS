@@ -13147,6 +13147,12 @@ function go2jsWriteDestination(destination, text, rawBytes) {
 		return Array.isArray(written) ? written : [written, null];
 	}
 
+	const viaTable = go2jsWriterMethod(destination, "Write");
+	if (viaTable !== null) {
+		const written = viaTable(rawBytes !== undefined ? rawBytes : go2jsStringToBytes(text));
+		return Array.isArray(written) ? written : [written, null];
+	}
+
 	throw new Error("io: writer does not implement Write");
 }
 
@@ -13217,6 +13223,30 @@ function go2jsWriterMethod(writer, method) {
 
 	if (type !== "") {
 		const registered = go2jsMethodTable[type + "." + method];
+		if (typeof registered === "function") {
+			return function(...args) {
+				return go2jsCallNow(registered, null, [target, ...args]);
+			};
+		}
+	}
+
+	// A named number, string, slice or map has no fields to hold a method, so
+	// its methods live in the table under the type's name. A pointer to one
+	// carries that name on the pointer, and a typed map or slice carries it on
+	// the value, which is how a writer of that kind is found here.
+	let named = "";
+	if (typeof target === "object" || typeof target === "function") {
+		if (typeof target.__go2js_new_type === "string") {
+			named = target.__go2js_new_type;
+		} else if (typeof target.__go2js_type === "string") {
+			named = target.__go2js_type;
+		}
+	}
+
+	if (named !== "") {
+		named = named.replace(/^\*/, "");
+		const short = named.slice(named.lastIndexOf(".") + 1);
+		const registered = go2jsMethodTable[short + "." + method];
 		if (typeof registered === "function") {
 			return function(...args) {
 				return go2jsCallNow(registered, null, [target, ...args]);

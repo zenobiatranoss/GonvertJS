@@ -2050,3 +2050,58 @@ func main() {
 }
 `)
 }
+
+func TestFprintOnNamedWriters(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bufio"
+	"fmt"
+	"strings"
+)
+
+type ByteCounter int
+
+func (c *ByteCounter) Write(p []byte) (int, error) {
+	*c += ByteCounter(len(p))
+	return len(p), nil
+}
+
+type Lines []string
+
+func (l *Lines) Write(p []byte) (int, error) {
+	*l = append(*l, strings.TrimSpace(string(p)))
+	return len(p), nil
+}
+
+type Bag map[string]int
+
+func (b Bag) Write(p []byte) (int, error) {
+	b[string(p)]++
+	return len(p), nil
+}
+
+func main() {
+	var c ByteCounter
+	c.Write([]byte("hello"))
+	fmt.Println(c)
+	c = 0
+	var name = "Dolly"
+	fmt.Fprintf(&c, "hello, %s", name)
+	fmt.Println(c)
+	var l Lines
+	fmt.Fprintln(&l, "a")
+	fmt.Fprintln(&l, "b")
+	fmt.Println(l, len(l))
+	b := Bag{}
+	fmt.Fprint(b, "x")
+	fmt.Fprint(b, "x")
+	fmt.Println(b)
+	var c2 ByteCounter
+	w := bufio.NewWriter(&c2)
+	w.WriteString("abcdef")
+	w.Flush()
+	fmt.Println(c2)
+}
+`)
+}
