@@ -1345,6 +1345,7 @@ func runtimeSourceParts() []string {
 		errorsRuntimeSource(),
 		extendedRuntimeSource(),
 		extendedRuntimeSource2(),
+		pdqRuntimeSource(),
 		bytesToStringRuntimeSource(),
 		osStdioRuntimeSource(),
 		runeRuntimeSource(),

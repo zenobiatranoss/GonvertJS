@@ -260,11 +260,7 @@ function go2jsSlicesMergeSort(a, compare) {
 function go2jsSlicesSortFunc(a, compare) {
 	a = go2jsSliceList(a);
 
-	a.sort((x, y) => {
-		const result = go2jsCallNow(compare, null, [x, y]);
-
-		return result < 0 ? -1 : result > 0 ? 1 : 0;
-	});
+	go2jsPdqSort(go2jsLen(a), (i, j) => go2jsCallNow(compare, null, [a[i], a[j]]) < 0, (i, j) => go2jsSortSliceSwapItems(a, i, j));
 }
 
 function go2jsSlicesSortStableFunc(a, compare) {
@@ -4666,7 +4662,17 @@ function go2jsSortIndexStable(a, less) {
 }
 
 function go2jsSortSlice(a, less) {
-	go2jsSortIndexStable(a, less);
+	if (a === null || a === undefined) {
+		return;
+	}
+
+	go2jsPdqSort(go2jsLen(a), less, (i, j) => go2jsSortSliceSwapItems(a, i, j));
+}
+
+function go2jsSortSliceSwapItems(a, i, j) {
+	const held = a[i];
+	a[i] = a[j];
+	a[j] = held;
 }
 
 function go2jsSortSliceStable(a, less) {

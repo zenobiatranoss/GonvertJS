@@ -2105,3 +2105,67 @@ func main() {
 }
 `)
 }
+
+func TestUnstableSortsOrderTiesLikeGo(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+)
+
+type P struct{ K, ID int }
+
+type byK []P
+
+func (s byK) Len() int           { return len(s) }
+func (s byK) Less(i, j int) bool { return s[i].K < s[j].K }
+func (s byK) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
+
+func gen(n, mod, mode int) []P {
+	out := make([]P, n)
+	seed := uint32(12345 + n*7 + mod)
+	for i := range out {
+		seed = seed*1664525 + 1013904223
+		k := int(seed>>8) % mod
+		switch mode {
+		case 1:
+			k = i / 3
+		case 2:
+			k = (n - i) / 2
+		}
+		out[i] = P{k, i}
+	}
+	return out
+}
+
+func sum(ps []P) string {
+	h := uint32(2166136261)
+	for _, p := range ps {
+		h = (h ^ uint32(p.ID)) * 16777619
+	}
+	return fmt.Sprint(h)
+}
+
+func main() {
+	for _, n := range []int{5, 13, 50, 51, 120, 500, 1000} {
+		for _, mod := range []int{2, 7, 100} {
+			for mode := 0; mode < 3; mode++ {
+				a := gen(n, mod, mode)
+				sort.Sort(byK(a))
+				b := gen(n, mod, mode)
+				sort.Slice(b, func(i, j int) bool { return b[i].K < b[j].K })
+				c := gen(n, mod, mode)
+				slices.SortFunc(c, func(x, y P) int { return x.K - y.K })
+				d := gen(n, mod, mode)
+				sort.Stable(byK(d))
+				e := gen(n, mod, mode)
+				sort.SliceStable(e, func(i, j int) bool { return e[i].K < e[j].K })
+				fmt.Println(n, mod, mode, sum(a), sum(b), sum(c), sum(d), sum(e), slices.Equal(d, e))
+			}
+		}
+	}
+}
+`)
+}

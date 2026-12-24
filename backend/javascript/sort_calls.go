@@ -67,8 +67,8 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 
 		return true, nil
 
-	// Sort and Stable share a helper. the runtime sort is stable anyway, which
-	// is a legal way to implement an unstable sort.
+	// Sort runs Go's pdqsort, so equal items land where go puts them; Stable
+	// runs the insertion plus symMerge sort that keeps them in order.
 	case "Sort", "Stable":
 		if len(call.Args) != 1 {
 			return false, nil
@@ -83,6 +83,11 @@ func (e *emitter) emitSortCall(call *ast.CallExpr, selector *ast.SelectorExpr) (
 
 		e.write(", ")
 		e.write(strconv.Quote(e.sortInterfaceTypeName(call.Args[0])))
+
+		if selector.Sel.Name == "Stable" {
+			e.write(", true")
+		}
+
 		e.write(")")
 		return true, nil
 	}

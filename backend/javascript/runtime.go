@@ -19629,7 +19629,7 @@ go2jsSortReverse.prototype.Swap = function(i, j) {
 	items[j] = tmp;
 };
 
-function go2jsSortInterface(data, typeName) {
+function go2jsSortInterface(data, typeName, stable) {
 	if (data === null || data === undefined) {
 		return;
 	}
@@ -19639,15 +19639,12 @@ function go2jsSortInterface(data, typeName) {
 	const swap = go2jsSortMethod(data, typeName, "Swap");
 
 	if (typeof length === "function" && typeof less === "function" && typeof swap === "function") {
-		const count = Number(length());
+		const count = Number(go2jsCallNow(length, null, []));
 
-		for (let index = 1; index < count; index++) {
-			let current = index;
-
-			while (current > 0 && go2jsCallNow(less, null, [current, current - 1])) {
-				swap(current, current - 1);
-				current--;
-			}
+		if (stable) {
+			go2jsPdqStable(count, less, swap);
+		} else {
+			go2jsPdqSort(count, less, swap);
 		}
 
 		return;
