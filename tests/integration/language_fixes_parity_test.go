@@ -1995,3 +1995,34 @@ func init() {
 }
 `)
 }
+
+func TestRangeOverArrayValueWalksACopy(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type V struct{ A int }
+
+func main() {
+	arr := [3]V{{1}, {2}, {3}}
+	for i, v := range arr {
+		arr[2].A = 500
+		v.A++
+		fmt.Print(i, " ", v.A, " ")
+	}
+	fmt.Println(arr[2].A)
+	n := [3]int{1, 2, 3}
+	for i, x := range n {
+		n[2] = 9
+		fmt.Print(i, x, " ")
+	}
+	fmt.Println()
+	m := [2][2]int{{1, 2}, {3, 4}}
+	for _, row := range m {
+		m[1][0] = 77
+		fmt.Print(row, " ")
+	}
+	fmt.Println()
+}
+`)
+}

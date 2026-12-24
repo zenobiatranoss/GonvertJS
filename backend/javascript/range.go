@@ -433,7 +433,19 @@ func (e *emitter) emitEntriesRangeStmt(stmt *ast.RangeStmt) error {
 	headerScope := e.scopes[len(e.scopes)-1]
 	e.scopes = e.scopes[:len(e.scopes)-1]
 
+	// Go evaluates the range expression once and, for an array value, loops
+	// over a copy of it, so the body may overwrite later elements without the
+	// loop ever seeing the change. The copy is taken up front for that reason.
+	snapshot := stmt.Value != nil && !isBlankIdent(stmt.Value) && e.rangeSubjectIsArrayValue(stmt.X)
+	if snapshot {
+		e.write("go2jsRangeSnapshot(")
+	}
+
 	subjectErr := e.emitExpr(stmt.X)
+
+	if snapshot {
+		e.write(")")
+	}
 
 	e.scopes = append(e.scopes, headerScope)
 
@@ -634,6 +646,16 @@ function go2jsRangeMap(value) {
 	return value === null || value === undefined ? new go2jsNativeMap() : value;
 }
 
+// go2jsRangeSnapshot is the copy a loop over an array value walks. A byte
+// array may be held as a typed array, which has its own way of being copied.
+function go2jsRangeSnapshot(value) {
+	if (ArrayBuffer.isView(value)) {
+		return value.slice();
+	}
+
+	return go2jsCopy(value);
+}
+
 function* go2jsRangeArrayPointer(length, withValue, value) {
 	if (value === null || value === undefined) {
 		if (withValue) {
@@ -823,4 +845,22 @@ func (e *emitter) pointerToArrayLength(expr ast.Expr) (int64, bool) {
 	}
 
 	return array.Len(), true
+}
+
+// rangeSubjectIsArrayValue reports whether the expression is an array itself,
+// not a slice and not a pointer to an array, which are the cases where the
+// loop shares storage with the original.
+func (e *emitter) rangeSubjectIsArrayValue(expr ast.Expr) bool {
+	if e.analysis == nil {
+		return false
+	}
+
+	t := e.analysis.TypeOf(expr)
+	if t == nil {
+		return false
+	}
+
+	_, ok := gotypesstd.Unalias(t).Underlying().(*gotypesstd.Array)
+
+	return ok
 }
