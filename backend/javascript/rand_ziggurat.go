@@ -172,25 +172,29 @@ const go2jsRandFN = [
 // simple part of a strip is answered at once, while the rare draws at the edge
 // are measured against the tail and tried again when they do not fit.
 function go2jsRandExpFloat64Of(boxed) {
-	const j = go2jsRandSourceUint32(boxed);
-	const i = j & 0xff;
-	const x = j * go2jsRandWE[i];
+	// A draw that lands in the edge of a strip and misses the curve is thrown
+	// away and made again; falling off the end of the function used to hand
+	// back undefined instead, in about one call in a hundred.
+	for (;;) {
+		const j = go2jsRandSourceUint32(boxed);
+		const i = j & 0xff;
+		const x = j * go2jsRandWE[i];
 
-	if (j < go2jsRandKE[i]) {
-		return x;
+		if (j < go2jsRandKE[i]) {
+			return x;
+		}
+
+		if (i === 0) {
+			return 7.69711747013104972 - Math.log(go2jsRandFloat64Of(boxed));
+		}
+
+		const slope = Math.fround(go2jsRandFE[i - 1] - go2jsRandFE[i]);
+		const step = Math.fround(Math.fround(go2jsRandFloat64Of(boxed)) * slope);
+
+		if (Math.fround(go2jsRandFE[i] + step) < Math.fround(Math.exp(-x))) {
+			return x;
+		}
 	}
-
-	if (i === 0) {
-		return 7.69711747013104972 - Math.log(go2jsRandFloat64Of(boxed));
-	}
-
-	const slope = Math.fround(go2jsRandFE[i - 1] - go2jsRandFE[i]);
-	const step = Math.fround(Math.fround(go2jsRandFloat64Of(boxed)) * slope);
-
-	if (Math.fround(go2jsRandFE[i] + step) < Math.fround(Math.exp(-x))) {
-		return x;
-	}
-	
 }
 
 // go2jsRandNormFloat64Of draws a normally distributed number from the source

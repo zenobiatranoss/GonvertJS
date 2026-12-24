@@ -2026,3 +2026,27 @@ func main() {
 }
 `)
 }
+
+func TestSeededExpFloat64NeverEmpty(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"math/rand"
+)
+
+func main() {
+	r := rand.New(rand.NewSource(7))
+	sum := 0.0
+	bad := 0
+	for i := 0; i < 200000; i++ {
+		v := r.ExpFloat64()
+		if v != v || v < 0 {
+			bad++
+		}
+		sum += v
+	}
+	fmt.Printf("%d %.6f\n", bad, sum)
+}
+`)
+}
