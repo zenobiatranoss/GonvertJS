@@ -1,6 +1,6 @@
 # The documentation is a book in the sense mdBook means it: plain markdown, and
 # the look of The Rust Reference, which is nothing but mdBook's own theme. There
-# is no custom html, css or javascript anywhere in this repo for the docs.
+# is one small stylesheet, site-theme/go2js.css, that recolours it.
 #
 # The chapters are the repo's own markdown files. scripts/book.sh gathers them
 # into .book-src (so the readme, the changelog and the docs folder can stay where
@@ -25,6 +25,8 @@ create-missing = false
 # day and the dark "navy" one for people whose system asks for dark
 default-theme = "rust"
 preferred-dark-theme = "navy"
+# the one stylesheet of the site: Go blue and JavaScript yellow on mdBook's themes
+additional-css = ["site-theme/go2js.css"]
 git-repository-url = "https://github.com/zenobiatranoss/GonvertJS"
 git-repository-icon = "fa-github"
 edit-url-template = "https://github.com/zenobiatranoss/GonvertJS/edit/main/{path}"

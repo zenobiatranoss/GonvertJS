@@ -1,0 +1,124 @@
+/* GonvertJS docs: the colours come from the two languages the project sits
+   between. Go's blue (#00ADD8) leads, JavaScript's yellow (#F7DF1E) is the one
+   accent, and the surfaces are the deep blue-greys the dark theme already uses.
+   Only mdBook's own variables are changed, so nothing else in the book moves. */
+
+.rust, .light {
+  --bg: #fbfdfe;
+  --fg: #1b2a33;
+  --sidebar-bg: #0e2330;
+  --sidebar-fg: #cfe4ee;
+  --sidebar-non-existant: #5c7886;
+  --sidebar-active: #f7df1e;
+  --sidebar-spacer: #1d3a4b;
+  --scrollbar: #8aa6b4;
+  --icons: #6b8795;
+  --icons-hover: #00add8;
+  --links: #007d9c;
+  --inline-code-color: #0a5c73;
+  --theme-popup-bg: #fff;
+  --theme-popup-border: #c9dce5;
+  --theme-hover: #e6f4f9;
+  --quote-bg: #eef7fb;
+  --quote-border: #bfe0ec;
+  --warning-border: #f7df1e;
+  --table-border-color: #d4e5ec;
+  --table-header-bg: #e4f3f9;
+  --table-alternate-bg: #f4fafc;
+  --searchbar-border-color: #bcd6e1;
+  --searchbar-bg: #fff;
+  --searchbar-fg: #1b2a33;
+  --searchbar-shadow-color: #cfe4ee;
+  --searchresults-header-fg: #4d6876;
+  --searchresults-border-color: #d4e5ec;
+  --searchresults-li-bg: #e4f3f9;
+  --search-mark-bg: #f7df1e;
+}
+
+.navy, .coal, .ayu {
+  --bg: #0b1a24;
+  --fg: #d3e3ec;
+  --sidebar-bg: #07131b;
+  --sidebar-fg: #a9c4d2;
+  --sidebar-non-existant: #4d6877;
+  --sidebar-active: #f7df1e;
+  --sidebar-spacer: #14303f;
+  --scrollbar: #36566a;
+  --icons: #6f93a6;
+  --icons-hover: #4fd0f0;
+  --links: #4fd0f0;
+  --inline-code-color: #f7df1e;
+  --theme-popup-bg: #0f2531;
+  --theme-popup-border: #1f4256;
+  --theme-hover: #14303f;
+  --quote-bg: #0f2531;
+  --quote-border: #1f4256;
+  --warning-border: #f7df1e;
+  --table-border-color: #1f4256;
+  --table-header-bg: #11303f;
+  --table-alternate-bg: #0d202b;
+  --searchbar-border-color: #1f4256;
+  --searchbar-bg: #0f2531;
+  --searchbar-fg: #d3e3ec;
+  --searchbar-shadow-color: #07131b;
+  --searchresults-header-fg: #8fb0c0;
+  --searchresults-border-color: #1f4256;
+  --searchresults-li-bg: #11303f;
+  --search-mark-bg: #8a7a00;
+}
+
+.menu-title { font-weight: 700; letter-spacing: 0.02em; }
+
+.content h1 {
+  border-bottom: 3px solid #00add8;
+  padding-bottom: 0.25em;
+}
+
+.content h1::after {
+  content: "";
+  display: block;
+  width: 3.2rem;
+  height: 3px;
+  margin-top: 0.25em;
+  background: #f7df1e;
+  position: relative;
+  top: 0.28em;
+}
+
+.content h2 { border-left: 4px solid #00add8; padding-left: 0.5em; }
+
+.content a { text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+
+.content pre > code {
+  border-radius: 8px;
+  border: 1px solid var(--table-border-color);
+}
+
+.content :not(pre) > code {
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+
+.content blockquote { border-inline-start: 4px solid #00add8; border-radius: 0 6px 6px 0; }
+
+.content table { border-radius: 8px; overflow: hidden; }
+
+.sidebar .chapter li.chapter-item.expanded > a.active,
+.sidebar .chapter li a.active { font-weight: 700; }
+
+.nav-chapters:hover { color: #00add8; }
+
+kbd {
+  border: 1px solid var(--table-border-color);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 0.35em;
+  background: var(--quote-bg);
+}
+
+::selection { background: #00add8; color: #fff; }
+
+/* mdBook leaves inline code on a white chip in every theme; the dark theme
+   gets a chip of its own so the yellow text sits on something dark. */
+.rust .content :not(pre) > code, .light .content :not(pre) > code { background: #e4f3f9; }
+.navy .content :not(pre) > code, .coal .content :not(pre) > code, .ayu .content :not(pre) > code { background: #12303f; }
