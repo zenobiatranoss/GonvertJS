@@ -111,7 +111,18 @@ function go2jsTimerArm(channel) {
 function go2jsWaitForEarliestTimer() {
 	let earliest = Infinity;
 
+	const now = Date.now();
+
 	for (const channel of go2jsTimers.keys()) {
+		// A timer that is already due and has nothing waiting on it is delivered
+		// when somebody next looks at it, so there is nothing to wait for on its
+		// account. Counting it made the earliest deadline lie in the past for
+		// ever: the scheduler spun without sleeping and never found that every
+		// goroutine was asleep.
+		if (channel.timerDeadline <= now && channel.blocked.length === 0 && typeof channel.timerCallback !== "function") {
+			continue;
+		}
+
 		if (channel.timerDeadline < earliest) {
 			earliest = channel.timerDeadline;
 		}

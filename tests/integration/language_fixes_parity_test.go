@@ -2169,3 +2169,38 @@ func main() {
 }
 `)
 }
+
+func TestUnreadTimersDoNotKeepTheSchedulerSpinning(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"sync"
+	"time"
+)
+
+func main() {
+	select {
+	case <-time.After(5 * time.Millisecond):
+		fmt.Println("first")
+	case <-time.After(50 * time.Millisecond):
+		fmt.Println("second")
+	}
+	tk := time.NewTicker(2 * time.Millisecond)
+	time.Sleep(30 * time.Millisecond)
+	fmt.Println(len(tk.C))
+	tk.Stop()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		time.Sleep(20 * time.Millisecond)
+		fmt.Println("worker done")
+	}()
+	wg.Wait()
+	stale := time.After(time.Millisecond)
+	time.Sleep(10 * time.Millisecond)
+	fmt.Println(len(stale))
+}
+`)
+}
