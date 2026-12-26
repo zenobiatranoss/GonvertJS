@@ -2347,3 +2347,82 @@ func main() {
 }
 `)
 }
+
+func TestReceiverNamedThisOnANamedNumber(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type P int
+
+func (this *P) F(x int) P { return *this + P(x) }
+
+type S struct{ n int }
+
+func (this S) G() int { return this.n }
+func (this *S) H(k int) { this.n += k }
+
+func main() {
+	p := P(3)
+	fmt.Println((*P).F(&p, 4), p.F(1))
+	s := &S{1}
+	f := (*S).H
+	f(s, 5)
+	g := S.G
+	fmt.Println(g(*s), s.G())
+	h := s.H
+	h(2)
+	fmt.Println(s.n)
+	var e interface{ G() int } = *s
+	fmt.Println(e.G())
+}
+`)
+}
+
+func TestJavaScriptWordsAsGoNames(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type class struct{ this, new, delete, typeof, in, of, let, yield, await, arguments, eval, with, void, null, undefined, constructor, prototype, length, name int }
+
+func (this class) function(var_ int) int { return this.this + var_ }
+func (new *class) Set(typeof int)          { new.new = typeof; new.length++ }
+
+type Kind int
+
+func (this Kind) String() string { return fmt.Sprint("K", int(this)) }
+func (delete *Kind) Inc()        { *delete++ }
+
+var enum, interface_, export, extends, super, static, implements, package_, private, protected, public = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+
+func f(this, new, delete, typeof, in, of, let, yield, await, arguments, eval, with, void, null, undefined int) int {
+	return this + new + delete + typeof + in + of + let + yield + await + arguments + eval + with + void + null + undefined
+}
+
+func main() {
+	var this, arguments, eval, let, yield, await = 1, 2, 3, 4, 5, 6
+	var c class
+	c.Set(9)
+	c.in, c.of, c.prototype, c.constructor, c.name = 1, 2, 3, 4, 5
+	fmt.Println(this+arguments+eval+let+yield+await, c, c.function(1), c.length)
+	fmt.Println(f(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15))
+	fmt.Println(enum + interface_ + export + extends + super + static + implements + package_ + private + protected + public)
+	var k Kind = 2
+	k.Inc()
+	fmt.Println(k, []Kind{1, 2})
+	m := map[string]int{"constructor": 1, "__proto__": 2, "toString": 3, "hasOwnProperty": 4}
+	fmt.Println(m["constructor"], m["__proto__"], m["toString"], m["hasOwnProperty"], len(m), m["valueOf"])
+	for k, v := range m {
+		_, _ = k, v
+	}
+	type Object struct{ Array, String, Number, Map, Set, Promise, Symbol, Proxy int }
+	o := Object{1, 2, 3, 4, 5, 6, 7, 8}
+	fmt.Printf("%+v\n", o)
+	var Array = []int{1}
+	var Math = 3
+	var Date, JSON, console, process, require, module, exports, globalThis, window = 1, 2, 3, 4, 5, 6, 7, 8, 9
+	fmt.Println(Array, Math, Date+JSON+console+process+require+module+exports+globalThis+window)
+}
+`)
+}

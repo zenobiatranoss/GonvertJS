@@ -938,7 +938,7 @@ func (e *emitter) isScalarReceiverIdent(expr ast.Expr) bool {
 func (e *emitter) emitPointerOperand(expr ast.Expr) error {
 	if e.isScalarReceiverIdent(expr) {
 		e.needsRuntime = true
-		e.write(e.scalarReceiver)
+		e.write(javaScriptIdentifier(e.scalarReceiver))
 		return nil
 	}
 

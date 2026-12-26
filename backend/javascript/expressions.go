@@ -566,7 +566,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		} else if x.Name == e.scalarReceiver && !e.isShadowed(x.Name) {
 			e.needsRuntime = true
 			e.write("go2jsDeref(")
-			e.write(x.Name)
+			e.write(javaScriptIdentifier(x.Name))
 			e.write(")")
 		} else if name := e.stubPackageName(x); name != "" {
 			e.write(name)
@@ -1001,7 +1001,7 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 		if x.Op == token.MUL && e.isScalarReceiverIdent(x.X) {
 			e.needsRuntime = true
-			e.write(e.scalarReceiver)
+			e.write(javaScriptIdentifier(e.scalarReceiver))
 			return nil
 		}
 
