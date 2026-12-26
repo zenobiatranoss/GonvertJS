@@ -227,6 +227,45 @@ func (e *emitter) shortDeclareNames(lhs []ast.Expr) []string {
 }
 
 func (e *emitter) emitBlankAssignment(stmt *ast.AssignStmt) error {
+	// A blank among targets that are not plain names (a map element, a field,
+	// an index) cannot go through the pattern written for names. The blank
+	// is given a variable that is never read, which keeps every value on the
+	// right evaluated, in order, before anything is stored.
+	if stmt.Tok == token.ASSIGN && !e.inlineMode && len(stmt.Lhs) == len(stmt.Rhs) && e.hasBlankTarget(stmt.Lhs) {
+		complexTarget := false
+
+		for _, lhs := range stmt.Lhs {
+			if !isBlankIdent(lhs) {
+				if _, plain := ast.Unparen(lhs).(*ast.Ident); !plain {
+					complexTarget = true
+				}
+			}
+		}
+
+		if complexTarget {
+			e.tempCounter++
+			discard := fmt.Sprintf("go2jsDiscard%d", e.tempCounter)
+
+			e.writeIndent()
+			e.write("let " + discard + ";")
+			e.newline()
+			e.declare(discard)
+
+			clone := *stmt
+			clone.Lhs = make([]ast.Expr, len(stmt.Lhs))
+
+			for i, lhs := range stmt.Lhs {
+				if isBlankIdent(lhs) {
+					clone.Lhs[i] = &ast.Ident{NamePos: lhs.Pos(), Name: discard}
+				} else {
+					clone.Lhs[i] = lhs
+				}
+			}
+
+			return e.emitStmt(&clone)
+		}
+	}
+
 	// A comma-ok type assertion must not panic, even when a target is blank.
 	if len(stmt.Lhs) == 2 && len(stmt.Rhs) == 1 {
 		if assert, ok := stmt.Rhs[0].(*ast.TypeAssertExpr); ok && assert.Type != nil {
@@ -302,28 +341,21 @@ func (e *emitter) emitBlankAssignment(stmt *ast.AssignStmt) error {
 	}
 
 	pattern := e.blankDestructuringPattern(stmt.Lhs)
-	assignments := e.blankAssignmentList(stmt.Lhs, stmt.Rhs)
-
-	if assignments == "" {
-		e.writeIndent()
-		e.write("(")
-		e.write(pattern)
-		e.write(" = [")
-		if err := e.emitBlankValueList(stmt.Lhs, stmt.Rhs); err != nil {
-			return err
-		}
-		e.write("]);")
-		e.newline()
-		return nil
-	}
-
+	// The values are all worked out before any name is set, which a pattern
+	// does. Writing the right side out as text instead lost anything that was
+	// not a bare name, leaving an equals sign with nothing after it.
 	e.writeIndent()
 	e.write("(")
 	e.write(pattern)
-	e.write(" = ")
-	e.write(assignments)
-	e.write(");")
+	e.write(" = [")
+
+	if err := e.emitBlankValueList(stmt.Lhs, stmt.Rhs); err != nil {
+		return err
+	}
+
+	e.write("]);")
 	e.newline()
+
 	return nil
 }
 

@@ -2426,3 +2426,23 @@ func main() {
 }
 `)
 }
+
+func TestBlankTargetsBesideElementsAndLiterals(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func main() {
+	m := map[int][]int{}
+	x := 5
+	m[0], _ = append(m[0], 0), x
+	var a, b int
+	a, _ = 1, 2
+	_, b = 3, 4
+	n := map[string]int{}
+	n["a"], _ = 7, x
+	_, n["b"] = x, 8
+	fmt.Println(m, a, b, n)
+}
+`)
+}
