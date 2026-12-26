@@ -71,17 +71,25 @@ func (e *emitter) emitNamedResults() error {
 			continue
 		}
 
-		e.declare(name)
+		// Blank results are all called _, and cannot share a name in the
+		// function, so each takes one of its own that nothing can refer to.
+		jsName := ""
+		if name == "_" {
+			jsName = "_$result" + strconv.Itoa(i)
+		} else {
+			e.declare(name)
+			jsName = e.resolveName(name)
+		}
 
 		if e.resultJSNames == nil {
 			e.resultJSNames = map[*ast.BlockStmt][]string{}
 		}
 
-		e.resultJSNames[e.namedResultsBody] = append(e.resultJSNames[e.namedResultsBody], e.resolveName(name))
+		e.resultJSNames[e.namedResultsBody] = append(e.resultJSNames[e.namedResultsBody], jsName)
 
 		e.writeIndent()
 		e.write(e.emitDeclarationKeyword())
-		e.write(e.resolveName(name))
+		e.write(jsName)
 		e.write(" = ")
 		e.write(e.zeroValue(result.Type()))
 		e.write(";")

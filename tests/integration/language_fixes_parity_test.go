@@ -2446,3 +2446,26 @@ func main() {
 }
 `)
 }
+
+func TestSeveralBlankNamedResults(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func h() (_ bool, _ int) { return true, 4 }
+func k() (_ int, b string, _ error) {
+	b = "x"
+	return
+}
+func m() (a int, _ int) {
+	a = 3
+	return
+}
+
+func main() {
+	fmt.Println(h())
+	fmt.Println(k())
+	fmt.Println(m())
+}
+`)
+}
