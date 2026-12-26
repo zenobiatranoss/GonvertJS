@@ -993,37 +993,40 @@ function go2jsSliceRange(value, low, high, max, isArray) {
 	const end = high === undefined ? state.length : Math.trunc(high);
 	const limit = max === undefined ? state.capacity : Math.trunc(max);
 
-	// The bounds fail in the order Go asks about them, so a slice that crosses
-	// itself shows its own two indexes before the room it runs past, and the
-	// message ends with the length when the values lie in an array or the
+	// The message ends with the length when the values lie in an array or the
 	// capacity when they lie in a slice.
 	const prefix = go2jsRuntimeErrorPrefix + "slice bounds out of range ";
 	const room = isArray ? state.length : state.capacity;
 	const width = isArray ? "length" : "capacity";
 
-	if (start < 0 || start > end) {
-		if (max !== undefined) {
+	// Go asks about the highest bound first and the lowest last: max against
+	// the room, then high against max (or the capacity), and only then low
+	// against high, so a crossed pair with a bad high names the high.
+	if (max !== undefined) {
+		if (limit < 0 || limit > room) {
 			throw new RangeError(prefix +
-				(start < 0 ? "[" + start + "::]" : "[" + start + ":" + end + ":]"));
+				(limit < 0 ? "[::" + limit + "]" : "[::" + limit + "] with " + width + " " + room));
 		}
 
-		throw new RangeError(prefix +
-			(start < 0 ? "[" + start + ":]" : "[" + start + ":" + end + "]"));
-	}
-
-	if (max !== undefined) {
 		if (end < 0 || end > limit) {
 			throw new RangeError(prefix +
 				(end < 0 ? "[:" + end + ":]" : "[:" + end + ":" + limit + "]"));
 		}
 
-		if (limit > room) {
+		if (start < 0 || start > end) {
 			throw new RangeError(prefix +
-				"[::" + limit + "] with " + width + " " + room);
+				(start < 0 ? "[" + start + "::]" : "[" + start + ":" + end + ":]"));
 		}
-	} else if (end < 0 || end > limit) {
-		throw new RangeError(prefix +
-			(end < 0 ? "[:" + end + "]" : "[:" + end + "] with " + width + " " + room));
+	} else {
+		if (end < 0 || end > limit) {
+			throw new RangeError(prefix +
+				(end < 0 ? "[:" + end + "]" : "[:" + end + "] with " + width + " " + room));
+		}
+
+		if (start < 0 || start > end) {
+			throw new RangeError(prefix +
+				(start < 0 ? "[" + start + ":]" : "[" + start + ":" + end + "]"));
+		}
 	}
 
 	return go2jsSliceView(

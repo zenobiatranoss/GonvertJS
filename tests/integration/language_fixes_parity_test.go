@@ -2319,3 +2319,31 @@ func main() {
 }
 `)
 }
+
+func TestSliceBoundsPanicNamesTheHighBoundFirst(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func try(name string, f func()) {
+	defer func() { fmt.Println(name, recover()) }()
+	f()
+}
+
+func main() {
+	s := []int{1, 2, 3}
+	str := "héllo"
+	a := [4]int{}
+	lo, hi, mx := -5, -1, 9
+	try("s neg hi", func() { _ = s[lo:hi] })
+	try("s crossed", func() { one := 1; _ = s[2:one] })
+	try("s hi big", func() { _ = s[1:mx] })
+	try("str neg", func() { _ = str[lo:hi] })
+	try("str hi big", func() { _ = str[1:mx] })
+	try("arr", func() { _ = a[lo:2] })
+	try("arr max", func() { _ = a[0:2:mx] })
+	try("arr hi>max", func() { two, three := 2, 3; _ = s[0:three:two] })
+	try("s3 neg", func() { _ = s[1:hi:3] })
+}
+`)
+}
