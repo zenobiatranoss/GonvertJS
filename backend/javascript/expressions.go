@@ -1345,7 +1345,10 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "len" || fn.Name == "cap") && e.analysis != nil && len(x.Args) == 1 && e.isUniverseName(fn) {
 			if tv, known := e.analysis.Types[x]; known && tv.Value != nil && tv.Value.Kind() == constant.Int {
 				if argument := e.analyzedType(x.Args[0]); argument != nil {
-					if _, pointer := gotypes.Unalias(argument).Underlying().(*gotypes.Pointer); pointer {
+					switch gotypes.Unalias(argument).Underlying().(type) {
+					case *gotypes.Pointer, *gotypes.Array:
+						// The length of an array is part of its type, so the
+						// array is never read: len(*p) is fine for a nil p.
 						e.write(tv.Value.ExactString())
 						return nil
 					}

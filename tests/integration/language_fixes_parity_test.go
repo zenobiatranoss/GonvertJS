@@ -2252,3 +2252,44 @@ func main() {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestLengthOfArrayBehindNilPointerIsNotRead(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+var nilp *[4]int
+
+func get() *[4]int { return nil }
+
+func try(name string, f func()) {
+	defer func() { fmt.Println(name, recover() != nil) }()
+	f()
+}
+
+func main() {
+	try("len var", func() { _ = len(*nilp) })
+	try("len ptr", func() { _ = len(nilp) })
+	try("len call", func() { _ = len(*get()) })
+	try("range idx", func() {
+		for i := range *nilp {
+			fmt.Print(i)
+		}
+	})
+	try("range paren", func() {
+		for i := range (*nilp) {
+			fmt.Print(i)
+		}
+	})
+	try("range call", func() {
+		for range *get() {
+		}
+	})
+	try("range value", func() {
+		for _, v := range *nilp {
+			_ = v
+		}
+	})
+}
+`)
+}

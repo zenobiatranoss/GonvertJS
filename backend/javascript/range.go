@@ -25,6 +25,20 @@ func (e *emitter) emitRangeStmt(stmt *ast.RangeStmt) error {
 		stmt = rewritten
 	}
 
+	// Ranging over *p for a pointer to an array, taking only the index, never
+	// reads the array: its length is a constant. A nil p is therefore fine, so
+	// the loop is the one over the pointer, which says the same without the
+	// dereference that would fault.
+	if stmt.Value == nil || isBlankIdent(stmt.Value) {
+		if star, isStar := unparen(stmt.X).(*ast.StarExpr); isStar {
+			if _, viaPointer := e.pointerToArrayLength(star.X); viaPointer && !mentionsCallOrReceive(star.X) {
+				clone := *stmt
+				clone.X = star.X
+				stmt = &clone
+			}
+		}
+	}
+
 	if handled, err := e.emitChannelRange(stmt); handled {
 		return err
 	}
@@ -863,4 +877,26 @@ func (e *emitter) rangeSubjectIsArrayValue(expr ast.Expr) bool {
 	_, ok := gotypesstd.Unalias(t).Underlying().(*gotypesstd.Array)
 
 	return ok
+}
+
+// mentionsCallOrReceive says whether evaluating the expression would call a
+// function or receive from a channel, the two things that keep Go from
+// treating the length of an array as a constant.
+func mentionsCallOrReceive(expr ast.Expr) bool {
+	found := false
+
+	ast.Inspect(expr, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			found = true
+		case *ast.UnaryExpr:
+			if x.Op == token.ARROW {
+				found = true
+			}
+		}
+
+		return !found
+	})
+
+	return found
 }
