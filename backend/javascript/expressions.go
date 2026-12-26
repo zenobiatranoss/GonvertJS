@@ -628,6 +628,17 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 				}
 			}
 
+			// 1e16 where a uint64 is expected is the whole number it spells, and
+			// beyond what a double holds exactly that has to be written as one
+			// (a BigInt), or a comparison with the value it names never matches.
+			if x.Kind == token.FLOAT {
+				if folded, ok := e.foldedIntConstant(x); ok {
+					e.write(folded)
+
+					return nil
+				}
+			}
+
 			converted, err := integerLiteralJavaScript(x)
 			if err != nil {
 				return err

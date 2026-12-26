@@ -2293,3 +2293,29 @@ func main() {
 }
 `)
 }
+
+func TestFloatSpelledIntegerConstantsOfWideTypes(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func main() {
+	var x uint64 = 10000000000000000
+	switch x {
+	case 1e16:
+		fmt.Println("hit16")
+	}
+	var y uint64 = 1e19
+	switch y {
+	case 1e19:
+		fmt.Println("hit19")
+	}
+	fmt.Println(x == 1e16, y == 1e19, y, uint64(1e19)+1)
+	var z int64 = 9007199254740993
+	switch z {
+	case 9007199254740993:
+		fmt.Println("hit z")
+	}
+}
+`)
+}
