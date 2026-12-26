@@ -1158,3 +1158,20 @@ func (e *emitter) hoistTargetOperands(stmt *ast.AssignStmt, prefix string) ([]as
 
 	return hoisted, nil
 }
+
+// allFreshIdents says whether every name on the left of a short declaration is
+// a plain identifier that this scope does not hold yet.
+func (e *emitter) allFreshIdents(stmt *ast.AssignStmt) bool {
+	for _, lhs := range stmt.Lhs {
+		ident, ok := lhs.(*ast.Ident)
+		if !ok {
+			return false
+		}
+
+		if ident.Name != blankIdentifier && e.isDeclaredHere(ident.Name) {
+			return false
+		}
+	}
+
+	return true
+}

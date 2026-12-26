@@ -3242,7 +3242,10 @@ func (e *emitter) emitInlineStmt(stmt ast.Stmt) error {
 		}
 
 		if len(s.Lhs) > 1 && len(s.Rhs) == 1 && e.isMultiReturnCall(s.Rhs[0]) {
-			if e.multiReturnReusesTargets(s) {
+			// A header declares its names in a scope of its own, so a name that
+			// is only shadowing an outer one is still new here and is declared
+			// in the header; the statements the temporaries need cannot go there.
+			if e.multiReturnReusesTargets(s) && !(s.Tok == token.DEFINE && e.allFreshIdents(s)) {
 				return e.emitMultiReturnWithTemps(s)
 			}
 
