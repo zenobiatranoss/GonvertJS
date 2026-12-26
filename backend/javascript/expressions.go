@@ -1385,6 +1385,26 @@ func (e *emitter) emitExpr(expr ast.Expr) error {
 
 			e.needsRuntime = true
 
+			// new(expr), which Go 1.26 allows, makes a variable holding the value
+			// of the expression rather than a zero one. The value is copied in,
+			// because a struct or an array is one value and the variable is
+			// another.
+			if known, found := e.analysis.Types[x.Args[0]]; found && !known.IsType() {
+				if basic, isBasic := t.(*gotypes.Basic); isBasic && basic.Info()&gotypes.IsUntyped != 0 {
+					t = gotypes.Default(t)
+				}
+
+				e.write("go2jsNew(go2jsCopy(")
+
+				if err := e.emitExpr(x.Args[0]); err != nil {
+					return err
+				}
+
+				e.write("), " + strconv.Quote(concreteTypeName(t)) + ")")
+
+				return nil
+			}
+
 			if goTypeIsZeroSized(t) {
 				e.write("go2jsZeroBase(")
 				e.write(e.collectionZeroValue(t))

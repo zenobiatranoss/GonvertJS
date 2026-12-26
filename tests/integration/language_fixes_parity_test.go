@@ -2204,3 +2204,51 @@ func main() {
 }
 `)
 }
+
+func TestForHeaderDeclaresShadowingResultsFromACall(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type It struct{ i int }
+
+func (t *It) Next() (int, bool) { t.i++; return t.i, t.i < 4 }
+
+func main() {
+	v, ok := 5, true
+	_, _ = v, ok
+	it := &It{}
+	for v, ok := it.Next(); ok; v, ok = it.Next() {
+		fmt.Println(v)
+	}
+	fmt.Println(v, ok)
+}
+`)
+}
+
+func TestNewTakesAnExpressionAsWellAsAType(t *testing.T) {
+	got := runCompiledProgramJS(t, `package main
+
+import "fmt"
+
+type P struct{ A, B int }
+
+func main() {
+	p := new(123)
+	x := 42
+	q := new(x)
+	x = 7
+	arr := [2]int{1, 2}
+	r := new(arr)
+	arr[0] = 9
+	s := P{1, 2}
+	u := new(s)
+	s.A = 8
+	str := new("hi")
+	fmt.Println(*p, *q, *r, *u, *str)
+}
+`)
+	if got != "123 42 [1 2] {1 2} hi\n" {
+		t.Fatalf("got %q", got)
+	}
+}
