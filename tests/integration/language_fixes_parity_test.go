@@ -2539,3 +2539,66 @@ func init() {
 }
 `)
 }
+
+func TestCondAndLockersOnSyncMutexes(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"sync"
+	"time"
+)
+
+func main() {
+	var mu sync.Mutex
+	var cond sync.Cond
+	cond.L = &mu
+	ready := false
+	go func() {
+		mu.Lock()
+		for !ready {
+			cond.Wait()
+		}
+		fmt.Println("woke")
+		mu.Unlock()
+	}()
+	time.Sleep(5 * time.Millisecond)
+	mu.Lock()
+	ready = true
+	mu.Unlock()
+	cond.Broadcast()
+	time.Sleep(5 * time.Millisecond)
+
+	c2 := sync.NewCond(&sync.Mutex{})
+	n := 0
+	var wg sync.WaitGroup
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c2.L.Lock()
+			for n == 0 {
+				c2.Wait()
+			}
+			n++
+			c2.L.Unlock()
+		}()
+	}
+	time.Sleep(time.Millisecond)
+	c2.L.Lock()
+	n = 1
+	c2.L.Unlock()
+	c2.Broadcast()
+	wg.Wait()
+	fmt.Println(n)
+	var l sync.Locker = &mu
+	l.Lock()
+	l.Unlock()
+	var rw sync.RWMutex
+	rl := rw.RLocker()
+	rl.Lock()
+	rl.Unlock()
+	fmt.Println(mu.TryLock(), mu.TryLock())
+}
+`)
+}

@@ -509,6 +509,7 @@ var syncMethodHelpers = map[string]map[string]string{
 		"RUnlock":  "go2jsRWMutexRUnlock",
 		"TryLock":  "go2jsRWMutexTryLock",
 		"TryRLock": "go2jsRWMutexTryRLock",
+		"RLocker":  "go2jsRWMutexRLocker",
 	},
 	"sync.Once": {
 		"Do": "go2jsOnceDo",

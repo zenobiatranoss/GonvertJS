@@ -1147,6 +1147,20 @@ function go2jsRWMutexTryLock(mutex) {
 	return true;
 }
 
+// go2jsRWMutexRLocker is the Locker that locks a RWMutex for reading: Lock is
+// RLock and Unlock is RUnlock, which is how a read lock is handed to code that
+// only knows the Locker interface, a sync.Cond for one.
+function go2jsRWMutexRLocker(mutex) {
+	return {
+		Lock: function*() {
+			yield* go2jsRWMutexRLock(mutex);
+		},
+		Unlock: function() {
+			go2jsRWMutexRUnlock(mutex);
+		}
+	};
+}
+
 function go2jsRWMutexRUnlock(mutex) {
 	if (mutex.readers === 0) {
 		throw new Error("sync: RUnlock of unlocked RWMutex");
