@@ -526,6 +526,8 @@ var syncMethodHelpers = map[string]map[string]string{
 		"Range":            "go2jsSyncMapRange",
 	},
 	"atomic.Int32": {
+		"And":            "go2jsAtomicAndInt32",
+		"Or":             "go2jsAtomicOrInt32",
 		"Add":            "go2jsAtomicTypeAdd",
 		"Load":           "go2jsAtomicTypeLoad",
 		"Store":          "go2jsAtomicTypeStore",
@@ -533,6 +535,8 @@ var syncMethodHelpers = map[string]map[string]string{
 		"CompareAndSwap": "go2jsAtomicTypeCompareAndSwap",
 	},
 	"atomic.Int64": {
+		"And":            "go2jsAtomicAndInt64",
+		"Or":             "go2jsAtomicOrInt64",
 		"Add":            "go2jsAtomicTypeAdd",
 		"Load":           "go2jsAtomicTypeLoad",
 		"Store":          "go2jsAtomicTypeStore",
@@ -540,6 +544,8 @@ var syncMethodHelpers = map[string]map[string]string{
 		"CompareAndSwap": "go2jsAtomicTypeCompareAndSwap",
 	},
 	"atomic.Uint32": {
+		"And":            "go2jsAtomicAndUint32",
+		"Or":             "go2jsAtomicOrUint32",
 		"Add":            "go2jsAtomicTypeAdd",
 		"Load":           "go2jsAtomicTypeLoad",
 		"Store":          "go2jsAtomicTypeStore",
@@ -547,6 +553,8 @@ var syncMethodHelpers = map[string]map[string]string{
 		"CompareAndSwap": "go2jsAtomicTypeCompareAndSwap",
 	},
 	"atomic.Uint64": {
+		"And":            "go2jsAtomicAndUint64",
+		"Or":             "go2jsAtomicOrUint64",
 		"Add":            "go2jsAtomicTypeAdd",
 		"Load":           "go2jsAtomicTypeLoad",
 		"Store":          "go2jsAtomicTypeStore",
@@ -554,6 +562,8 @@ var syncMethodHelpers = map[string]map[string]string{
 		"CompareAndSwap": "go2jsAtomicTypeCompareAndSwap",
 	},
 	"atomic.Uintptr": {
+		"And":            "go2jsAtomicAndUintptr",
+		"Or":             "go2jsAtomicOrUintptr",
 		"Add":            "go2jsAtomicTypeAdd",
 		"Load":           "go2jsAtomicTypeLoad",
 		"Store":          "go2jsAtomicTypeStore",

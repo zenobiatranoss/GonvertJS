@@ -2469,3 +2469,30 @@ func main() {
 }
 `)
 }
+
+func TestAtomicTypesAndOrMethods(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"sync/atomic"
+)
+
+func main() {
+	var a atomic.Uint64
+	a.Store(0xf0)
+	fmt.Println(a.Or(0x0f), a.Load(), a.And(0x3c), a.Load())
+	var b atomic.Int32
+	b.Store(-1)
+	fmt.Println(b.And(0xff), b.Load(), b.Or(-256), b.Load())
+	var c atomic.Uint32
+	c.Store(5)
+	fmt.Println(c.Or(2), c.And(6), c.Load())
+	var d atomic.Int64
+	d.Store(12)
+	fmt.Println(d.And(10), d.Or(1), d.Load())
+	var x uint32 = 12
+	fmt.Println(atomic.AndUint32(&x, 10), atomic.OrUint32(&x, 1), x)
+}
+`)
+}
