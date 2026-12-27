@@ -952,6 +952,12 @@ func (e *emitter) typeAssertName(expr ast.Expr) string {
 		return name + instanceSuffix(e.analyzedType(expr))
 	}
 
+	// A function type is the same type whatever its parameters are called, so
+	// it is asked for the way a value of it is named, without them.
+	if signature, ok := e.analyzedType(expr).(*gotypes.Signature); ok {
+		return goFuncTypeName(signature)
+	}
+
 	if name := goTypeNameFromExpr(expr); name != "" {
 		return e.resolvedTypeNameFromExpr(expr, name)
 	}

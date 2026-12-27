@@ -2602,3 +2602,35 @@ func main() {
 }
 `)
 }
+
+func TestFuncTypeAssertionIgnoresParameterNames(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type Op func(a, b int) int
+
+func main() {
+	var x any = func(i, j int) bool { return i < j }
+	f, ok := x.(func(int, int) bool)
+	fmt.Println(ok, f != nil && f(1, 2))
+	g, ok := x.(func(a, b int) bool)
+	fmt.Println(ok, g != nil && g(2, 1))
+	var y any = Op(func(p, q int) int { return p + q })
+	_, ok = y.(func(int, int) int)
+	fmt.Println(ok)
+	_, ok = y.(Op)
+	fmt.Println(ok)
+	var h any = func(s string, rest ...int) (n int, err error) { return }
+	_, ok = h.(func(string, ...int) (int, error))
+	fmt.Println(ok)
+	switch h.(type) {
+	case func(string) int:
+		fmt.Println("wrong")
+	case func(string, ...int) (int, error):
+		fmt.Println("right")
+	}
+	fmt.Printf("%T %T\n", x, h)
+}
+`)
+}
