@@ -8,7 +8,7 @@ func init() {
 
 	for name, helper := range map[string]string{
 		"ReadFile": "go2jsOSReadFile", "WriteFile": "go2jsOSWriteFile",
-		"ReadAll": "go2jsIOReadAll", "NopCloser": "go2jsIONopCloser",
+		"ReadAll": "go2jsIOReadAll", "NopCloser": "go2jsIONopCloser", "ReadDir": "go2jsIOUtilReadDir",
 	} {
 		ioutil[name] = helper
 	}
@@ -22,11 +22,13 @@ func init() {
 	}
 
 	stdlibFuncMaps["io/ioutil"] = ioutil
+	supportedStdlibPackages["io/ioutil"] = funcSet(ioutil)
 	stdlibPkgAliases["io/ioutil"] = []string{"ioutil"}
 
-	if value, ok := packageConstants["io.Discard"]; ok {
-		packageConstants["ioutil.Discard"] = value
-	}
+	packageVarValues["ioutil.Discard"] = "go2jsIODiscard"
+	packageVarValues["io/ioutil.Discard"] = "go2jsIODiscard"
+	packageVarTypes["ioutil.Discard"] = "io.Writer"
+	packageVarTypes["io/ioutil.Discard"] = "io.Writer"
 
 	stdlibFuncMaps["math/rand/v2"] = map[string]string{
 		"IntN": "go2jsRandV2IntN", "Int64N": "go2jsRandV2IntN", "Int32N": "go2jsRandV2IntN",

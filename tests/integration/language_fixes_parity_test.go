@@ -2634,3 +2634,40 @@ func main() {
 }
 `)
 }
+
+func TestIoutilFunctions(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"io"
+	"io/ioutil"
+	"os"
+	"strings"
+)
+
+func main() {
+	d, err := ioutil.TempDir("", "g2j")
+	fmt.Println(err)
+	defer os.RemoveAll(d)
+	err = ioutil.WriteFile(d+"/a.txt", []byte("hello\nworld"), 0644)
+	b, err2 := ioutil.ReadFile(d + "/a.txt")
+	fmt.Println(err, err2, string(b))
+	fis, err := ioutil.ReadDir(d)
+	for _, fi := range fis {
+		fmt.Println(fi.Name(), fi.Size(), fi.IsDir(), fi.Mode())
+	}
+	all, _ := ioutil.ReadAll(strings.NewReader("abc"))
+	fmt.Println(string(all))
+	n, _ := io.Copy(ioutil.Discard, strings.NewReader("xyz"))
+	fmt.Println(n)
+	rc := ioutil.NopCloser(strings.NewReader("q"))
+	fmt.Println(rc.Close())
+	f, _ := ioutil.TempFile(d, "x*.txt")
+	f.WriteString("hi")
+	f.Close()
+	_, err = ioutil.ReadFile(d + "/nope")
+	fmt.Println(err != nil, os.IsNotExist(err))
+}
+`)
+}

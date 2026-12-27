@@ -4914,6 +4914,30 @@ function go2jsOSReadDir(path) {
 	}
 }
 
+// go2jsIOUtilReadDir is ioutil.ReadDir: the same listing as os.ReadDir, sorted
+// by name, but of file infos rather than directory entries.
+function go2jsIOUtilReadDir(path) {
+	const [entries, err] = go2jsOSReadDir(path);
+
+	if (err !== null) {
+		return [null, err];
+	}
+
+	const infos = [];
+
+	for (const entry of entries) {
+		const [info, infoErr] = go2jsCallNow(entry.Info, entry, []);
+
+		if (infoErr !== null && infoErr !== undefined) {
+			return [null, infoErr];
+		}
+
+		infos.push(info);
+	}
+
+	return [infos, null];
+}
+
 function go2jsOSWrapNodeError(err) {
 	const wrapped = new Error(err.message);
 
