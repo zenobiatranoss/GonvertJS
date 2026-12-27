@@ -596,6 +596,33 @@ func (e *emitter) emitMapCompoundAssign(index *ast.IndexExpr, rhs ast.Expr, tok 
 
 	elem := e.analyzedType(index)
 
+	// The update runs inside a plain function, where a function literal that is
+	// called cannot be waited for. It is worked out first and the update uses
+	// the answer, which is also the order Go gives: the right side is complete
+	// before the entry is read.
+	if rhs != nil && !e.inlineMode && mentionsFuncLit(rhs) {
+		e.tempCounter++
+		held := "go2jsRhs" + strconv.Itoa(e.tempCounter)
+
+		e.writeIndent()
+		e.write("const " + held + " = ")
+
+		if err := e.emitExpr(rhs); err != nil {
+			return false
+		}
+
+		e.write(";")
+		e.newline()
+
+		if e.exprOverride == nil {
+			e.exprOverride = map[ast.Expr]string{}
+		}
+
+		e.exprOverride[rhs] = held
+
+		defer delete(e.exprOverride, rhs)
+	}
+
 	if !e.inlineMode {
 		e.writeIndent()
 	}
@@ -5600,4 +5627,19 @@ func (e *emitter) genericComplexAssign(stmt ast.Stmt) ast.Stmt {
 	e.analysis.Types[sum] = gotypesstd.TypeAndValue{Type: t}
 
 	return &ast.AssignStmt{Lhs: []ast.Expr{target}, TokPos: target.End(), Tok: token.ASSIGN, Rhs: []ast.Expr{sum}}
+}
+
+// mentionsFuncLit says whether a function literal appears in the expression.
+func mentionsFuncLit(expr ast.Expr) bool {
+	found := false
+
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			found = true
+		}
+
+		return !found
+	})
+
+	return found
 }

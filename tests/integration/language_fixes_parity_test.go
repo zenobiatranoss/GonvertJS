@@ -2496,3 +2496,46 @@ func main() {
 }
 `)
 }
+
+func TestMapCompoundAssignWithFunctionLiteralOnTheRight(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+func f() int { return 3 }
+
+type S struct{ a [2]int }
+
+func main() {
+	m := map[string]int{}
+	m["a"] += f()
+	m["a"] += func() int { return 4 }()
+	s := []int{1}
+	s[0] += f()
+	p := &s[0]
+	*p += func() int { return 5 }()
+	n := map[string][]int{"k": {1}}
+	n["k"][0] += f()
+	var st S
+	st.a[1] += f()
+	var i8 map[int]int8 = map[int]int8{}
+	i8[1] += int8(f())
+	str := map[int]string{}
+	str[1] += fmt.Sprint(f())
+	cnt := map[string]int{}
+	cnt["z"]++
+	fmt.Println(m, s, n, st, i8, str, cnt)
+}
+
+func init() {
+	one := map[int]int{0: 1}
+	two := map[int]int{0: 2}
+	x := one
+	x[0] += func() int {
+		x = two
+		return 10
+	}()
+	fmt.Println(one, two)
+}
+`)
+}
