@@ -2671,3 +2671,85 @@ func main() {
 }
 `)
 }
+
+func TestNetTCPEchoParity(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"net"
+	"strings"
+	"sync"
+)
+
+func echoUpper(c net.Conn, wg *sync.WaitGroup) {
+	defer wg.Done()
+	defer c.Close()
+	sc := bufio.NewScanner(c)
+	for sc.Scan() {
+		fmt.Fprintln(c, strings.ToUpper(sc.Text()))
+	}
+}
+
+func raw(c net.Conn, wg *sync.WaitGroup) {
+	defer wg.Done()
+	defer c.Close()
+	io.Copy(c, c)
+}
+
+func main() {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	var wg sync.WaitGroup
+	go func() {
+		for i := 0; i < 2; i++ {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			wg.Add(1)
+			if i == 0 {
+				go echoUpper(c, &wg)
+			} else {
+				go raw(c, &wg)
+			}
+		}
+	}()
+
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	r := bufio.NewReader(c)
+	for _, w := range []string{"one", "two", "three"} {
+		fmt.Fprintf(c, "%s\n", w)
+		line, err := r.ReadString('\n')
+		fmt.Printf("%q %v\n", line, err)
+	}
+	c.Close()
+
+	c2, _ := net.Dial("tcp", l.Addr().String())
+	c2.Write([]byte("raw bytes"))
+	buf := make([]byte, 9)
+	n, err := io.ReadFull(c2, buf)
+	fmt.Println(n, err, string(buf))
+	c2.Close()
+	wg.Wait()
+
+	_, err = c2.Write([]byte("x"))
+	fmt.Println(err != nil)
+	l.Close()
+	_, err = net.Dial("tcp", "127.0.0.1:1")
+	fmt.Println(err != nil && strings.Contains(err.Error(), "connection refused"))
+
+	h, p, err := net.SplitHostPort("[::1]:8080")
+	fmt.Println(h, p, err, net.JoinHostPort("a", "9"))
+}
+`)
+}

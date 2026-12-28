@@ -79,6 +79,17 @@ var runtimeGeneratorHelpers = map[string]bool{
 
 var runtimeGeneratorMethods = map[string]bool{
 	"PipeReader.Read": true,
+
+	// bufio's readers and scanner can be reading from a connection, so a call
+	// of them gives the turn up while it waits.
+	"bufio.Scanner.Scan":      true,
+	"bufio.Reader.Read":       true,
+	"bufio.Reader.ReadByte":   true,
+	"bufio.Reader.ReadRune":   true,
+	"bufio.Reader.ReadString": true,
+	"bufio.Reader.ReadLine":   true,
+	"bufio.Reader.ReadSlice":  true,
+	"bufio.Reader.ReadBytes":  true,
 }
 
 // writeRuntimeHelper writes the name of a helper in the runtime, giving the call
@@ -334,6 +345,10 @@ func (e *emitter) waitingRuntimeMethod(selector *ast.SelectorExpr) bool {
 	named, isNamed := receiver.(*gotypesstd.Named)
 	if !isNamed || named.Obj() == nil {
 		return false
+	}
+
+	if named.Obj().Pkg() != nil && runtimeGeneratorMethods[named.Obj().Pkg().Name()+"."+named.Obj().Name()+"."+fn.Name()] {
+		return true
 	}
 
 	return runtimeGeneratorMethods[named.Obj().Name()+"."+fn.Name()]

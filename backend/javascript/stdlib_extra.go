@@ -215,10 +215,10 @@ function go2jsBufioRawPuller(source, size) {
 
 	let done = false;
 
-	return function (into) {
+	return function* (into) {
 		while (!done) {
 			const chunk = new Array(size).fill(0);
-			const result = go2jsCallMethod(inner, "Read", chunk);
+			const result = yield* go2jsCallMethodGen(inner, "Read", chunk);
 			const read = Array.isArray(result) ? Number(result[0]) : Number(result);
 			const failure = Array.isArray(result) ? result[1] : null;
 
@@ -267,12 +267,15 @@ function go2jsBufioNewReader(source, size) {
 	let unreadRuneAllowed = false;
 	let lastRuneSize = 0;
 
-	function fillBuffer() {
+	// the reads that may have to wait for a peer (a connection, a pipe) are
+	// generators, so that the goroutine that waits hands its turn over instead
+	// of holding the one thread while the goroutine it waits for cannot run.
+	function* fillBufferGen() {
 		if (buffered > 0) {
 			return;
 		}
 
-		if (position >= bytes.length && pull !== null && !pull(bytes)) {
+		if (position >= bytes.length && pull !== null && !(yield* pull(bytes))) {
 			pull = null;
 		}
 
@@ -283,9 +286,13 @@ function go2jsBufioNewReader(source, size) {
 		buffered = Math.min(bufferSize, bytes.length - position);
 	}
 
+	function fillBuffer() {
+		go2jsRunNow(fillBufferGen());
+	}
+
 	function loadAll() {
 		while (pull !== null) {
-			if (!pull(bytes)) {
+			if (!go2jsRunNow(pull(bytes))) {
 				pull = null;
 			}
 		}
@@ -298,8 +305,45 @@ function go2jsBufioNewReader(source, size) {
 		buffered = Math.max(0, buffered - count);
 	}
 
-	function findSeparator(separator) {
-		loadAll();
+	// findSeparatorGen reads only as far as the separator, since a connection
+	// that is still open has no end to read up to.
+	function* findSeparatorGen(separator) {
+		const want = go2jsStringToBytes(go2jsBufioSeparator(separator));
+
+		for (;;) {
+			let found = want.length === 0;
+
+			if (!found) {
+				walk: for (let at = position; at + want.length <= bytes.length; at++) {
+					for (let index = 0; index < want.length; index++) {
+						if (bytes[at + index] !== want[index]) {
+							continue walk;
+						}
+					}
+
+					found = true;
+					break;
+				}
+			}
+
+			if (found || pull === null) {
+				break;
+			}
+
+			if (!(yield* pull(bytes))) {
+				pull = null;
+			}
+		}
+
+		buffered = bytes.length - position;
+
+		return findSeparator(separator, true);
+	}
+
+	function findSeparator(separator, loaded) {
+		if (!loaded && pull !== null) {
+			loadAll();
+		}
 
 		const needle = go2jsStringToBytes(go2jsBufioSeparator(separator));
 		const window = bytes.slice(position, position + buffered);
@@ -323,14 +367,14 @@ function go2jsBufioNewReader(source, size) {
 		return stop;
 	}
 
-	function fill(target) {
+	function* fill(target) {
 		const slot = go2jsBytesReadSlot(target);
 
 		if (!slot) {
 			return [0, null];
 		}
 
-		fillBuffer();
+		yield* fillBufferGen();
 
 		if (buffered <= 0) {
 			return [0, go2jsIOEOF()];
@@ -365,8 +409,8 @@ function go2jsBufioNewReader(source, size) {
 
 			return null;
 		},
-		ReadByte() {
-			fillBuffer();
+		*ReadByte() {
+			yield* fillBufferGen();
 
 			if (buffered <= 0) {
 				return [0, go2jsIOEOF()];
@@ -391,8 +435,8 @@ function go2jsBufioNewReader(source, size) {
 
 			return null;
 		},
-		ReadRune() {
-			fillBuffer();
+		*ReadRune() {
+			yield* fillBufferGen();
 
 			if (buffered <= 0) {
 				unreadByteAllowed = false;
@@ -441,8 +485,8 @@ function go2jsBufioNewReader(source, size) {
 
 			return [bytes.slice(position, position + count), null];
 		},
-		ReadString(separator) {
-			const stop = findSeparator(separator);
+		*ReadString(separator) {
+			const stop = yield* findSeparatorGen(separator);
 
 			if (stop === -1) {
 				const chunk = bytes.slice(position, position + buffered);
@@ -463,14 +507,14 @@ function go2jsBufioNewReader(source, size) {
 
 			return [new TextDecoder().decode(Uint8Array.from(chunk)), null];
 		},
-		ReadLine() {
-			fillBuffer();
+		*ReadLine() {
+			yield* fillBufferGen();
 
 			if (buffered <= 0) {
 				return [null, false, go2jsIOEOF()];
 			}
 
-			const stop = findSeparator("\n");
+			const stop = yield* findSeparatorGen("\n");
 			let end = stop;
 
 			if (stop === -1) {
@@ -502,8 +546,8 @@ function go2jsBufioNewReader(source, size) {
 
 			return [skipped, skipped < count ? go2jsIOEOF() : null];
 		},
-		ReadSlice(separator) {
-			const stop = findSeparator(separator);
+		*ReadSlice(separator) {
+			const stop = yield* findSeparatorGen(separator);
 
 			if (stop === -1) {
 				const chunk = bytes.slice(position, position + buffered);
@@ -524,8 +568,8 @@ function go2jsBufioNewReader(source, size) {
 
 			return [chunk, null];
 		},
-		ReadBytes(separator) {
-			return this.ReadSlice(separator);
+		*ReadBytes(separator) {
+			return yield* this.ReadSlice(separator);
 		},
 	};
 }
@@ -707,7 +751,12 @@ function go2jsBufioNewReadWriter(reader, writer) {
 // says one is. The split function is one of the package's own until a program
 // asks for another, which is the way Go starts a scanner too.
 function go2jsBufioNewScanner(source) {
-	const bytes = go2jsStringToBytes(go2jsBufioText(source));
+	// A source that can be read from (a connection, a pipe) is read as the
+	// scanner asks for more, since waiting for all of it would wait for ever on
+	// one that never ends. Text already in hand is all there is from the start.
+	let pull = go2jsBufioRawPuller(source, 4096);
+	const bytes = pull === null ? go2jsStringToBytes(go2jsBufioText(source)) : [];
+	let atEOF = pull === null;
 	let position = 0;
 	let token = null;
 	let err = null;
@@ -722,31 +771,47 @@ function go2jsBufioNewScanner(source) {
 
 			return null;
 		},
-		Scan: function () {
-			// Everything the reader had is already in hand, so every piece the
-			// split function is asked about is the last of what is left, which
-			// is what lets it hand back a token with no separator after it.
-			const rest = bytes.slice(position);
-			const result = split(rest, true);
-			const advance = Number(result[0]) || 0;
-			const piece = result[1];
-			const failure = result[2];
+		Scan: function* () {
+			for (;;) {
+				if (position > 8192) {
+					bytes.splice(0, position);
+					position = 0;
+				}
 
-			if (failure !== null && failure !== undefined) {
-				err = failure;
+				if (position < bytes.length || atEOF) {
+					const rest = bytes.slice(position);
+					const result = split(rest, atEOF);
+					const advance = Number(result[0]) || 0;
+					const piece = result[1];
+					const failure = result[2];
 
-				return false;
+					if (failure !== null && failure !== undefined) {
+						err = failure;
+
+						return false;
+					}
+
+					position += advance;
+
+					if (piece !== null && piece !== undefined) {
+						token = piece;
+
+						return true;
+					}
+
+					if (atEOF) {
+						return false;
+					}
+
+					if (advance > 0) {
+						continue;
+					}
+				}
+
+				if (!(yield* pull(bytes))) {
+					atEOF = true;
+				}
 			}
-
-			position += advance;
-
-			if (piece !== null && piece !== undefined) {
-				token = piece;
-
-				return true;
-			}
-
-			return false;
 		},
 		Text: function () {
 			return token === null ? "" : go2jsBufioBytesToString(token);

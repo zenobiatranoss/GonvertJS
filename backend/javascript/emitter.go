@@ -1373,6 +1373,7 @@ func runtimeSourceParts() []string {
 		extendedRuntimeSource(),
 		extendedRuntimeSource2(),
 		pdqRuntimeSource(),
+		netTCPRuntimeSource(),
 		bytesToStringRuntimeSource(),
 		osStdioRuntimeSource(),
 		runeRuntimeSource(),
