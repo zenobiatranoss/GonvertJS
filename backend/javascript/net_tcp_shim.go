@@ -162,6 +162,7 @@ function go2jsNetError(text, name) {
 	// whether the wait ran out, and none of these ever do on their own.
 	err.Timeout = function() { return /i\/o timeout/.test(text); };
 	err.Temporary = function() { return false; };
+	err.Error = function() { return text; };
 
 	return err;
 }
@@ -305,8 +306,28 @@ function go2jsNetMakeConn(id, local, remote) {
 		ready: false,
 		local: local,
 		remote: remote,
-		closedHere: false
+		closedHere: false,
+		readDeadline: 0,
+		writeDeadline: 0
 	};
+
+	// A deadline is held as the moment it falls, in milliseconds, and nothing
+	// at all (the zero time) is no deadline.
+	function deadlineOf(t) {
+		if (t === null || t === undefined || typeof t.IsZero !== "function" || t.IsZero()) {
+			return 0;
+		}
+
+		return t.value.getTime();
+	}
+
+	function timedOut(verb, deadline) {
+		return deadline > 0 && Date.now() >= deadline;
+	}
+
+	function timeoutError(verb) {
+		return go2jsNetError(verb + " tcp " + go2jsNetAddr(conn.local).String() + "->" + go2jsNetAddr(conn.remote).String() + ": i/o timeout");
+	}
 
 	conn.Read = function*(p) {
 		const size = go2jsLen(p);
@@ -319,10 +340,16 @@ function go2jsNetMakeConn(id, local, remote) {
 			return [0, null];
 		}
 
-		yield* go2jsNetWait(() => conn.chunks.length > 0 || conn.eof || conn.failure !== null || conn.closedHere);
+		// data already waiting is read even when the deadline has passed, the
+		// way a socket hands over what it has before it reports the time out
+		yield* go2jsNetWait(() => conn.chunks.length > 0 || conn.eof || conn.failure !== null || conn.closedHere || timedOut("read", conn.readDeadline));
 
 		if (conn.closedHere) {
 			return [0, go2jsNetErrClosed()];
+		}
+
+		if (conn.chunks.length === 0 && !conn.eof && conn.failure === null) {
+			return [0, timeoutError("read")];
 		}
 
 		if (conn.chunks.length > 0) {
@@ -388,9 +415,22 @@ function go2jsNetMakeConn(id, local, remote) {
 
 	conn.LocalAddr = function() { return go2jsNetAddr(conn.local); };
 	conn.RemoteAddr = function() { return go2jsNetAddr(conn.remote); };
-	conn.SetDeadline = function() { return null; };
-	conn.SetReadDeadline = function() { return null; };
-	conn.SetWriteDeadline = function() { return null; };
+	conn.SetDeadline = function(t) {
+		conn.readDeadline = deadlineOf(t);
+		conn.writeDeadline = conn.readDeadline;
+
+		return null;
+	};
+	conn.SetReadDeadline = function(t) {
+		conn.readDeadline = deadlineOf(t);
+
+		return null;
+	};
+	conn.SetWriteDeadline = function(t) {
+		conn.writeDeadline = deadlineOf(t);
+
+		return null;
+	};
 	conn.SetKeepAlive = function() { return null; };
 	conn.SetNoDelay = function() { return null; };
 

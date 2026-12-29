@@ -2793,3 +2793,32 @@ func main() {
 }
 `)
 }
+
+func TestNetReadDeadline(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"net"
+	"time"
+)
+
+func main() {
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	go func() {
+		c, _ := l.Accept()
+		time.Sleep(300 * time.Millisecond)
+		c.Write([]byte("late"))
+		c.Close()
+	}()
+	c, _ := net.Dial("tcp", l.Addr().String())
+	c.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+	b := make([]byte, 8)
+	n, err := c.Read(b)
+	ne, ok := err.(net.Error)
+	fmt.Println(n, ok && ne.Timeout())
+	c.SetReadDeadline(time.Time{})
+	n, err = c.Read(b)
+	fmt.Println(n, err, string(b[:n]))
+}`)
+}
