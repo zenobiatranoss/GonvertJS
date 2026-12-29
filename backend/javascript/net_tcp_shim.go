@@ -18,17 +18,20 @@ func init() {
 	}
 
 	for name, helper := range map[string]string{
-		"Listen":        "go2jsNetListen",
-		"Dial":          "go2jsNetDial",
-		"DialTimeout":   "go2jsNetDialTimeout",
-		"JoinHostPort":  "go2jsNetJoinHostPort",
-		"SplitHostPort": "go2jsNetSplitHostPort",
+		"Listen":         "go2jsNetListen",
+		"Dial":           "go2jsNetDial",
+		"DialTimeout":    "go2jsNetDialTimeout",
+		"JoinHostPort":   "go2jsNetJoinHostPort",
+		"SplitHostPort":  "go2jsNetSplitHostPort",
+		"ResolveTCPAddr": "go2jsNetResolveTCPAddr",
+		"DialTCP":        "go2jsNetDialTCP",
+		"ListenTCP":      "go2jsNetListenTCP",
 	} {
 		stdlibFuncMaps["net"][name] = helper
 		supportedStdlibPackages["net"][name] = true
 	}
 
-	for _, name := range []string{"Dial", "DialTimeout", "Listen"} {
+	for _, name := range []string{"Dial", "DialTimeout", "Listen", "DialTCP", "ListenTCP"} {
 		runtimeGeneratorHelpers["go2jsNet"+name] = true
 	}
 
@@ -153,7 +156,14 @@ function go2jsNetBoot() {
 }
 
 function go2jsNetError(text, name) {
-	return go2jsNameError(new Error(text), name === undefined ? "*net.OpError" : name);
+	const err = go2jsNameError(new Error(text), name === undefined ? "*net.OpError" : name);
+
+	// net.Error is what a program asks an error to be when it wants to know
+	// whether the wait ran out, and none of these ever do on their own.
+	err.Timeout = function() { return /i\/o timeout/.test(text); };
+	err.Temporary = function() { return false; };
+
+	return err;
 }
 
 var go2jsNetClosedError = null;
@@ -275,6 +285,7 @@ function go2jsNetAddr(end) {
 	const text = end.family === "IPv6" ? "[" + end.host + "]:" + end.port : end.host + ":" + end.port;
 
 	return {
+		__go2js_type: "*net.TCPAddr",
 		Port: end.port,
 		IP: go2jsNetParseIP(end.host),
 		Zone: "",
@@ -285,6 +296,7 @@ function go2jsNetAddr(end) {
 
 function go2jsNetMakeConn(id, local, remote) {
 	const conn = {
+		__go2js_type: "*net.TCPConn",
 		id: id,
 		chunks: [],
 		eof: false,
@@ -406,7 +418,7 @@ function* go2jsNetListen(network, address) {
 	const state = go2jsNetBoot();
 	const where = go2jsNetSplitAddress(address);
 	const id = "m" + state.next++;
-	const listener = { id: id, queue: [], ready: false, failure: null, closed: false, address: null, closedHere: false };
+	const listener = { __go2js_type: "*net.TCPListener", id: id, queue: [], ready: false, failure: null, closed: false, address: null, closedHere: false };
 
 	state.things.set(id, listener);
 	state.port.postMessage({ op: "listen", id: id, host: where.host, port: where.port });
@@ -428,6 +440,8 @@ function* go2jsNetListen(network, address) {
 
 		return [listener.queue.shift(), null];
 	};
+
+	listener.AcceptTCP = listener.Accept;
 
 	listener.Close = function() {
 		if (listener.closedHere) {
@@ -477,6 +491,30 @@ function* go2jsNetDial(network, address) {
 
 function* go2jsNetDialTimeout(network, address, timeout) {
 	return yield* go2jsNetDial(network, address);
+}
+
+// A TCPAddr is only a place to be; what the program builds with one is handed
+// back to Dial or Listen as the text it prints as, so no more than that is kept.
+function go2jsNetResolveTCPAddr(network, address) {
+	const where = go2jsNetSplitAddress(address);
+
+	if (where.port === undefined || Number.isNaN(where.port)) {
+		return [null, go2jsNetError("address " + address + ": missing port in address", "*net.AddrError")];
+	}
+
+	return [go2jsNetAddr({ host: where.host, port: where.port, family: "IPv4" }), null];
+}
+
+function* go2jsNetDialTCP(network, local, remote) {
+	if (remote === null || remote === undefined) {
+		return [null, go2jsNetError("dial " + network + ": missing address", "*net.OpError")];
+	}
+
+	return yield* go2jsNetDial(network, remote.String());
+}
+
+function* go2jsNetListenTCP(network, local) {
+	return yield* go2jsNetListen(network, local === null || local === undefined ? ":0" : local.String());
 }
 
 function go2jsNetJoinHostPort(host, port) {
