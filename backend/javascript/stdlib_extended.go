@@ -5811,18 +5811,40 @@ function go2jsIOTeeReader(reader, writer) {
 function* go2jsIOCopy(destination, source) {
 	const buffer = new Array(32 * 1024).fill(0);
 	let total = 0;
+	let idle = 0;
 
 	for (;;) {
 		const result = yield* go2jsCallMethodGen(source, "Read", buffer);
 
-		const read = Array.isArray(result) ? result[0] : Number(result);
+		const read = Array.isArray(result) ? Number(result[0]) : Number(result);
+		const failure = Array.isArray(result) ? result[1] : null;
+		const failed = failure !== null && failure !== undefined;
 
-		if (!read || read <= 0) {
-			break;
+		// what a read hands over along with its error is still written, since
+		// a reader may give the last bytes and the end in one answer.
+		if (read > 0) {
+			idle = 0;
+
+			const written = yield* go2jsCallMethodGen(destination, "Write", buffer.slice(0, read));
+			const wrote = Array.isArray(written) ? Number(written[0]) : read;
+			const writeFailure = Array.isArray(written) ? written[1] : null;
+
+			total += wrote > 0 ? wrote : 0;
+
+			if (writeFailure !== null && writeFailure !== undefined) {
+				return [total, writeFailure];
+			}
 		}
 
-		yield* go2jsCallMethodGen(destination, "Write", buffer.slice(0, read));
-		total += read;
+		if (failed) {
+			return [total, go2jsErrorMessage(failure) === "EOF" ? null : failure];
+		}
+
+		// a reader that keeps answering nothing and no error is broken, and
+		// is taken as ended rather than asked for ever
+		if (!(read > 0) && ++idle > 100) {
+			break;
+		}
 	}
 
 	return [total, null];
