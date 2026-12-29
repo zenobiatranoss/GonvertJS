@@ -3015,3 +3015,115 @@ func main() {
 	l.Close()
 }`)
 }
+
+func TestHTTPServeAndGetInProcess(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type counter struct{ n int }
+
+func (c *counter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c.n++
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"n": c.n, "method": r.Method})
+}
+
+func main() {
+	mux := http.NewServeMux()
+	mux.Handle("/count", &counter{})
+	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprintf(w, "%s|%s|%s", r.Method, strings.ToUpper(string(b)), r.Header.Get("X-Test"))
+	})
+	mux.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(strings.Repeat("x", 100000)))
+	})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	srv := &http.Server{Handler: mux}
+	go func() {
+		err := srv.Serve(l)
+		fmt.Println("serve:", err)
+	}()
+	base := "http://" + l.Addr().String()
+
+	for i := 0; i < 2; i++ {
+		resp, err := http.Get(base + "/count")
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		fmt.Println(resp.StatusCode, resp.Header.Get("Content-Type"), strings.TrimSpace(string(b)))
+	}
+	resp, _ := http.Post(base+"/echo", "text/plain", strings.NewReader("hello"))
+	b, _ := io.ReadAll(resp.Body)
+	fmt.Println(resp.Status, string(b))
+
+	req, _ := http.NewRequest("PUT", base+"/echo", strings.NewReader("abc"))
+	req.Header.Set("X-Test", "yes")
+	resp, err = http.DefaultClient.Do(req)
+	b, _ = io.ReadAll(resp.Body)
+	fmt.Println(resp.StatusCode, string(b), err)
+
+	resp, _ = http.Get(base + "/nope")
+	b, _ = io.ReadAll(resp.Body)
+	fmt.Println(resp.StatusCode, strings.TrimSpace(string(b)))
+
+	resp, _ = http.Get(base + "/big")
+	b, _ = io.ReadAll(resp.Body)
+	fmt.Println(resp.StatusCode, len(b), resp.ContentLength)
+
+	srv.Close()
+	time.Sleep(50 * time.Millisecond)
+	_, err = http.Get(base + "/count")
+	fmt.Println(err != nil)
+}`)
+}
+
+func TestHTTPServeSimple(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/hi", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-A", "b")
+		fmt.Fprintf(w, "hello %s", r.URL.Query().Get("n"))
+	})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	go http.Serve(l, mux)
+	resp, err := http.Get("http://" + l.Addr().String() + "/hi?n=bob")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	fmt.Println(resp.StatusCode, resp.Header.Get("X-A"), string(b))
+}`)
+}
