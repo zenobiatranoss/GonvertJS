@@ -159,6 +159,15 @@ const go2jsParked = {};
 // is to be called asleep for.
 const go2jsPreemptMark = {};
 
+// go2jsPollMark is what a goroutine hands up when all it is doing is looking
+// again for something the outside world may have brought, such as bytes on a
+// socket. It counts as a step, so the program is not taken for stuck, but the
+// goroutine is not run again until the next round, which is what lets a caller
+// that is waiting inside one round get control back and look for itself.
+const go2jsPollMark = {};
+
+const go2jsPolling = [];
+
 var go2jsTicks = 0;
 
 function* go2jsPreempt() {
@@ -493,7 +502,7 @@ function go2jsRunNow(generator) {
 			return step.value;
 		}
 
-		if (step.value === go2jsPreemptMark) {
+		if (step.value === go2jsPreemptMark || step.value === go2jsPollMark) {
 			go2jsWaitForWork();
 
 			continue;
@@ -787,6 +796,17 @@ let go2jsLiveTasks = 0;
 function go2jsStep() {
 	let steps = 0;
 
+	// A step may be taken from inside a goroutine that is waiting on the spot for
+	// something (a blocking call made on its behalf), and that goroutine is still
+	// the one running when the step is over, so it is put back as it was.
+	const outer = go2jsRunning;
+
+	if (go2jsPolling.length > 0) {
+		for (const polled of go2jsPolling.splice(0)) {
+			go2jsReady.push(polled);
+		}
+	}
+
 	while (go2jsReady.length > 0) {
 		if (steps >= 1000000) {
 			go2jsReady.length = 0;
@@ -808,7 +828,7 @@ function go2jsStep() {
 		try {
 			step = task.generator.next();
 		} catch (thrown) {
-			go2jsRunning = null;
+			go2jsRunning = outer;
 			task.finished = true;
 			go2jsLiveTasks--;
 
@@ -824,7 +844,7 @@ function go2jsStep() {
 			throw thrown;
 		}
 
-		go2jsRunning = null;
+		go2jsRunning = outer;
 
 		if (step.value !== go2jsPreemptMark) {
 			steps++;
@@ -838,6 +858,7 @@ function go2jsStep() {
 			// are still doing.
 			if (task === go2jsMainTask) {
 				go2jsReady.length = 0;
+				go2jsPolling.length = 0;
 
 				return steps + 1;
 			}
@@ -847,7 +868,9 @@ function go2jsStep() {
 
 		// A step that stopped without parking its goroutine asked for the turn
 		// to be handed to another one, so it goes back into the queue.
-		if (step.value !== go2jsParked) {
+		if (step.value === go2jsPollMark) {
+			go2jsPolling.push(task);
+		} else if (step.value !== go2jsParked) {
 			go2jsReady.push(task);
 		}
 	}
