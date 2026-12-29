@@ -14,11 +14,11 @@ doesnt promise your program compiles.
 | adler32 (`hash/adler32`) | 3       | 3     | 100  % | none |
 | atomic (`sync/atomic`) | 47      | 47    | 100  % | none |
 | base64 (`encoding/base64`) | 11      | 11    | 100  % | none |
-| big (`math/big`) | 25      | 29    | 86   % | Ceil, Floor, Round, Trunc |
+| big (`math/big`) | 25      | 25    | 100  % | none |
 | binary (`encoding/binary`) | 22      | 22    | 100  % | none |
 | bits (`math/bits`) | 50      | 50    | 100  % | none |
 | bufio        | 25      | 25    | 100  % | none |
-| bytes        | 64      | 65    | 98   % | CutLast |
+| bytes        | 64      | 64    | 100  % | none |
 | cmp          | 4       | 4     | 100  % | none |
 | container/heap | 6       | 6     | 100  % | none |
 | container/list | 3       | 3     | 100  % | none |
@@ -35,47 +35,47 @@ doesnt promise your program compiles.
 | debug (`runtime/debug`) | 19      | 19    | 100  % | none |
 | encoding     | 6       | 6     | 100  % | none |
 | encoding/hex | 14      | 14    | 100  % | none |
-| errors       | 6       | 7     | 85   % | AsType |
+| errors       | 6       | 6     | 100  % | none |
 | exec (`os/exec`) | 9       | 9     | 100  % | none |
 | filepath (`path/filepath`) | 27      | 27    | 100  % | none |
 | flag         | 44      | 44    | 100  % | none |
 | fmt          | 29      | 29    | 100  % | none |
-| fs (`io/fs`) | 45      | 48    | 93   % | Lstat, ReadLink, ReadLinkFS |
+| fs (`io/fs`) | 45      | 45    | 100  % | none |
 | hash/fnv     | 6       | 6     | 100  % | none |
 | html         | 2       | 2     | 100  % | none |
-| http (`net/http`) | 184     | 188   | 97   % | ClientConn, CrossOriginProtection, DefaultMaxHeaderValueCount, NewCrossOriginProtection |
-| httptest (`net/http/httptest`) | 9       | 10    | 90   % | NewTestServer |
+| http (`net/http`) | 184     | 184   | 100  % | none |
+| httptest (`net/http/httptest`) | 9       | 9     | 100  % | none |
 | io           | 52      | 52    | 100  % | none |
 | io/ioutil    | 8       | 8     | 100  % | none |
 | iter         | 4       | 4     | 100  % | none |
-| json (`encoding/json`) | 25      | 39    | 64   % | CallMethodsWithLegacySemantics, DefaultOptionsV1, FormatByteArrayAsArray, FormatBytesWithLegacySemantics, FormatDurationAsNano, MatchCaseSensitiveDelimiter, MergeWithLegacySemantics, OmitEmptyWithLegacySemantics, Options, ParseBytesWithLooseRFC4648, ParseTimeWithLooseRFC3339, ReportErrorsWithLegacySemantics, … |
+| json (`encoding/json`) | 22      | 22    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
-| log/slog     | 72      | 75    | 96   % | GroupAttrs, MultiHandler, NewMultiHandler |
+| log/slog     | 72      | 72    | 100  % | none |
 | maps         | 10      | 10    | 100  % | none |
 | math         | 97      | 97    | 100  % | none |
 | math/rand    | 23      | 23    | 100  % | none |
 | net          | 102     | 102   | 100  % | none |
 | net/netip    | 19      | 19    | 100  % | none |
-| os           | 118     | 119   | 99   % | ErrNoHandle |
+| os           | 118     | 118   | 100  % | none |
 | os/signal    | 6       | 6     | 100  % | none |
 | path         | 9       | 9     | 100  % | none |
-| reflect      | 75      | 76    | 98   % | TypeAssert |
+| reflect      | 75      | 75    | 100  % | none |
 | regexp       | 9       | 9     | 100  % | none |
-| runtime      | 50      | 51    | 98   % | SetDefaultGOMAXPROCS |
+| runtime      | 50      | 50    | 100  % | none |
 | slices       | 40      | 40    | 100  % | none |
 | sort         | 22      | 22    | 100  % | none |
 | strconv      | 38      | 38    | 100  % | none |
-| strings      | 60      | 61    | 98   % | CutLast |
+| strings      | 60      | 60    | 100  % | none |
 | sync         | 12      | 12    | 100  % | none |
 | syscall      | 2186    | 2186  | 100  % | none |
 | tabwriter (`text/tabwriter`) | 9       | 9     | 100  % | none |
 | template (`text/template`) | 16      | 16    | 100  % | none |
 | testing      | 27      | 27    | 100  % | none |
 | time         | 73      | 73    | 100  % | none |
-| unicode      | 291     | 309   | 94   % | Beria_Erfe, CategoryAliases, Cn, Garay, Gurung_Khema, IDS_Unary_Operator, ID_Compat_Math_Continue, ID_Compat_Math_Start, Kirat_Rai, LC, Modifier_Combining_Mark, Ol_Onal, … |
+| unicode      | 291     | 291   | 100  % | none |
 | unicode/utf16 | 7       | 7     | 100  % | none |
 | unsafe       | 9       | 9     | 100  % | none |
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4272 of 4325 package-level exported names (98%) covered across 66 packages.**
+**Total: 4269 of 4269 package-level exported names (100%) covered across 66 packages.**

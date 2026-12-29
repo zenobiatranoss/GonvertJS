@@ -11,7 +11,11 @@ import (
 	"go/importer"
 	"go/token"
 	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/zenobiatranoss/GonvertJS/backend/javascript"
@@ -210,6 +214,67 @@ func importPathFor(name string, inventory map[string][]string) string {
 	return name
 }
 
+// newestGoMinor is the newest Go release the table is measured against. The
+// exported names a toolchain offers grow with every release, so counting what
+// the installed one has would make the table, and the check that it is fresh,
+// depend on which Go happens to run the tool. Names that arrived after this
+// release are left out, whichever toolchain is reading them.
+const newestGoMinor = 24
+
+var apiLine = regexp.MustCompile(`^pkg ([^ ,]+)(?: \([^)]*\))?, (?:func|type|var|const) ([A-Za-z0-9_]+)`)
+
+// introducedAfter lists, per package, the names that the api files of the
+// toolchain date after newestGoMinor. A name that an earlier file also lists is
+// not in it, since it was there before.
+func introducedAfter() map[string]map[string]bool {
+	files, _ := filepath.Glob(filepath.Join(runtime.GOROOT(), "api", "go1.*.txt"))
+	early := map[string]bool{}
+	late := map[string]map[string]bool{}
+
+	for _, file := range files {
+		base := filepath.Base(file)
+		minor, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(base, "go1."), ".txt"))
+		if err != nil {
+			continue
+		}
+
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+
+		for _, line := range strings.Split(string(data), "\n") {
+			found := apiLine.FindStringSubmatch(line)
+			if found == nil {
+				continue
+			}
+
+			key := found[1] + "." + found[2]
+			if minor <= newestGoMinor {
+				early[key] = true
+				continue
+			}
+
+			if late[found[1]] == nil {
+				late[found[1]] = map[string]bool{}
+			}
+			late[found[1]][found[2]] = true
+		}
+	}
+
+	for path, names := range late {
+		for name := range names {
+			if early[path+"."+name] {
+				delete(names, name)
+			}
+		}
+	}
+
+	return late
+}
+
+var laterNames = introducedAfter()
+
 func exportedNames(path string) map[string]bool {
 	pkg, err := importer.ForCompiler(token.NewFileSet(), "gc", nil).Import(path)
 	if err != nil {
@@ -218,7 +283,7 @@ func exportedNames(path string) map[string]bool {
 
 	names := make(map[string]bool)
 	for _, name := range pkg.Scope().Names() {
-		if token.IsExported(name) {
+		if token.IsExported(name) && !laterNames[path][name] {
 			names[name] = true
 		}
 	}
