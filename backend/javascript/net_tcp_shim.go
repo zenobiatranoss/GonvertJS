@@ -85,7 +85,7 @@ function go2jsNetWorkerMain() {
 
 	port.on("message", (m) => {
 		if (m.op === "listen") {
-			const server = net.createServer((socket) => {
+			const server = net.createServer({ allowHalfOpen: true }, (socket) => {
 				serial++;
 				const id = "w" + serial;
 				hook(id, socket);
@@ -98,7 +98,7 @@ function go2jsNetWorkerMain() {
 				send({ ev: "listening", id: m.id, address: addressOf(a.address, a.port, a.family) });
 			});
 		} else if (m.op === "dial") {
-			const socket = net.connect({ host: m.host, port: m.port });
+			const socket = net.connect({ host: m.host, port: m.port, allowHalfOpen: true });
 			hook(m.id, socket);
 			socket.on("connect", () => send(Object.assign({ ev: "connected", id: m.id }, ends(socket))));
 		} else if (m.op === "write") {
