@@ -2753,3 +2753,43 @@ func main() {
 }
 `)
 }
+
+func TestNetTCPTypedConnections(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"net"
+)
+
+func main() {
+	la, err := net.ResolveTCPAddr("tcp", "127.0.0.1:0")
+	fmt.Println(la, err)
+	l, err := net.ListenTCP("tcp", la)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	go func() {
+		c, _ := l.Accept()
+		tc := c.(*net.TCPConn)
+		tc.SetNoDelay(true)
+		tc.Write([]byte("hi"))
+		tc.Close()
+	}()
+	ra, _ := net.ResolveTCPAddr("tcp", l.Addr().String())
+	c, err := net.DialTCP("tcp", nil, ra)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	b := make([]byte, 8)
+	n, err := c.Read(b)
+	fmt.Println(n, err, string(b[:n]))
+	n, err = c.Read(b)
+	fmt.Println(n, err)
+	c.Close()
+	l.Close()
+}
+`)
+}
