@@ -11266,7 +11266,10 @@ function go2jsMapKeySignature(value) {
 		return "iface:" + String(value.type) + ":" + go2jsMapKeyPart(held);
 	}
 
-	if (value.__go2js_pointer === true ||
+	// A channel is the same channel wherever it is held, so it is told apart by
+	// which one it is. Reading into it would only wander through the queues of
+	// the goroutines waiting on it, which lead back to the channel itself.
+	if (value.__go2js_channel === true || value.__go2js_pointer === true ||
 		value.__go2js_reflectValue === true || value.__go2js_reflectType === true) {
 		return null;
 	}
