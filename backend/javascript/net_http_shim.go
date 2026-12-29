@@ -92,6 +92,7 @@ var netHTTPMethods = map[string]string{
 	"net/http.Server.ListenAndServeTLS": "go2jsHTTPServerListenAndServeTLS",
 	"net/http.Server.Serve":             "go2jsHTTPServerServe",
 	"net/http.Server.Close":             "go2jsHTTPServerClose",
+	"net/http.Server.Shutdown":          "go2jsHTTPServerShutdown",
 
 	"net/http.Cookie.String":         "go2jsHTTPCookieString",
 	"net/http.Response.CookiesNamed": "go2jsHTTPResponseCookiesNamed",
@@ -456,6 +457,10 @@ const go2jsHTTPClientScript = [
 // body. The answer is framed by a line of text, so that a body of any bytes at
 // all survives the trip.
 function go2jsHTTPCall(method, url, header, body) {
+	if (go2jsHTTPIsLocal(url)) {
+		return go2jsRunNow(go2jsHTTPNetCall(method, url, header, body));
+	}
+
 	go2jsLetGoroutinesRun();
 
 	const op = String(method).toUpperCase() === "HEAD" ? "Head" : "Get";
@@ -2029,16 +2034,8 @@ function go2jsHTTPServer() {
 // serves in a goroutine expects to have happened, and a program that serves in
 // the main one and then waits for the work to finish is asked to use os.Exit
 // when it is done, since there is nothing here to wait for.
-function go2jsHTTPListenAndServe(addr, handler) {
-	return go2jsHTTPListen(addr, handler, false);
-}
-
 function go2jsHTTPListenAndServeTLS(addr, certFile, keyFile, handler) {
 	return go2jsHTTPListen(addr, handler, true);
-}
-
-function go2jsHTTPServerListenAndServe(server, handler) {
-	return go2jsHTTPListen(server === null || server === undefined ? ":http" : server.Addr, handler === undefined ? (server === null || server === undefined ? null : server.Handler) : handler, false);
 }
 
 function go2jsHTTPServerListenAndServeTLS(server, certFile, keyFile, handler) {
@@ -2125,6 +2122,13 @@ function go2jsHTTPAnswer(handler, incoming, outgoing) {
 		request.Body = go2jsHTTPBody(request.__go2js_body_bytes);
 	}
 
+	// a request read off one of the program's own connections has its body in
+	// hand already, and it is what the handler reads
+	if (incoming.__go2js_body !== undefined) {
+		request.Body = go2jsHTTPBody(incoming.__go2js_body);
+		request.ContentLength = incoming.__go2js_body.length;
+	}
+
 	const writer = go2jsHTTPResponseWriter();
 	const which = go2jsHTTPHandlerUnder(handler === null || handler === undefined ? go2jsHTTPDefaultServeMux() : handler);
 	const answer = writer.go2js_serve(which, request);
@@ -2173,15 +2177,11 @@ function go2jsHTTPURLFromNode(target, headers) {
 	return parsed;
 }
 
-function go2jsHTTPServe(listener, handler) {
-	return go2jsHTTPCauseText("http: a listener of the program's own is not supported; use ListenAndServe");
-}
-
-function go2jsHTTPServerServe(server, listener) {
-	return go2jsHTTPServe(listener, server === null || server === undefined ? null : server.Handler);
-}
-
 function go2jsHTTPServerClose(server) {
+	if (server !== null && server !== undefined) {
+		server.__go2js_closed = true;
+	}
+
 	if (server !== null && server !== undefined && Array.isArray(server.__go2js_listeners)) {
 		for (const listener of server.__go2js_listeners) {
 			try {
