@@ -278,7 +278,7 @@ function* go2jsNetWait(test) {
 			Atomics.wait(go2jsNetState.sleeper, 0, 0, 1);
 		}
 
-		yield go2jsPreemptMark;
+		yield go2jsPollMark;
 	}
 }
 
