@@ -2822,3 +2822,131 @@ func main() {
 	fmt.Println(n, err, string(b[:n]))
 }`)
 }
+
+func TestMapWithChannelKeys(t *testing.T) {
+	runParityTest(t, `package main
+
+import "fmt"
+
+type client chan<- string
+
+func main() {
+	a := make(chan string, 1)
+	b := make(chan string, 1)
+	m := map[client]bool{}
+	m[a] = true
+	m[b] = true
+	fmt.Println(len(m), m[a], m[b])
+	delete(m, a)
+	fmt.Println(len(m), m[a], m[b])
+	s := map[chan int]string{}
+	c := make(chan int)
+	s[c] = "x"
+	s[make(chan int)] = "y"
+	fmt.Println(len(s), s[c])
+}
+`)
+}
+
+func TestNetChatServer(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"sort"
+	"strings"
+	"sync"
+)
+
+type client chan<- string
+
+var (
+	entering = make(chan client)
+	leaving  = make(chan client)
+	messages = make(chan string)
+)
+
+func broadcaster() {
+	clients := make(map[client]bool)
+	for {
+		select {
+		case msg := <-messages:
+			for cli := range clients {
+				cli <- msg
+			}
+		case cli := <-entering:
+			clients[cli] = true
+		case cli := <-leaving:
+			delete(clients, cli)
+			close(cli)
+		}
+	}
+}
+
+func handleConn(conn net.Conn, wg *sync.WaitGroup, name string) {
+	defer wg.Done()
+	ch := make(chan string)
+	go clientWriter(conn, ch)
+	entering <- ch
+	messages <- name + " has arrived"
+	input := bufio.NewScanner(conn)
+	for input.Scan() {
+		messages <- name + ": " + input.Text()
+	}
+	leaving <- ch
+	messages <- name + " has left"
+	conn.Close()
+}
+
+func clientWriter(conn net.Conn, ch <-chan string) {
+	for msg := range ch {
+		fmt.Fprintln(conn, msg)
+	}
+}
+
+func main() {
+	listener, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		panic(err)
+	}
+	go broadcaster()
+	var wg sync.WaitGroup
+	go func() {
+		n := 0
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			n++
+			wg.Add(1)
+			go handleConn(conn, &wg, fmt.Sprintf("u%d", n))
+		}
+	}()
+	a, _ := net.Dial("tcp", listener.Addr().String())
+	ra := bufio.NewReader(a)
+	l1, _ := ra.ReadString('\n')
+	fmt.Print(l1)
+	b, _ := net.Dial("tcp", listener.Addr().String())
+	l2, _ := ra.ReadString('\n')
+	fmt.Print(l2)
+	fmt.Fprintln(b, "hello all")
+	rb := bufio.NewReader(b)
+	var got []string
+	for i := 0; i < 2; i++ {
+		s, _ := rb.ReadString('\n')
+		got = append(got, strings.TrimSpace(s))
+	}
+	sort.Strings(got)
+	fmt.Println(got)
+	l3, _ := ra.ReadString('\n')
+	fmt.Print(l3)
+	a.Close()
+	b.Close()
+	wg.Wait()
+	listener.Close()
+	fmt.Println("done")
+}`)
+}
