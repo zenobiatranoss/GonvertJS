@@ -2950,3 +2950,68 @@ func main() {
 	fmt.Println("done")
 }`)
 }
+
+func TestNetcatHalfClose(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"io"
+	"log"
+	"net"
+	"os"
+	"strings"
+	"fmt"
+)
+
+func mustCopy(dst io.Writer, src io.Reader) {
+	if _, err := io.Copy(dst, src); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func main() {
+	l, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				for i := 0; i < 3; i++ {
+					io.WriteString(c, fmt.Sprintf("tick %d\n", i))
+				}
+				// echo whatever is sent, uppercased, until the client stops writing
+				buf := make([]byte, 64)
+				for {
+					n, err := c.Read(buf)
+					if n > 0 {
+						io.WriteString(c, strings.ToUpper(string(buf[:n])))
+					}
+					if err != nil {
+						return
+					}
+				}
+			}(c)
+		}
+	}()
+	conn, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		log.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		mustCopy(os.Stdout, conn)
+		fmt.Println("done")
+		done <- struct{}{}
+	}()
+	mustCopy(conn, strings.NewReader("hello\nworld\n"))
+	conn.(*net.TCPConn).CloseWrite()
+	<-done
+	l.Close()
+}`)
+}
