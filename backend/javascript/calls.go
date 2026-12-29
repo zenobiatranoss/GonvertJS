@@ -82,14 +82,18 @@ var runtimeGeneratorMethods = map[string]bool{
 
 	// bufio's readers and scanner can be reading from a connection, so a call
 	// of them gives the turn up while it waits.
-	"bufio.Scanner.Scan":      true,
-	"bufio.Reader.Read":       true,
-	"bufio.Reader.ReadByte":   true,
-	"bufio.Reader.ReadRune":   true,
-	"bufio.Reader.ReadString": true,
-	"bufio.Reader.ReadLine":   true,
-	"bufio.Reader.ReadSlice":  true,
-	"bufio.Reader.ReadBytes":  true,
+	"net.TCPListener.Accept":    true,
+	"net.TCPListener.AcceptTCP": true,
+	"net.TCPConn.Read":          true,
+	"net.conn.Read":             true,
+	"bufio.Scanner.Scan":        true,
+	"bufio.Reader.Read":         true,
+	"bufio.Reader.ReadByte":     true,
+	"bufio.Reader.ReadRune":     true,
+	"bufio.Reader.ReadString":   true,
+	"bufio.Reader.ReadLine":     true,
+	"bufio.Reader.ReadSlice":    true,
+	"bufio.Reader.ReadBytes":    true,
 }
 
 // writeRuntimeHelper writes the name of a helper in the runtime, giving the call
