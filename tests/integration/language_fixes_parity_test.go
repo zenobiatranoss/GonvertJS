@@ -3127,3 +3127,76 @@ func main() {
 	fmt.Println(resp.StatusCode, resp.Header.Get("X-A"), string(b))
 }`)
 }
+
+func TestIfInitShadowsItsOwnOperand(t *testing.T) {
+	runParityTest(t, `package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+type node interface{ Len() int }
+type wrap struct{ p string }
+
+func (w *wrap) Len() int { return len(w.p) }
+func (s1 *wrap) Equal(s2 node) bool {
+	if s2, ok := s2.(*wrap); ok {
+		return s1.p == s2.p
+	}
+	return false
+}
+
+func f(x any) string {
+	if x, ok := x.(string); ok {
+		return "s:" + x
+	}
+	if x, ok := x.(int); ok {
+		return fmt.Sprint("i:", x)
+	}
+	return "?"
+}
+
+func g(s string) int {
+	if s, err := strconv.Atoi(s); err == nil {
+		return s * 2
+	}
+	return -1
+}
+
+func h(m map[string]int, k string) int {
+	if k, ok := m[k]; ok {
+		return k
+	}
+	return 0
+}
+
+func sw(v any) string {
+	switch v, ok := v.(fmt.Stringer); {
+	case ok:
+		return v.String()
+	}
+	return "none"
+}
+
+func ch(c chan int) int {
+	if c, ok := <-c; ok {
+		return c
+	}
+	return -1
+}
+
+func main() {
+	a := &wrap{"a"}
+	fmt.Println(a.Equal(&wrap{"a"}), a.Equal(&wrap{"b"}), f("q"), f(3), f(1.5))
+	fmt.Println(g("21"), g("x"), h(map[string]int{"a": 5}, "a"), h(nil, "z"), sw(3))
+	c := make(chan int, 1)
+	c <- 7
+	fmt.Println(ch(c))
+	x := 10
+	if x, err := strconv.Atoi(strconv.Itoa(x)); err == nil {
+		fmt.Println(x + 1)
+	}
+	fmt.Println(x)
+}`)
+}
