@@ -1917,6 +1917,28 @@ func (e *emitter) emitTypeAssertAssignment(stmt *ast.AssignStmt) (bool, error) {
 	e.needsRuntime = true
 	assignOnly := false
 
+	// The asserted value is read before the new names exist: in
+	// "if x, ok := x.(T); ok" the x on the right is the outer one, and the
+	// declarations below would make the right-hand side name the new one
+	// before it has a value. So the arguments are written first, to the side.
+	var arguments string
+
+	{
+		saved := e.buf
+		e.buf = bytes.Buffer{}
+		err := e.emitAssertOKArguments(assert)
+		arguments = e.buf.String()
+		e.buf = saved
+
+		if err != nil {
+			return true, err
+		}
+
+		if strings.Contains(arguments, "yield*") && len(e.bodies) > 0 {
+			e.bodies[len(e.bodies)-1].yielded = true
+		}
+	}
+
 	if stmt.Tok == token.DEFINE {
 		// A short declaration only introduces the names that are not in scope
 		// yet, so a statement that repeats one of them declares the rest and
@@ -1964,11 +1986,7 @@ func (e *emitter) emitTypeAssertAssignment(stmt *ast.AssignStmt) (bool, error) {
 		}
 	}
 	e.write("] = go2jsAssertOK(")
-
-	if err := e.emitAssertOKArguments(assert); err != nil {
-		return true, err
-	}
-
+	e.write(arguments)
 	e.write(")")
 
 	if assignOnly {
@@ -3070,6 +3088,39 @@ func (e *emitter) emitIfBody(stmt *ast.IfStmt) error {
 func (e *emitter) emitInlineMultiReturn(stmt *ast.AssignStmt) error {
 	assignOnly := false
 
+	// The right-hand side is written before the new names are declared. In
+	// "if v, ok := v.(T); ok" or "if x, err := f(x)" the name on the right is
+	// the outer one, and once the new one is in scope it would be read as that
+	// one, before it has a value.
+	var rhs string
+
+	{
+		saved := e.buf
+		e.buf = bytes.Buffer{}
+
+		var err error
+
+		if assert, ok := stmt.Rhs[0].(*ast.TypeAssertExpr); ok && assert.Type != nil {
+			e.needsRuntime = true
+			e.write("go2jsAssertOK(")
+			err = e.emitAssertOKArguments(assert)
+			e.write(")")
+		} else {
+			err = e.emitMultiReturnExpr(stmt.Rhs[0])
+		}
+
+		rhs = e.buf.String()
+		e.buf = saved
+
+		if err != nil {
+			return err
+		}
+
+		if strings.Contains(rhs, "yield*") && len(e.bodies) > 0 {
+			e.bodies[len(e.bodies)-1].yielded = true
+		}
+	}
+
 	if stmt.Tok == token.DEFINE {
 		// A short declaration only declares names that are not already in
 		// scope, so existing names must be assigned rather than redeclared.
@@ -3147,26 +3198,7 @@ func (e *emitter) emitInlineMultiReturn(stmt *ast.AssignStmt) error {
 
 	e.write("] = ")
 
-	if assert, ok := stmt.Rhs[0].(*ast.TypeAssertExpr); ok && assert.Type != nil {
-		e.needsRuntime = true
-		e.write("go2jsAssertOK(")
-
-		if err := e.emitAssertOKArguments(assert); err != nil {
-			return err
-		}
-
-		e.write(")")
-
-		if assignOnly {
-			e.write(")")
-		}
-
-		return nil
-	}
-
-	if err := e.emitMultiReturnExpr(stmt.Rhs[0]); err != nil {
-		return err
-	}
+	e.write(rhs)
 
 	if assignOnly {
 		e.write(")")

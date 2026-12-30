@@ -1,6 +1,7 @@
 package javascript
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -118,6 +119,22 @@ func (e *emitter) emitTypeAssertAssignInline(stmt *ast.AssignStmt, assert *ast.T
 	e.needsRuntime = true
 	assignOnly := false
 
+	// The asserted value is read before the new names exist, so that in
+	// "if x, ok := x.(T); ok" the x on the right is still the outer one.
+	saved := e.buf
+	e.buf = bytes.Buffer{}
+	argumentErr := e.emitAssertOKArguments(assert)
+	arguments := e.buf.String()
+	e.buf = saved
+
+	if argumentErr != nil {
+		return argumentErr
+	}
+
+	if strings.Contains(arguments, "yield*") && len(e.bodies) > 0 {
+		e.bodies[len(e.bodies)-1].yielded = true
+	}
+
 	if stmt.Tok == token.DEFINE {
 		// A short declaration only declares the names that are not in scope yet,
 		// so a statement that repeats one of them declares the rest and assigns
@@ -166,11 +183,7 @@ func (e *emitter) emitTypeAssertAssignInline(stmt *ast.AssignStmt, assert *ast.T
 
 	e.write(e.blankDestructuringPattern(stmt.Lhs))
 	e.write(" = go2jsAssertOK(")
-
-	if err := e.emitAssertOKArguments(assert); err != nil {
-		return err
-	}
-
+	e.write(arguments)
 	e.write(")")
 
 	if assignOnly {
