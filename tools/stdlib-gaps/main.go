@@ -227,15 +227,22 @@ var apiLine = regexp.MustCompile(`^pkg ([^ ,]+)(?: \([^)]*\))?, (?:func|type|var
 // toolchain date after newestGoMinor. A name that an earlier file also lists is
 // not in it, since it was there before.
 func introducedAfter() map[string]map[string]bool {
-	files, _ := filepath.Glob(filepath.Join(runtime.GOROOT(), "api", "go1.*.txt"))
+	files, _ := filepath.Glob(filepath.Join(runtime.GOROOT(), "api", "go1*.txt"))
 	early := map[string]bool{}
 	late := map[string]map[string]bool{}
 
 	for _, file := range files {
 		base := filepath.Base(file)
-		minor, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(base, "go1."), ".txt"))
-		if err != nil {
-			continue
+		// go1.txt lists what Go 1 began with, and is the oldest of them.
+		minor := 0
+
+		if base != "go1.txt" {
+			var err error
+
+			minor, err = strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(base, "go1."), ".txt"))
+			if err != nil {
+				continue
+			}
 		}
 
 		data, err := os.ReadFile(file)

@@ -48,7 +48,7 @@ doesnt promise your program compiles.
 | io           | 52      | 52    | 100  % | none |
 | io/ioutil    | 8       | 8     | 100  % | none |
 | iter         | 4       | 4     | 100  % | none |
-| json (`encoding/json`) | 22      | 22    | 100  % | none |
+| json (`encoding/json`) | 25      | 25    | 100  % | none |
 | log          | 27      | 27    | 100  % | none |
 | log/slog     | 72      | 72    | 100  % | none |
 | maps         | 10      | 10    | 100  % | none |
@@ -78,4 +78,4 @@ doesnt promise your program compiles.
 | url (`net/url`) | 16      | 16    | 100  % | none |
 | utf8 (`unicode/utf8`) | 19      | 19    | 100  % | none |
 
-**Total: 4269 of 4269 package-level exported names (100%) covered across 66 packages.**
+**Total: 4272 of 4272 package-level exported names (100%) covered across 66 packages.**
