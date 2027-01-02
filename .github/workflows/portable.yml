@@ -10,6 +10,7 @@ on:
 
 jobs:
   os:
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +33,9 @@ jobs:
       - name: unit tests
         run: |
           set +e
-          go test ./... 2>&1 | tee test.log
+          # the slowest runners (windows) need longer than the 10 minutes go test
+          # allows a package by default for the full comparison suite
+          go test -timeout 60m ./... 2>&1 | tee test.log
           status=${PIPESTATUS[0]}
           # each failing test is repeated as one annotation holding what it said,
           # so the run page shows the reason without opening the log
